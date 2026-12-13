@@ -1,0 +1,11 @@
+**/bin/
+**/obj/
+**/TestResults/
+.vs/
+*.user
+/dist/
+/stage/
+/artifacts/
+**/__pycache__/
+*.tmp
+.env*

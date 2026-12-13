@@ -1,0 +1,196 @@
+"""Create release archives from tested Windows outputs. Run in a fresh checkout."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess as sp
+import sys
+import tempfile
+import xml.etree.ElementTree as ET
+from zipfile import ZipFile, ZIP_DEFLATED
+
+from smoke import APP, CLI, ROOT
+
+DIST = ROOT / "dist"
+STAGE = ROOT / "stage"
+VERSION = ET.parse(ROOT / "Directory.Build.props").findtext(".//Version")
+PREFIX = "jis-degradation-" + VERSION + "-"
+PACKAGE = f"JisDegradation.Core.{VERSION}.nupkg"
+TFMS = ("net48", "netstandard2.0", "net10.0")
+RUNTIME = "10.0.16"
+
+
+def digest(path):
+    with path.open("rb") as f:
+        return hash_stream(f)
+
+
+def hash_stream(stream):
+    h = hashlib.sha256()
+    for block in iter(lambda: stream.read(1048576), b""):
+        h.update(block)
+    return h.hexdigest()
+
+
+def library_paths():
+    for tfm in TFMS:
+        for lib in ("JisDegradation.Core", "JisDegradation.Reporting"):
+            if tfm == "netstandard2.0" and lib.endswith("Reporting"):
+                continue
+            for ext in (".dll", ".xml"):
+                yield f"lib/{tfm}/{lib}{ext}", ROOT / "src" / lib / "bin/Release" / tfm / (lib + ext)
+
+
+def sdk_check():
+    # Keep the consumer independent of the repository's props, projects and NuGet cache.
+    with tempfile.TemporaryDirectory() as temp:
+        target = Path(temp)
+        with ZipFile(DIST / (PREFIX + "sdk.zip")) as z:
+            for name in z.namelist():
+                if name.startswith(("samples/Consumer/", "lib/")):
+                    z.extract(name, target)
+        shutil.copy(ROOT / "global.json", target)
+        for tfm in TFMS:
+            if tfm == "net48" and os.name != "nt":
+                continue
+            host = "net10.0" if tfm == "netstandard2.0" else tfm
+            for package in ([False] if tfm == "netstandard2.0" else [False, True]):
+                project = target / "samples/Consumer"
+                # A separate build tree ensures the direct reference cannot mask a missing package.
+                build = target / (tfm + str(package)) / "Consumer"
+                shutil.copytree(project, build)
+                params = [f"-p:TargetFrameworks={host}", f"-p:LibraryTarget={tfm}",
+                          "-p:UsePackage=" + str(package).lower(), "-p:RestoreSources=" + str(DIST),
+                          "-p:RestorePackagesPath=" + str(target / "packages")]
+                sp.run(["dotnet", "build", "-c", "Release", "-warnaserror", *params], cwd=build, check=True)
+                program = build / "bin/Release" / host / "Consumer"
+                cmd = [program.with_suffix(".exe")] if host == "net48" else ["dotnet", program.with_suffix(".dll")]
+                sp.run(cmd, cwd=build, check=True)
+                assert digest(program.parent / "JisDegradation.Core.dll") == digest(
+                    target / "lib" / tfm / "JisDegradation.Core.dll")
+
+
+def sbom():
+    components, deps = [], []
+
+    def add(ref, name, kind, ver, needs=(), file=None, license_id=None):
+        component = {"bom-ref": ref, "name": name, "type": kind, "version": ver}
+        if file:
+            component["hashes"] = [{"alg": "SHA-256", "content": digest(file)}]
+        if license_id:
+            component["licenses"] = [{"license": {"id": license_id}}]
+        components.append(component)
+        deps.append({"ref": ref, "dependsOn": list(needs)})
+
+    add("framework", ".NET Framework (OS prerequisite)", "framework", "4.8")
+    add("runtime", "Microsoft.NETCore.App.Runtime.win-x64", "framework", RUNTIME, license_id="MIT")
+    components[-1]["purl"] = "pkg:nuget/Microsoft.NETCore.App.Runtime.win-x64@" + RUNTIME
+    add("font", "BIZ UDGothic Regular", "file", "1.05", file=ROOT / "fonts/Report.ttf", license_id="OFL-1.1")
+    add("map", "Builtin sample", "file", "1", file=ROOT / "data/mappings/builtin.csv", license_id="MIT")
+    sources = json.loads((ROOT / "data/charsets/manifest.json").read_text("utf8"))["sources"]
+    for src in sources:
+        add(src["file"], src["name"], "file", src["retrievedUtc"], file=ROOT / "data/upstream" / src["file"])
+        components[-1]["licenses"] = [{"license": {"name": src["license"]}}]
+    add("core", "JisDegradation.Core", "library", VERSION, ["map"] + [s["file"] for s in sources], DIST / PACKAGE)
+    add("report", "JisDegradation.Reporting", "library", VERSION, ["core", "font"])
+    add("commands", "JisDegradation.CommandLine", "library", VERSION, ["core", "report"])
+    add("app", APP, "application", VERSION, ["framework", "commands"], DIST / APP)
+    add("cli", CLI, "application", VERSION, ["runtime", "commands"], DIST / CLI)
+    add("sdk", "SDK net48, netstandard2.0, net10.0", "library", VERSION, ["core", "report"])
+    return dict(bomFormat="CycloneDX", specVersion="1.5", version=1, components=components, dependencies=deps)
+
+
+def package():
+    assert __debug__
+    files = dict(library_paths())
+    common = {p: ROOT / p for p in ("LICENSE", "README.md", "README.en.md", "THIRD-PARTY-NOTICES.md",
+                                     "data/NOTICES.md", "data/sources.json", "data/charsets/manifest.json",
+                                     "fonts/OFL.txt", "fonts/NOTICES.md")}
+    for folder, mask in [("docs", "*.md"), ("licenses", "*.TXT"), ("data/mappings", "*.csv")]:
+        for f in (ROOT / folder).glob(mask):
+            common[f.relative_to(ROOT).as_posix()] = f
+    runtime = Path(os.environ.get("NUGET_PACKAGES", Path.home() / ".nuget/packages"))
+    for f in (ROOT / "licenses").glob("*.TXT"):
+        assert digest(f) == digest(runtime / "microsoft.netcore.app.runtime.win-x64" / RUNTIME / f.name)
+    for f in (STAGE / "character-sets").iterdir():
+        common["character-sets/" + f.name] = f
+    samples = {p: ROOT / p for p in ("samples/input.txt", "samples/convert.ps1")}
+    sdk = {p: ROOT / p for p in ("samples/Consumer/Consumer.csproj", "samples/Consumer/Program.cs")}
+
+    def archive(suffix, contents):
+        with ZipFile(DIST / (PREFIX + suffix + ".zip"), "x", ZIP_DEFLATED, compresslevel=3) as z:
+            for name, file in sorted(contents.items()):
+                z.write(file, name)
+
+    archive("windows", {**common, **samples, APP: DIST / APP, CLI: DIST / CLI})
+    archive("cli-win-x64", {**common, **samples, CLI: DIST / CLI})
+    archive("sdk", {**common, **sdk, **files})
+    archive("character-sets", {n: p for n, p in common.items() if n.startswith("character-sets/") or
+                               n in ("LICENSE", "docs/CHARACTER_SETS.md", "docs/DATA_PROVENANCE.md", "data/sources.json", "data/NOTICES.md")})
+    archive("sample-mappings", {n: p for n, p in common.items() if n.startswith("data/mappings/") or
+                                n in ("LICENSE", "docs/MAPPING_FORMAT.md")})
+    (DIST / "sbom.cdx.json").write_text(json.dumps(sbom(), indent=2, ensure_ascii=False), "utf8")
+    with (DIST / "SHA256SUMS.txt").open("x", encoding="ascii", newline="\n") as sums:
+        for f in sorted(DIST.iterdir()):
+            if f.name != "SHA256SUMS.txt":
+                print(digest(f), " " + f.name, file=sums)
+    verify(DIST)
+    sdk_check()
+
+
+def verify(folder):
+    if not __debug__:
+        sys.exit("Assertions required")
+    names = {APP, CLI, PACKAGE, "sample-report.pdf", "sbom.cdx.json"}
+    names.update(PREFIX + s + ".zip" for s in ("windows", "cli-win-x64", "sdk", "character-sets", "sample-mappings"))
+    sums = (folder / "SHA256SUMS.txt").read_text("ascii").splitlines()
+    expected = {s[66:]: s[:64] for s in sums}
+    assert len(sums) == len(names) and names == expected.keys()
+    assert {p.name for p in folder.iterdir()} == names | {"SHA256SUMS.txt"}
+    libraries = {}
+    for name in sorted(names):
+        path = folder / name
+        assert digest(path) == expected[name], name
+        print(name, path.stat().st_size, expected[name])
+        if name.endswith(".exe"):
+            with path.open("rb") as f:
+                f.seek(60)
+                f.seek(int.from_bytes(f.read(4), "little"))
+                assert f.read(6) == b"PE\0\0d\x86"
+        if name.endswith((".zip", ".nupkg")):
+            with ZipFile(path) as z:
+                assert z.testzip() is None and len(set(z.namelist())) == len(z.namelist())
+                members = set(z.namelist())
+                if name == PACKAGE:
+                    assert ET.fromstring(z.read("JisDegradation.Core.nuspec")).findtext(".//{*}version") == VERSION
+                    assert {"LICENSE", "NOTICES.md", "data/manifest.json", "README.md"} <= members
+                if name == PACKAGE or name.endswith("-sdk.zip"):
+                    for lib, _ in library_paths():
+                        if name == PACKAGE and "Reporting" in lib:
+                            continue
+                        h = hashlib.sha256(z.read(lib)).hexdigest()
+                        assert libraries.setdefault(lib, h) == h
+                if name.endswith("sample-mappings.zip"):
+                    assert {"data/mappings/builtin.csv", "data/mappings/no-header.csv", "docs/MAPPING_FORMAT.md"} <= members
+                elif name != PACKAGE:
+                    manifest = json.loads(z.read("character-sets/manifest.json"))
+                    assert len(manifest["csvSha256"]) == 16
+                    for table, checksum in manifest["csvSha256"].items():
+                        with z.open("character-sets/" + table) as csv:
+                            assert hash_stream(csv) == checksum
+                if name.endswith(("windows.zip", "cli-win-x64.zip")):
+                    for exe in ([APP, CLI] if name.endswith("windows.zip") else [CLI]):
+                        with z.open(exe) as f:
+                            assert hash_stream(f) == expected[exe]
+    bom = json.loads((folder / "sbom.cdx.json").read_text("utf8"))
+    refs = {c["bom-ref"] for c in bom["components"]}
+    assert {"app", "cli", "runtime", "sdk", "framework"} <= refs
+    assert all(set(d["dependsOn"]) <= refs for d in bom["dependencies"])
+
+
+if __name__ == "__main__":
+    if len(sys.argv) == 2:
+        verify(Path(sys.argv[1]))
+    else:
+        package()

@@ -1,0 +1,120 @@
+"""Run against the actual EXEs in otherwise empty directories."""
+import csv
+import hashlib
+import os
+from pathlib import Path
+import shutil
+import struct
+import subprocess as sp
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+APP = "JisDegradation.exe"
+CLI = "JisDegradation.Cli.exe"
+
+
+def check_gui(exe):
+    # Exercise the real no-argument entry point and message loop before testing widgets.
+    sp.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", """
+        $ErrorActionPreference = 'Stop'
+        $p = Start-Process -FilePath $env:JIS_TEST_GUI -PassThru
+        try {
+            if (!$p.WaitForInputIdle(30000)) { throw 'No message loop' }
+            for ($i=0; $i -lt 100 -and !$p.MainWindowHandle.ToInt64(); $i++) {
+                Start-Sleep -Milliseconds 100
+                $p.Refresh()
+            }
+            if (!$p.CloseMainWindow() -or !$p.WaitForExit(10000) -or $p.ExitCode) { throw 'GUI failed' }
+        } finally { if (!$p.HasExited) { $p.Kill() } }
+    """], env=dict(os.environ, JIS_TEST_GUI=str(exe)), check=True, timeout=60)
+
+
+def test(exe, work):
+    work.mkdir()
+    env = dict(os.environ)
+    if os.name == "nt":
+        env.update(DOTNET_ROOT=str(work / "absent"), DOTNET_ROOT_X64=str(work / "absent"),
+                   DOTNET_MULTILEVEL_LOOKUP="0", PATH=os.environ["SystemRoot"] + r"\System32",
+                   DOTNET_BUNDLE_EXTRACT_BASE_DIR=str(work / "bundle"))
+    observed = []
+
+    def run(*args, data=b"", code=0):
+        p = sp.run([exe, *args], input=data, capture_output=True, cwd=work, env=env, timeout=180)
+        assert p.returncode == code, (args, p.returncode, p.stderr.decode("utf8", "replace"))
+        if args and args[0] != "version":
+            observed.append((code, hashlib.sha256(p.stdout).hexdigest()))
+        return p.stdout
+
+    version = run("version").decode()
+    assert "0.1.0" in version and "サンプル" in version
+    help_text = run("help")
+    if exe.name == CLI:
+        assert "10.0.16" in version and run() == help_text
+    flags = set(__import__("re").findall(r"--[a-z-]+", help_text.decode()))
+    manual = (ROOT / "docs/CLI_REFERENCE.md").read_text("utf8")
+    assert all(flag in manual for flag in flags), flags
+    run("export-map", "--output", "map.csv")
+    assert (work / "map.csv").read_bytes() == (ROOT / "data/mappings/builtin.csv").read_bytes()
+    assert "髙" in run("validate-map", "--map", "map.csv", "--map-header").decode()
+    assert b"U+304B" in run("inspect-char", "--codepoint", "U+304B U+309A")
+    run("export-charset", "--charset", "all", "--output", "character-sets")
+    observed.append((work / "character-sets/manifest.json").read_bytes())
+    assert run("convert-text", "--text", "髙𠮷😀", code=1) == "高吉〓".encode("utf-8-sig")
+    assert run("convert", "--input-encoding", "cp932", "--output-encoding", "cp932",
+               data=bytes.fromhex("EEE0FBFC")) == "高高".encode("cp932")
+    assert not run("convert", "--on-unmappable", "abort", data="前😀".encode(), code=5)
+    assert not run("convert", data=b"valid\xff", code=4)
+    run("convert", "--bad", code=2)
+    run("validate-map", "--map", "missing", code=3)
+    run("export-map", "--output", "map.csv", code=6)
+    (work / "bad").write_bytes(b"\xff")
+    (work / "日本 語.txt").write_bytes(("髙﨑𠮷😀か゚𠀋\r\n" * 15).encode())
+    run("convert", "--input", "日本 語.txt", "--input", "bad", "--output-dir", "out",
+        "--continue-on-error", code=7)
+    assert not (work / "out/bad").exists()
+    run("convert", "--input", "日本 語.txt", "--charset", "jis0208", "--output", "result",
+        "--csv-log", "log.csv", "--log", "log.txt", "--pdf", "report.pdf", "--anonymous", "--details", code=1)
+    assert (work / "result").read_bytes() == ("高崎吉〓〓〓\r\n" * 15).encode("utf-8-sig")
+    assert "Tokens=120" in (work / "log.txt").read_text("utf-8-sig")
+    with (work / "log.csv").open(encoding="utf-8-sig", newline="") as f:
+        rows = list(csv.DictReader(f))
+    for row in rows:
+        for key in ("Runtime", "Time", "ElapsedMs"):
+            del row[key]
+    assert len(rows) == 91 and rows[-1]["Replaced"] == "45" and rows[-1]["Mapped"] == "45"
+    observed.append(rows)
+    sp.run([sys.executable, ROOT / "scripts/test-pdf.py", work / "report.pdf",
+            "--min-pages", "2", "--expect", "か゚", "--expect", "𠀋", "--expect", "U+20BB7"], check=True)
+    run("convert-text", "--text", "髙", "--output", "kept", "--pdf", "report.pdf", code=8)
+    assert (work / "kept").read_bytes() == "高".encode("utf-8-sig")
+    # Full Unicode input, plus all encoded CP932 positions including aliases.
+    scalars = "".join(chr(x) for x in range(0x110000) if not 0xd800 <= x <= 0xdfff)
+    run("convert", "--charset", "unicode", "--output-encoding", "utf8", data=scalars.encode())
+    cp = b"".join(n.to_bytes(1 if n < 256 else 2, "big") for n, _, _ in
+                  struct.iter_unpack("<HHB", (ROOT / "data/charsets/cp932.bin").read_bytes()))
+    run("convert", "--charset", "unicode", "--input-encoding", "cp932", data=cp)
+    return observed
+
+
+if __name__ == "__main__":
+    if not __debug__:
+        sys.exit("Assertions required")
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        signatures = []
+        for name in (APP, CLI):
+            directory = root / name[:-4]
+            directory.mkdir()
+            exe = directory / name
+            shutil.copyfile(ROOT / "dist" / name, exe)
+            if name == APP:
+                check_gui(exe)
+            work = root / (name + "-data")
+            signatures.append(test(exe, work))
+            assert list(directory.iterdir()) == [exe]
+        assert signatures[0] == signatures[1], "CLI parity failed"
+        sp.run([sys.executable, ROOT / "tools/CharacterSetGenerator/verify.py", work / "character-sets"], check=True)
+        shutil.copytree(work / "character-sets", ROOT / "stage/character-sets")
+        shutil.copyfile(work / "report.pdf", ROOT / "dist/sample-report.pdf")
+        print("Both standalone hosts and complete reference exports verified")

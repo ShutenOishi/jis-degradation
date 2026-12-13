@@ -1,0 +1,50 @@
+[
+  {
+    "file": "euc-jis-2004-std.txt",
+    "url": "https://x0213.org/codetable/euc-jis-2004-std.txt",
+    "name": "Project X0213 EUC-JIS-2004, 2009-05-03",
+    "retrievedUtc": "2026-12-13T15:17:07Z",
+    "sha256": "efcf5545f25abc359796ecebededdfb13b44d3cfe4f9c82aa42e3b9aae80c281",
+    "license": "Project X0213, free use, modification and distribution"
+  },
+  {
+    "file": "CP932.TXT",
+    "url": "https://www.unicode.org/Public/MAPPINGS/VENDORS/MICSFT/WINDOWS/CP932.TXT",
+    "name": "Microsoft CP932 2.01, Unicode 2.0",
+    "retrievedUtc": "2026-12-13T15:16:52Z",
+    "sha256": "c9bc0b0cd42e0fbcb82a09635bb5abed86afbdd4abc9e76fa5716638217cb59f",
+    "license": "Unicode-3.0, retain notice"
+  },
+  {
+    "file": "bestfit932.txt",
+    "url": "https://www.unicode.org/Public/MAPPINGS/VENDORS/MICSFT/WindowsBestFit/bestfit932.txt",
+    "name": "Microsoft Windows CP932, unversioned snapshot",
+    "retrievedUtc": "2026-12-13T15:16:52Z",
+    "sha256": "2614cfea35c3c86c41d33198793a84ca44edee3cf0ee0013a61a43fba4ece331",
+    "license": "Unicode-3.0, retain notice"
+  },
+  {
+    "file": "UnicodeData.txt",
+    "url": "https://www.unicode.org/Public/17.0.0/ucd/UnicodeData.txt",
+    "name": "UCD 17.0.0",
+    "retrievedUtc": "2026-12-13T15:16:54Z",
+    "sha256": "2e1efc1dcb59c575eedf5ccae60f95229f706ee6d031835247d843c11d96470c",
+    "license": "Unicode-3.0, retain notice"
+  },
+  {
+    "file": "DerivedName.txt",
+    "url": "https://www.unicode.org/Public/17.0.0/ucd/extracted/DerivedName.txt",
+    "name": "UCD 17.0.0",
+    "retrievedUtc": "2026-12-13T15:17:32Z",
+    "sha256": "019758bbe6c756c40fca6d505187ea660c5e195533e2ff2c841963a212c9d369",
+    "license": "Unicode-3.0, retain notice"
+  },
+  {
+    "file": "license.txt",
+    "url": "https://www.unicode.org/license.txt",
+    "name": "Unicode License V3",
+    "retrievedUtc": "2026-12-13T15:16:52Z",
+    "sha256": "e7a93b009565cfce55919a381437ac4db883e9da2126fa28b91d12732bc53d96",
+    "license": "Unicode-3.0, retain notice"
+  }
+]

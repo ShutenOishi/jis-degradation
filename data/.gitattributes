@@ -1,0 +1,3 @@
+upstream/* -text
+charsets/* -text
+NOTICES.md text eol=lf

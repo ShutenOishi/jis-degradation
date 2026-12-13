@@ -1,0 +1,168 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+
+namespace JisDegradation.Core
+{
+    /// <summary>埋め込み表を使う文字集合照会と一覧出力。各メソッドは並行呼び出し可能。</summary>
+    public static partial class CharacterData
+    {
+        /// <summary>使用している文字集合とデータ版。</summary>
+        public const string Version = "JIS X 0208:1997 / X 0213:2004 (Project X0213 2009-05-03), Windows-31J, Unicode 17.0.0";
+
+        private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
+        private static readonly Dictionary<string, Position> Jis = new Dictionary<string, Position>(StringComparer.Ordinal);
+        private static readonly HashSet<string> Prefixes = new HashSet<string>(StringComparer.Ordinal);
+        private static readonly HashSet<string> Composites = new HashSet<string>(StringComparer.Ordinal);
+        // Store code + 1 to distinguish NUL from an unmapped entry.
+        private static readonly int[] Decode = new int[65536];
+        private static readonly int[] Encode = new int[65536];
+        private static readonly Dictionary<int, string> DecodeCodes = new Dictionary<int, string>();
+
+        private sealed class Position
+        {
+            internal readonly byte Plane, Level;
+            internal readonly bool Legacy;
+            internal readonly string Location;
+
+            internal Position(BinaryReader input)
+            {
+                Plane = input.ReadByte();
+                int row = input.ReadByte(), cell = input.ReadByte();
+                Level = input.ReadByte();
+                Legacy = input.ReadBoolean();
+                Location = string.Format(Invariant, "{0}-{1:00}-{2:00}", Plane, row, cell);
+            }
+        }
+
+        private static Stream Resource(string name)
+        {
+            return typeof(CharacterData).Assembly.GetManifestResourceStream("Data." + name)
+                ?? throw new InvalidDataException("内蔵文字集合データがありません " + name);
+        }
+
+        static CharacterData()
+        {
+            using (var input = new BinaryReader(Resource("jis.bin")))
+            {
+                while (input.BaseStream.Position < input.BaseStream.Length)
+                {
+                    var position = new Position(input);
+                    string token = char.ConvertFromUtf32(input.ReadInt32());
+                    int second = input.ReadInt32();
+                    if (second != 0)
+                    {
+                        Prefixes.Add(token);
+                        token += char.ConvertFromUtf32(second);
+                        Composites.Add(token);
+                    }
+                    Jis.Add(token, position);
+                }
+            }
+            using (var input = new BinaryReader(Resource("cp932.bin")))
+            {
+                while (input.BaseStream.Position < input.BaseStream.Length)
+                {
+                    int code = input.ReadUInt16(), scalar = input.ReadUInt16();
+                    Decode[code] = scalar + 1;
+                    if (input.ReadBoolean()) Encode[scalar] = code + 1;
+                    string hex = Hex932(code);
+                    DecodeCodes[scalar] = DecodeCodes.TryGetValue(scalar, out var previous) ? previous + "/" + hex : hex;
+                }
+            }
+        }
+
+        private static string Hex932(int code) => code.ToString(code <= 0xFF ? "X2" : "X4", Invariant);
+
+        /// <summary>共通許容による拡張を含めず、1トークンの厳密な所属を判定する。</summary>
+        public static bool Contains(CharacterSet set, string token)
+        {
+            if (string.IsNullOrEmpty(token)) return false;
+            switch (set)
+            {
+                case CharacterSet.JisX0208: return Jis.TryGetValue(token, out var entry) && entry.Legacy;
+                case CharacterSet.JisX0213: return Jis.ContainsKey(token);
+                case CharacterSet.Unicode:
+                    return (token.Length == 1 && !char.IsSurrogate(token[0]))
+                        || (token.Length == 2 && char.IsSurrogatePair(token, 0)) || Composite(token);
+                default: throw new ArgumentOutOfRangeException(nameof(set));
+            }
+        }
+
+        /// <summary>JIS 指定時に出力用に追加する ASCII 印字文字、半角カナ類、TAB/LF/CR か。</summary>
+        public static bool Common(string token)
+        {
+            if (token == null || token.Length != 1) return false;
+            char c = token[0];
+            return (c >= ' ' && c <= '~') || (c >= '\uFF61' && c <= '\uFF9F')
+                || c == '\t' || c == '\n' || c == '\r';
+        }
+
+        /// <summary>JIS X 0213 の1符号位置に対応する複合文字か。</summary>
+        public static bool Composite(string token) => Composites.Contains(token);
+
+        /// <summary>JIS X 0213 複合文字の先頭スカラーか。</summary>
+        public static bool Prefix(string scalar) => Prefixes.Contains(scalar);
+
+        /// <summary>Windows-31J の正準符号を上位バイト先頭の整数で返す。厳密な往復不可なら -1。</summary>
+        public static int Encode932(int scalar) => (uint)scalar < 65536 ? Encode[scalar] - 1 : -1;
+
+        /// <summary>Windows-31J の符号を上位バイト先頭の整数として受け取る。未定義なら -1。</summary>
+        public static int Decode932(int code) => (uint)code < 65536 ? Decode[code] - 1 : -1;
+
+        // Only the inspector and exporter need Unicode properties.
+        private static class Properties
+        {
+            private static readonly List<Range> Ranges = new List<Range>();
+            internal static readonly int Assigned;
+
+            private sealed class Range
+            {
+                internal int First, Last;
+                internal string Category, Name;
+            }
+
+            static Properties()
+            {
+                using (var input = new BinaryReader(Resource("ucd.bin")))
+                {
+                    while (input.BaseStream.Position < input.BaseStream.Length)
+                    {
+                        Ranges.Add(new Range
+                        {
+                            First = input.ReadInt32(),
+                            Last = input.ReadInt32(),
+                            Category = Encoding.ASCII.GetString(input.ReadBytes(2)),
+                            Name = Encoding.ASCII.GetString(input.ReadBytes(input.ReadByte()))
+                        });
+                        Range last = Ranges[Ranges.Count - 1];
+                        Assigned += last.Last - last.First + 1;
+                    }
+                }
+            }
+
+            internal static string Lookup(int scalar, out string name)
+            {
+                int start = 0, end = Ranges.Count - 1;
+                while (start <= end)
+                {
+                    int mid = (start + end) >> 1;
+                    Range range = Ranges[mid];
+                    if (scalar < range.First) end = mid - 1;
+                    else if (scalar > range.Last) start = mid + 1;
+                    else
+                    {
+                        name = range.Name;
+                        if (name.EndsWith("*", StringComparison.Ordinal))
+                            name = name.Substring(0, name.Length - 1) + scalar.ToString("X4", Invariant);
+                        return range.Category;
+                    }
+                }
+                name = "";
+                return "Cn";
+            }
+        }
+    }
+}

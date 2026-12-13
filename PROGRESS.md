@@ -13,3 +13,4 @@
 - Run 49128554248 は Linux 成功、Windows は単独 GUI の検査で WaitForInputIdle が Console サブシステムを拒否。ウィンドウハンドル・タイトル・正常終了を確認する方式に変更し再試行。
 - [Windows・Linux Run 49128802135](https://github.com/ShutenOishi/jis-degradation/actions/runs/49128802135) e551534 成功。Windows net48 / net10.0 と Linux net10.0 各116件合格。Windows の実ウィンドウ、両単独 EXE、3 シェル、全一覧、バイト・統計比較、PDF、SDK 5構成の実行を確認。distribution を取得し全11点と ZIP・NuGet の内容、SHA-256 を scripts/package.py で再検査。カバレッジは Windows net48 行91.55%・分岐85.65%、net10.0 行91.64%・分岐85.78%。GUI 手動・未導入 PC は未確認。
 - §27 の手順書、制約、変更履歴、Release Notes、配布物の再ダウンロード検査を追加。v* の push に限り全検証後に新規ドラフトを作成し、添付の照合後に公開する。既存タグ・Release の変更と NuGet.org への公開は行わない。
+- [再測定 49128821310](https://github.com/ShutenOishi/jis-degradation/actions/runs/49128821310) 成功。e551534（製品コード）の合成9ケースで結果一致。Framework / .NET 10 の順で起動93.9 / 120.9 ms、約1 GiB 106.32 / 106.05 MB/s、縮退多発74.15 / 80.53 MB/s、CP932 77.77 / 56.90 MB/s。初回とはホスト CPU が異なる。実測詳細は docs/BENCHMARKS.md。

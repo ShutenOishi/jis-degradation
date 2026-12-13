@@ -148,8 +148,8 @@ public static class BatchPlanner
                     }
                     string name=Path.GetFileName(item);
                     if(!reserved.Contains(item)&&!name.EndsWith(".bak",StringComparison.OrdinalIgnoreCase)&&
-                        !name.EndsWith(".jis-tmp",StringComparison.OrdinalIgnoreCase)&&include.Any(p=>p.IsMatch(name)) &&
-                        !exclude.Any(p=>p.IsMatch(name))) inputs.Add(item);
+                        !name.EndsWith(".jis-tmp",StringComparison.OrdinalIgnoreCase)&&include.Any(p=>p(name)) &&
+                        !exclude.Any(p=>p(name))) inputs.Add(item);
                 }
             }
             inputs.Sort(Paths);
@@ -166,7 +166,6 @@ public static class BatchPlanner
                 Path.GetFileName(file):file.Substring(root.Length)));
             if(!outputs.Add(target) || reserved.Contains(target) || (!o.Overwrite&&sources.Contains(target)))
                 throw new ArgumentException("出力先の重複または自己参照");
-            if(Directory.Exists(target))throw new ConversionException(6,"出力先はディレクトリです");
             bool exists=File.Exists(target);
             if(!o.Overwrite&&exists&&o.Collision==CollisionPolicy.Fail)
                 throw new ConversionException(6,"出力先が既に存在します");
@@ -174,20 +173,76 @@ public static class BatchPlanner
                 Replace=o.Overwrite || (exists&&o.Collision==CollisionPolicy.Replace),
                 Skip=!o.Overwrite && exists&&o.Collision==CollisionPolicy.Skip});
         }
+        CheckDirectories(outputs,reserved);
+        return jobs.AsReadOnly();
+    }
+
+    /// <summary>出力・予約パスの重複、ファイルとディレクトリの競合を作成前に調べる。</summary>
+    public static void ValidateOutputPaths(IEnumerable<string> outputs,IEnumerable<string> reserved)
+    {
+        var files=new HashSet<string>(Paths);
+        var other=new HashSet<string>(Paths);
+        foreach(string path in outputs)
+            if(!files.Add(Safe(path)))throw new ArgumentException("出力先の重複");
+        foreach(string path in reserved)
+        {
+            string full=Safe(path);
+            if(!other.Add(full)||files.Contains(full))throw new ArgumentException("予約パスの重複");
+        }
+        CheckDirectories(files,other);
+    }
+
+    static void CheckDirectories(HashSet<string> outputs,HashSet<string> reserved)
+    {
         // A path cannot be both a file (including a report) and another job's parent directory.
         var checkedDirectories=new HashSet<string>(Paths);
         foreach(string file in outputs.Concat(reserved))
         {
+            bool output=outputs.Contains(file);
+            if(output&&Directory.Exists(file))throw new ConversionException(6,"出力先はディレクトリです");
             for(string dir=Path.GetDirectoryName(file);dir!=null&&checkedDirectories.Add(dir);dir=Path.GetDirectoryName(dir))
             {
-                if(outputs.Contains(dir)||reserved.Contains(dir)||(outputs.Contains(file)&&File.Exists(dir)))
+                if(outputs.Contains(dir)||reserved.Contains(dir)||(output&&File.Exists(dir)))
                     throw new ConversionException(6,"出力フォルダとファイルが競合しています");
             }
         }
-        return jobs.AsReadOnly();
     }
-    static Regex Pattern(string pattern)=>new Regex("^"+Regex.Escape(pattern).Replace(@"\*",".*").Replace(@"\?",".")+"$",
-        RegexOptions.IgnoreCase|RegexOptions.CultureInvariant,TimeSpan.FromSeconds(1));
+    // '?' consumes one scalar. Only the most recent '*' needs a retry position.
+    static Func<string,bool> Pattern(string pattern)
+    {
+        if(pattern==null)throw new ArgumentNullException(nameof(pattern));
+        for(int i=0;i<pattern.Length;)i+=ScalarLength(pattern,i);
+        return name=>
+        {
+            int p=0,n=0,retry=-1,matched=0;
+            while(n<name.Length)
+            {
+                if(p<pattern.Length&&pattern[p]=='*')
+                {
+                    retry=++p;
+                    matched=n;
+                    continue;
+                }
+                int length=ScalarLength(name,n);
+                if(p<pattern.Length && (pattern[p]=='?' ||
+                    (ScalarLength(pattern,p)==length && string.Compare(name,n,pattern,p,length,StringComparison.OrdinalIgnoreCase)==0)))
+                {
+                    p+=pattern[p]=='?'?1:length;
+                    n+=length;
+                }
+                else
+                {
+                    if(retry<0)return false;
+                    matched+=ScalarLength(name,matched);
+                    n=matched;
+                    p=retry;
+                }
+            }
+            while(p<pattern.Length&&pattern[p]=='*')p++;
+            return p==pattern.Length;
+        };
+    }
+    static int ScalarLength(string text,int position)=>char.ConvertToUtf32(text,position)>65535?2:1;
 }
 /// <summary>同一ディレクトリの一時出力。Commit せずに破棄すると一時ファイルを削除。</summary>
 public sealed class AtomicFile : IDisposable

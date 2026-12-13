@@ -85,6 +85,39 @@ public sealed class FileSafetyTests : IDisposable
     }
 
     [Fact]
+    public void WildcardsUseScalarBoundariesAndOnlyMatchWholeNames()
+    {
+        Put("𠮷.txt");
+        Put("𠮷𠮷.TxT");
+        Put("a𠮷b.txt");
+        Put("a𠮷b.csv");
+        var plan = new BatchConversionOptions { InputDirectory = root, Overwrite = true };
+        string Match(string pattern)
+        {
+            plan.Patterns = new[] { pattern };
+            return Path.GetFileName(Assert.Single(BatchPlanner.Plan(plan)).Input);
+        }
+        Assert.Equal("𠮷.txt", Match("?.txt"));
+        Assert.Equal("𠮷𠮷.TxT", Match("??.txt"));
+        Assert.Equal("a𠮷b.csv", Match("*𠮷?*.c*"));
+        Assert.Equal("a𠮷b.txt", Match("**a**?**b**.txt"));
+        plan.Exclude = new[] { "𠮷*" };
+        Assert.Equal("a𠮷b.txt", Match("*.txt"));
+    }
+
+    [Fact]
+    public void ReservedPathsCannotBeOutputDirectories()
+    {
+        string target = Name("out");
+        var outputs = new[] { target };
+        Assert.Throws<ArgumentException>(() => BatchPlanner.ValidateOutputPaths(outputs, outputs));
+        Assert.Throws<ArgumentException>(() => BatchPlanner.ValidateOutputPaths(new[] { target, target }, Array.Empty<string>()));
+        Assert.Throws<ConversionException>(() => BatchPlanner.ValidateOutputPaths(outputs, new[] { Path.Combine(target, "log.txt") }));
+        Assert.Throws<ConversionException>(() => BatchPlanner.ValidateOutputPaths(new[] { Path.Combine(target, "data") }, outputs));
+        Assert.False(Directory.Exists(target));
+    }
+
+    [Fact]
     public void RejectConflictingOutputsDuringPlanning()
     {
         string a = Put("in/a/x.txt"), b = Put("in/b/x.txt");

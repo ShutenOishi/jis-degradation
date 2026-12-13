@@ -17,9 +17,13 @@ public static class CharacterSetValidator
          (s.Length == 2 && char.IsSurrogatePair(s,0)) || (s.Length <= 4 && CharacterData.Composite(s)));
 
     /// <summary>共通許容を含む出力判定。マップを適用しない。</summary>
-    public static bool CanOutput(string s,CharacterSet set,TextEncoding encoding) =>
-        IsToken(s) && (set==CharacterSet.Unicode || CharacterData.Common(s) || CharacterData.Contains(set,s)) &&
-        (encoding!=TextEncoding.Cp932 || TextCodec.CanEncode932(s));
+    public static bool CanOutput(string s,CharacterSet set,TextEncoding encoding)
+    {
+        if(!Enum.IsDefined(typeof(CharacterSet),set))throw new ArgumentOutOfRangeException(nameof(set));
+        if(!Enum.IsDefined(typeof(TextEncoding),encoding))throw new ArgumentOutOfRangeException(nameof(encoding));
+        return IsToken(s) && (set==CharacterSet.Unicode || CharacterData.Common(s) || CharacterData.Contains(set,s)) &&
+            (encoding!=TextEncoding.Cp932 || TextCodec.CanEncode932(s));
+    }
 
     /// <summary>スカラー列を U+ 表記にする。</summary>
     public static string Points(string text)
@@ -121,7 +125,13 @@ public sealed class DegradationMap
             }
             if(entries.Count==0)result.Errors.Add("有効なデータ行がありません");
         }
-        catch(Exception e) when(e is FormatException || e is ConversionException){ result.Errors.Add(e.Message); }
+        catch(ConversionException e)
+        {
+            int line=1;
+            for(int i=0;i<e.Position;i++)if(data[i]==10)line++;
+            result.Errors.Add("行 "+line+" "+e.Message);
+        }
+        catch(FormatException e){ result.Errors.Add(e.Message); }
         var done=new HashSet<string>();
         foreach(string key in entries.Keys)
         {

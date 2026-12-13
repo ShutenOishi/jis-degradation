@@ -233,6 +233,7 @@ namespace JisDegradation.Core
         public static void ExportAll(string directory, CancellationToken cancellation)
         {
             cancellation.ThrowIfCancellationRequested();
+            directory = BatchPlanner.Safe(directory);
             Directory.CreateDirectory(directory);
             if (Directory.EnumerateFileSystemEntries(directory).Any())
                 throw new IOException("一覧出力には空のディレクトリを指定してください。");

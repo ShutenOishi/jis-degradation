@@ -87,6 +87,8 @@ public sealed class DegradationStatistics
     public long Removed { get; internal set; }
     /// <summary>失敗数。</summary>
     public long Errors { get; internal set; }
+    /// <summary>読込・変換・保存に失敗した入力を記録する。同じ失敗を二重計上しない。</summary>
+    public void RecordFailure() => Errors = Math.Max(1L, Errors);
 }
 /// <summary>元入力での処理位置と出力内容。</summary>
 public sealed class DegradationEvent

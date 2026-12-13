@@ -64,25 +64,35 @@ public sealed class FileConversion
         bool dryRun=false, Action<DegradationEvent> detail=null,CancellationToken cancel=default,
         IProgress<long> progress=null,DegradationStatistics statistics=null)
     {
-        options.Validate();
-        if(Skip) return new DegradationStatistics();
-        cancel.ThrowIfCancellationRequested();
-        using var save=dryRun?null:new AtomicFile(Output,Replace,Backup);
-        FileStream file;
-        try { file=File.OpenRead(Input); }
-        catch(Exception ex) when(ex is IOException||ex is UnauthorizedAccessException)
-        { throw new ConversionException(4,"入力を開けません",-1,ex); }
-        DegradationStatistics result;
-        using(file)result=engine.Convert(file,save?.Stream??Stream.Null,inputEncoding,options,detail,cancel,progress,statistics);
-        save?.Commit(cancel);
-        return result;
+        try
+        {
+            options.Validate();
+            if(Skip) return new DegradationStatistics();
+            cancel.ThrowIfCancellationRequested();
+            BatchPlanner.Safe(Input);
+            using var save=dryRun?null:new AtomicFile(Output,Replace,Backup);
+            FileStream file;
+            try { file=File.OpenRead(Input); }
+            catch(Exception ex) when(ex is IOException||ex is UnauthorizedAccessException)
+            { throw new ConversionException(4,"入力を開けません",-1,ex); }
+            DegradationStatistics result;
+            using(file)result=engine.Convert(file,save?.Stream??Stream.Null,inputEncoding,options,detail,cancel,progress,statistics);
+            save?.Commit(cancel);
+            return result;
+        }
+        catch
+        {
+            statistics?.RecordFailure();
+            throw;
+        }
     }
 }
 /// <summary>出力一覧の確定。ファイルの作成前に重複とリンクを検査する。</summary>
 public static class BatchPlanner
 {
     static readonly StringComparer Paths=StringComparer.OrdinalIgnoreCase;
-    internal static string Safe(string path)
+    /// <summary>絶対パスを返す。既存の祖先を含むリンクと Windows の特殊パスは拒否する。</summary>
+    public static string Safe(string path)
     {
         if(string.IsNullOrWhiteSpace(path)) throw new ArgumentException("空のパス");
         string full=Path.GetFullPath(path);
@@ -107,6 +117,8 @@ public static class BatchPlanner
     /// <summary>ファイル単位で順次 Execute できる不変の一覧を返す。</summary>
     public static IReadOnlyList<FileConversion> Plan(BatchConversionOptions o,CancellationToken cancel=default)
     {
+        cancel.ThrowIfCancellationRequested();
+        if(!Enum.IsDefined(typeof(CollisionPolicy),o.Collision))throw new ArgumentException("衝突方針が不正です");
         var reserved=new HashSet<string>(o.Reserved.Select(Safe),Paths);
         if(reserved.Count!=o.Reserved.Length)throw new ArgumentException("診断出力・マップ重複");
         string root=o.InputDirectory==null?null:Root(o.InputDirectory);
@@ -154,12 +166,23 @@ public static class BatchPlanner
                 Path.GetFileName(file):file.Substring(root.Length)));
             if(!outputs.Add(target) || reserved.Contains(target) || (!o.Overwrite&&sources.Contains(target)))
                 throw new ArgumentException("出力先の重複または自己参照");
+            if(Directory.Exists(target))throw new ConversionException(6,"出力先はディレクトリです");
             bool exists=File.Exists(target);
             if(!o.Overwrite&&exists&&o.Collision==CollisionPolicy.Fail)
                 throw new ConversionException(6,"出力先が既に存在します");
             jobs.Add(new FileConversion{Input=file,Output=target,Backup=o.Backup,
                 Replace=o.Overwrite || (exists&&o.Collision==CollisionPolicy.Replace),
                 Skip=!o.Overwrite && exists&&o.Collision==CollisionPolicy.Skip});
+        }
+        // A path cannot be both a file (including a report) and another job's parent directory.
+        var checkedDirectories=new HashSet<string>(Paths);
+        foreach(string file in outputs.Concat(reserved))
+        {
+            for(string dir=Path.GetDirectoryName(file);dir!=null&&checkedDirectories.Add(dir);dir=Path.GetDirectoryName(dir))
+            {
+                if(outputs.Contains(dir)||reserved.Contains(dir)||(outputs.Contains(file)&&File.Exists(dir)))
+                    throw new ConversionException(6,"出力フォルダとファイルが競合しています");
+            }
         }
         return jobs.AsReadOnly();
     }
@@ -193,6 +216,7 @@ public sealed class AtomicFile : IDisposable
         Stream.Flush(true);
         Stream.Dispose();
         cancel.ThrowIfCancellationRequested();
+        BatchPlanner.Safe(path);
         if(replace)
         {
             if(backup)

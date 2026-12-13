@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -22,7 +23,7 @@ public sealed class ConversionLog : IDisposable
     }
     string Escape(object value)
     {
-        string s=value?.ToString()??"";
+        string s=Convert.ToString(value,CultureInfo.InvariantCulture)??"";
         if(!csv)return s.Replace("\\","\\\\").Replace("\r","\\r").Replace("\n","\\n").Replace("\t","\\t");
         if(safe && s.Length>0 && ("=+-@\r\n\t＝＋－＠".IndexOf(s[0])>=0 || char.IsWhiteSpace(s[0])))s="'"+s;
         return "\""+s.Replace("\"","\"\"")+"\"";

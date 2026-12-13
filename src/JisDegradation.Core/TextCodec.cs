@@ -14,7 +14,12 @@ public static class TextCodec
     internal static readonly byte[] Bom={239,187,191};
     internal static bool CanEncode932(string value)
     {
-        foreach(char c in value) if(CharacterData.Encode932(c)<0)return false;
+        for(int i=0;i<value.Length;i++)
+        {
+            int scalar=char.ConvertToUtf32(value,i);
+            if(CharacterData.Encode932(scalar)<0)return false;
+            if(scalar>65535)i++;
+        }
         return true;
     }
     internal static byte[] Encode(string text,TextEncoding encoding)
@@ -22,10 +27,12 @@ public static class TextCodec
         if(encoding!=TextEncoding.Cp932)return Utf8.GetBytes(text);
         var bytes=new byte[text.Length*2];
         int n=0;
-        foreach(char c in text)
+        for(int i=0;i<text.Length;i++)
         {
-            int code=CharacterData.Encode932(c);
-            if(code<0)throw new EncoderFallbackException("CP932 出力不可");
+            int scalar=char.ConvertToUtf32(text,i);
+            int code=CharacterData.Encode932(scalar);
+            if(code<0)throw new EncoderFallbackException("CP932 出力不可 UTF-16 位置 "+i);
+            if(scalar>65535)i++;
             if(code>255) bytes[n++]=(byte)(code>>8);
             bytes[n++]=(byte)code;
         }
@@ -35,6 +42,7 @@ public static class TextCodec
     /// <summary>メモリに収まる本文を読む。BOM が指定と不一致の場合は失敗。</summary>
     public static string Read(Stream input,TextEncoding encoding)
     {
+        if(!Enum.IsDefined(typeof(TextEncoding),encoding))throw new ArgumentOutOfRangeException(nameof(encoding));
         using var reader=new ScalarReader(input,encoding,65536);
         var builder=new StringBuilder();
         int v;
@@ -45,6 +53,7 @@ public static class TextCodec
     /// <summary>縮退せずに書く。表示不能文字は例外。</summary>
     public static void Write(Stream output,string text,TextEncoding encoding)
     {
+        if(!Enum.IsDefined(typeof(TextEncoding),encoding))throw new ArgumentOutOfRangeException(nameof(encoding));
         var bytes=Encode(text,encoding);
         if(encoding==TextEncoding.Utf8Bom)output.Write(Bom,0,3);
         output.Write(bytes,0,bytes.Length);

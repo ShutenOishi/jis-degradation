@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../Resources.props" />
+  <PropertyGroup>
+    <TargetFrameworks>net48;netstandard2.0;net10.0</TargetFrameworks>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <IsPackable>true</IsPackable>
+    <PackageLicenseFile>LICENSE</PackageLicenseFile>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <Description>Streaming Unicode to JIS degradation and strict Windows-31J validation.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="../../LICENSE;../../README.md;../../THIRD-PARTY-NOTICES.md;../../data/NOTICES.md;../../docs/DATA_PROVENANCE.md" Pack="true" PackagePath="/" />
+    <None Include="../../data/charsets/*manifest*" Pack="true" PackagePath="data/" />
+  </ItemGroup>
+</Project>

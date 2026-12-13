@@ -100,15 +100,18 @@ internal sealed class ScalarReader : IDisposable
         ArrayPool<byte>.Shared.Return(bytes,true);
 #endif
     }
+    // Keep the exception handler out of the per-byte path so Take can be inlined.
+    bool Refill()
+    {
+        try { count=input.Read(bytes,0,size); }
+        catch(IOException e){throw new ConversionException(4,"入力読込失敗 byte "+Position,Position,e);}
+        index=0;
+        return count!=0;
+    }
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     int Take()
     {
-        if(index==count)
-        {
-            try { count=input.Read(bytes,0,size); }
-            catch(IOException e){throw new ConversionException(4,"入力読込失敗 byte "+Position,Position,e);}
-            index=0;
-            if(count==0)return -1;
-        }
+        if(index==count && !Refill())return -1;
         Position++;
         return bytes[index++];
     }
@@ -117,6 +120,18 @@ internal sealed class ScalarReader : IDisposable
         long start=Position;
         int b=Take();
         if(b<128)return b;
+#if NET10_0_OR_GREATER
+        // Most Japanese UTF-8 input is three bytes. Leave BOM, overlong and
+        // surrogate checks and any split sequence to the general decoder.
+        if(!cp932 && b>=0xe1 && b<=0xef && b!=0xed && start!=0 && count-index>=2)
+        {
+            int mid=bytes[index], last=bytes[index+1];
+            if((mid&0xc0)!=0x80 || (last&0xc0)!=0x80)throw Invalid(start);
+            index+=2;
+            Position+=2;
+            return ((b&15)<<12)|((mid&63)<<6)|(last&63);
+        }
+#endif
         if(cp932)
         {
             if((b>=0x81&&b<=0x9f)||(b>=0xe0&&b<=0xfc))

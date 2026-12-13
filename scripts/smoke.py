@@ -20,12 +20,15 @@ def check_gui(exe):
         $ErrorActionPreference = 'Stop'
         $p = Start-Process -FilePath $env:JIS_TEST_GUI -PassThru
         try {
-            if (!$p.WaitForInputIdle(30000)) { throw 'No message loop' }
-            for ($i=0; $i -lt 100 -and !$p.MainWindowHandle.ToInt64(); $i++) {
+            # A console subsystem process can detach and start Forms later.
+            # Only accept the visible window with the application's title.
+            for ($i=0; $i -lt 300; $i++) {
+                if ($p.HasExited) { throw 'Application exited before showing the form' }
+                if ($p.MainWindowHandle.ToInt64() -and $p.MainWindowTitle -like 'JIS *') { break }
                 Start-Sleep -Milliseconds 100
                 $p.Refresh()
             }
-            if (!$p.CloseMainWindow() -or !$p.WaitForExit(10000) -or $p.ExitCode) { throw 'GUI failed' }
+            if ($i -eq 300 -or !$p.CloseMainWindow() -or !$p.WaitForExit(10000) -or $p.ExitCode) { throw 'GUI failed' }
         } finally { if (!$p.HasExited) { $p.Kill() } }
     """], env=dict(os.environ, JIS_TEST_GUI=str(exe)), check=True, timeout=60)
 

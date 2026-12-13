@@ -69,6 +69,9 @@ public sealed class DegradationEngine
         return char.ConvertFromUtf32(scalar);
 #endif
     }
+#if NET10_0_OR_GREATER
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
+#endif
     DegradationStatistics Process(Stream input,Stream output,TextEncoding encoding,DegradationOptions o,
         Action<DegradationEvent> detail,CancellationToken cancel,IProgress<long> progress,DegradationStatistics statistics,
         bool stringInput,bool stringOutput)
@@ -138,7 +141,16 @@ public sealed class DegradationEngine
                 }
                 if(used+d.Bytes.Length>buffer.Length){output.Write(buffer,0,used);used=0;}
 #if NET10_0_OR_GREATER
-                d.Bytes.AsSpan().CopyTo(buffer.AsSpan(used));
+                // Avoid a variable-sized memory copy for common short tokens.
+                var encoded=d.Bytes;
+                if(encoded.Length==3)
+                {
+                    buffer[used]=encoded[0];
+                    buffer[used+1]=encoded[1];
+                    buffer[used+2]=encoded[2];
+                }
+                else if(encoded.Length==1)buffer[used]=encoded[0];
+                else encoded.AsSpan().CopyTo(buffer.AsSpan(used));
 #else
                 for(int i=0;i<d.Bytes.Length;i++)buffer[used+i]=d.Bytes[i];
 #endif

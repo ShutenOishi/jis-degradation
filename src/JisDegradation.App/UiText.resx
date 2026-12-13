@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms</value></resheader>
+  <data name="Title" xml:space="preserve"><value>JIS 縮退ツール</value></data>
+  <data name="Ready" xml:space="preserve"><value>準備完了</value></data>
+  <data name="Busy" xml:space="preserve"><value>処理中…</value></data>
+  <data name="Cancel" xml:space="preserve"><value>キャンセル(&amp;X)</value></data>
+  <data name="Cancelled" xml:space="preserve"><value>キャンセルしました</value></data>
+  <data name="Done" xml:space="preserve"><value>完了</value></data>
+  <data name="CheckResults" xml:space="preserve"><value>処理結果をご確認ください</value></data>
+  <data name="Error" xml:space="preserve"><value>エラー</value></data>
+  <data name="Exit" xml:space="preserve"><value>終了コード </value></data>
+  <data name="Required" xml:space="preserve"><value>入力してください</value></data>
+  <data name="Truncated" xml:space="preserve"><value>画面表示の上限に達しました。全件の記録には詳細 CSV を指定してください。</value></data>
+  <data name="Tabs" xml:space="preserve"><value>機能</value></data>
+  <data name="TextTab" xml:space="preserve"><value>テキスト</value></data>
+  <data name="FilesTab" xml:space="preserve"><value>ファイル</value></data>
+  <data name="FolderTab" xml:space="preserve"><value>フォルダー</value></data>
+  <data name="SettingsTab" xml:space="preserve"><value>変換設定</value></data>
+  <data name="MapTab" xml:space="preserve"><value>マップ</value></data>
+  <data name="InspectTab" xml:space="preserve"><value>文字検索</value></data>
+  <data name="ResultsTab" xml:space="preserve"><value>処理結果</value></data>
+  <data name="CommandTab" xml:space="preserve"><value>CLI コマンド</value></data>
+  <data name="AboutTab" xml:space="preserve"><value>表示・情報</value></data>
+  <data name="Source" xml:space="preserve"><value>入力テキスト</value></data>
+  <data name="Converted" xml:space="preserve"><value>変換後のテキスト</value></data>
+  <data name="Convert" xml:space="preserve"><value>変換(&amp;R)</value></data>
+  <data name="ConvertFirst" xml:space="preserve"><value>テキストを変換してから保存してください。</value></data>
+  <data name="Save" xml:space="preserve"><value>結果を保存(&amp;S)</value></data>
+  <data name="Load" xml:space="preserve"><value>ファイルを開く(&amp;O)</value></data>
+  <data name="Copy" xml:space="preserve"><value>コピー(&amp;C)</value></data>
+  <data name="Paste" xml:space="preserve"><value>貼り付け(&amp;V)</value></data>
+  <data name="Select" xml:space="preserve"><value>全選択(&amp;A)</value></data>
+  <data name="Clear" xml:space="preserve"><value>クリア(&amp;L)</value></data>
+  <data name="Results" xml:space="preserve"><value>処理結果(&amp;D)</value></data>
+  <data name="Inputs" xml:space="preserve"><value>入力ファイル（1 行 1 パス。ここにドロップして追加できます）</value></data>
+  <data name="Add" xml:space="preserve"><value>ファイルを追加(&amp;A)</value></data>
+  <data name="Destination" xml:space="preserve"><value>出力フォルダー</value></data>
+  <data name="ChooseDirectory" xml:space="preserve"><value>選択(&amp;O)</value></data>
+  <data name="OutputHelp" xml:space="preserve"><value>出力名は入力と同じです。上書きやバックアップの指定は「変換設定」で変更できます。</value></data>
+  <data name="List" xml:space="preserve"><value>対象一覧(&amp;L)</value></data>
+  <data name="Preview" xml:space="preserve"><value>プレビュー(&amp;P)</value></data>
+  <data name="Run" xml:space="preserve"><value>実行(&amp;R)</value></data>
+  <data name="Settings" xml:space="preserve"><value>変換設定(&amp;S)</value></data>
+  <data name="FromDirectory" xml:space="preserve"><value>入力フォルダー</value></data>
+  <data name="ToDirectory" xml:space="preserve"><value>出力フォルダー</value></data>
+  <data name="Browse" xml:space="preserve"><value>参照…</value></data>
+  <data name="Recurse" xml:space="preserve"><value>サブフォルダーを含む</value></data>
+  <data name="Flatten" xml:space="preserve"><value>出力を 1 フォルダーにまとめる</value></data>
+  <data name="Patterns" xml:space="preserve"><value>対象パターン（1 行 1 件）</value></data>
+  <data name="Excludes" xml:space="preserve"><value>除外パターン（1 行 1 件）</value></data>
+  <data name="EncodingHelp" xml:space="preserve"><value>cp932 は Windows-31J です。入力符号化はファイルを読み込む際に使います。</value></data>
+  <data name="InputEncoding" xml:space="preserve"><value>入力符号化</value></data>
+  <data name="OutputEncoding" xml:space="preserve"><value>出力符号化</value></data>
+  <data name="Set" xml:space="preserve"><value>出力文字集合</value></data>
+  <data name="Action" xml:space="preserve"><value>縮退不能時</value></data>
+  <data name="Replace" xml:space="preserve"><value>代替文字に置換</value></data>
+  <data name="Abort" xml:space="preserve"><value>ファイルの処理を中断</value></data>
+  <data name="Remove" xml:space="preserve"><value>削除</value></data>
+  <data name="Replacement" xml:space="preserve"><value>代替文字</value></data>
+  <data name="RemoveWarning" xml:space="preserve"><value>「削除」は文字が失われます。元ファイルの上書き前にプレビューをお勧めします。</value></data>
+  <data name="Overwrite" xml:space="preserve"><value>元ファイルを上書き</value></data>
+  <data name="Backup" xml:space="preserve"><value>バックアップを作成</value></data>
+  <data name="Continue" xml:space="preserve"><value>失敗しても次のファイルを処理</value></data>
+  <data name="Collision" xml:space="preserve"><value>同名の出力がある場合</value></data>
+  <data name="Fail" xml:space="preserve"><value>エラー</value></data>
+  <data name="Skip" xml:space="preserve"><value>スキップ</value></data>
+  <data name="Update" xml:space="preserve"><value>置き換える</value></data>
+  <data name="Confirm" xml:space="preserve"><value>文字の削除またはファイルの上書きが指定されています。実行しますか？</value></data>
+  <data name="ReportsHelp" xml:space="preserve"><value>任意の出力先。プレビューでも指定した診断ファイルを作成します。</value></data>
+  <data name="Log" xml:space="preserve"><value>TXT ログ</value></data>
+  <data name="Csv" xml:space="preserve"><value>CSV ログ</value></data>
+  <data name="Pdf" xml:space="preserve"><value>PDF レポート</value></data>
+  <data name="Limit" xml:space="preserve"><value>PDF 明細上限</value></data>
+  <data name="Detailed" xml:space="preserve"><value>詳細ログ</value></data>
+  <data name="Anonymous" xml:space="preserve"><value>パス匿名化</value></data>
+  <data name="Excel" xml:space="preserve"><value>Excel 向け CSV 安全化</value></data>
+  <data name="Sample" xml:space="preserve"><value>内蔵マップはサンプルです。業務用の正式マップは別途指定してください。</value></data>
+  <data name="SampleShort" xml:space="preserve"><value>内蔵サンプル</value></data>
+  <data name="External" xml:space="preserve"><value>外部マップを使用</value></data>
+  <data name="MapFile" xml:space="preserve"><value>マップ CSV</value></data>
+  <data name="Header" xml:space="preserve"><value>ヘッダーあり</value></data>
+  <data name="Search" xml:space="preserve"><value>検索文字（任意）</value></data>
+  <data name="Validate" xml:space="preserve"><value>検証・検索(&amp;R)</value></data>
+  <data name="Export" xml:space="preserve"><value>内蔵 CSV を書き出す(&amp;S)</value></data>
+  <data name="MapInfo" xml:space="preserve"><value>マップ情報・検証結果</value></data>
+  <data name="InspectHelp" xml:space="preserve"><value>1 文字、または U+20BB7 のようなコードポイントを指定します。JIS 複合文字にも対応します。</value></data>
+  <data name="Query" xml:space="preserve"><value>調べる文字</value></data>
+  <data name="Codepoint" xml:space="preserve"><value>コードポイントで入力</value></data>
+  <data name="Inspect" xml:space="preserve"><value>調べる(&amp;R)</value></data>
+  <data name="Character" xml:space="preserve"><value>符号化・文字集合・縮退先</value></data>
+  <data name="DetailsHelp" xml:space="preserve"><value>直近の診断です。位置別の変換例には上限があります。全件は詳細 CSV を指定してください。</value></data>
+  <data name="Target" xml:space="preserve"><value>対象</value></data>
+  <data name="Host" xml:space="preserve"><value>使用する CLI</value></data>
+  <data name="Executable" xml:space="preserve"><value>実行ファイル</value></data>
+  <data name="Guide" xml:space="preserve"><value>高速版は Release から取得し、配置先を指定してください。互換版にも切り替えられます。</value></data>
+  <data name="Shell" xml:space="preserve"><value>シェル</value></data>
+  <data name="Dry" xml:space="preserve"><value>プレビューのみ（Dry Run）</value></data>
+  <data name="Secret" xml:space="preserve"><value>コマンドと引数ファイルには本文やパスが含まれます。保存場所と共有先にご注意ください。</value></data>
+  <data name="Command" xml:space="preserve"><value>生成コマンド</value></data>
+  <data name="CopyCommand" xml:space="preserve"><value>コピー(&amp;C)</value></data>
+  <data name="SaveTxt" xml:space="preserve"><value>TXT 保存</value></data>
+  <data name="SaveBat" xml:space="preserve"><value>BAT 保存</value></data>
+  <data name="SavePs1" xml:space="preserve"><value>PS1 保存</value></data>
+  <data name="TooLong" xml:space="preserve"><value>コマンドが長いため、保存時に .args ファイルを併せて作成します。</value></data>
+  <data name="ShorterPath" xml:space="preserve"><value>短い保存先・実行ファイルのパスを指定してください。</value></data>
+  <data name="NewFile" xml:space="preserve"><value>新しいファイル名を指定してください。</value></data>
+  <data name="Extension" xml:space="preserve"><value>次の拡張子で保存してください　</value></data>
+  <data name="LargeFile" xml:space="preserve"><value>4 MiB を超えるデータは「ファイル」タブで変換してください。</value></data>
+  <data name="NullText" xml:space="preserve"><value>NUL を含むデータは「ファイル」タブで変換してください。</value></data>
+  <data name="FontSize" xml:space="preserve"><value>文字サイズ（ポイント）</value></data>
+  <data name="Keyboard" xml:space="preserve"><value>Ctrl + Tab でタブを切り替え、Tab で項目を移動します。処理中は Esc でキャンセルできます。</value></data>
+  <data name="ReleaseUrl" xml:space="preserve"><value>https://github.com/ShutenOishi/jis-degradation/releases</value></data>
+</root>

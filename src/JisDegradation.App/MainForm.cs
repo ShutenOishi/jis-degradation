@@ -1,0 +1,287 @@
+using System;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Resources;
+using System.Windows.Forms;
+
+namespace JisDegradation.App
+{
+    /// <summary>変換設定を両 CLI と共有する Windows Forms 画面。</summary>
+    public sealed partial class MainForm : Form
+    {
+        private static readonly ResourceManager Resources =
+            new ResourceManager("JisDegradation.App.UiText", typeof(MainForm).Assembly);
+        private static string S(string key) => Resources.GetString(key) ?? key;
+
+        private readonly TabControl tabs = new TabControl { Dock = DockStyle.Fill, Multiline = true };
+        private readonly Label summary = LabelFor("Ready"), state = LabelFor("Ready");
+        private readonly Button stop = new Button { AutoSize = true, Enabled = false, Text = S("Cancel") };
+        private readonly ProgressBar busy = new ProgressBar { Visible = false, Style = ProgressBarStyle.Marquee };
+        private readonly TextBox source = Box("Source", 6), converted = Box("Converted", 6, true),
+            files = Box("Inputs", 7), destination = Box("Destination"), inputFolder = Box("FromDirectory"),
+            outputFolder = Box("ToDirectory"), patterns = Box("Patterns", 3), excludes = Box("Excludes", 3),
+            replacement = Box("Replacement"), log = Box("Log"), csv = Box("Csv"), pdf = Box("Pdf"),
+            mapFile = Box("MapFile"), find = Box("Search"), mapInfo = Box("MapInfo", 7, true),
+            query = Box("Query"), character = Box("Character", 8, true), results = Box("Results", 12, true),
+            executable = Box("Executable"), preview = Box("Command", 6, true);
+        private readonly ComboBox input = Combo("InputEncoding", "utf8", "utf8-bom", "cp932"),
+            output = Combo("OutputEncoding", "utf8-bom", "utf8", "cp932"),
+            set = Combo("Set", "jis0213", "jis0208", "unicode"),
+            action = Combo("Action", S("Replace"), S("Abort"), S("Remove")),
+            collision = Combo("Collision", S("Fail"), S("Skip"), S("Update")),
+            shell = Combo("Shell", "PowerShell", "cmd.exe"),
+            mode = Combo("Target", S("TextTab"), S("FilesTab"), S("FolderTab")),
+            host = Combo("Host", "JisDegradation.Cli.exe", "JisDegradation.exe");
+        private readonly CheckBox overwrite = Check("Overwrite"), backup = Check("Backup", true),
+            recurse = Check("Recurse"), flatten = Check("Flatten"), keepGoing = Check("Continue"),
+            external = Check("External"), header = Check("Header", true),
+            detailed = Check("Detailed"), anonymous = Check("Anonymous"), excel = Check("Excel"),
+            codepoint = Check("Codepoint"), dry = Check("Dry");
+        private readonly NumericUpDown limit = new NumericUpDown { Maximum = 100000, Value = 500 };
+        private readonly NumericUpDown fontPoints = new NumericUpDown { Minimum = 8, Maximum = 28, Value = 11 };
+        private readonly Label guide = LabelFor("Guide");
+
+        /// <summary>画面を作成する。変換、検査、書出しは操作時に開始する。</summary>
+        public MainForm()
+        {
+            SuspendLayout();
+            Text = S("Title");
+            AutoScaleMode = AutoScaleMode.Font;
+            Font = new Font(SystemFonts.MessageBoxFont.FontFamily, (float)fontPoints.Value);
+            var area = Screen.FromControl(this).WorkingArea;
+            Size = new Size(Math.Min(area.Width, Font.Height * 53), Math.Min(area.Height, Font.Height * 38));
+            MinimumSize = new Size(420, 360);
+            StartPosition = FormStartPosition.CenterScreen;
+            Padding = new Padding(8);
+
+            patterns.Lines = new[] { "*.txt", "*.csv" };
+            replacement.Text = "〓";
+            executable.Text = DefaultExe();
+            tabs.Name = "Tabs";
+            tabs.AccessibleName = S("Tabs");
+            TextPage();
+            FilePages();
+            SettingsPage();
+            Page("MapTab", LabelFor("Sample"), external,
+                Field("MapFile", mapFile, ButtonFor("Browse", () => Pick(mapFile))),
+                header, Field("Search", find),
+                Row(ButtonFor("Validate", ValidateMap), ButtonFor("Export", ExportMap)),
+                LabelFor("MapInfo"), mapInfo);
+            Page("InspectTab", LabelFor("InspectHelp"), Field("Query", query), codepoint,
+                Row(ButtonFor("Inspect", Inspect)), LabelFor("Character"), character);
+            Page("ResultsTab", LabelFor("DetailsHelp"),
+                Row(ButtonFor("Copy", () => Copy(results)), ButtonFor("Clear", results.Clear)), results);
+            Page("CommandTab", Field("Target", mode), Field("Host", host), Field("Executable", executable,
+                    ButtonFor("Browse", () => Pick(executable))), guide, Field("Shell", shell), dry,
+                LabelFor("Secret"), preview, Row(ButtonFor("CopyCommand", CopyCommand),
+                    ButtonFor("SaveTxt", () => SaveCommand(".txt")), ButtonFor("SaveBat", () => SaveCommand(".bat")),
+                    ButtonFor("SavePs1", () => SaveCommand(".ps1"))));
+            Page("AboutTab", LabelFor("Title"), new Label
+                {
+                    Text = typeof(MainForm).Assembly.GetName().Version + "  /  .NET Framework 4.8",
+                    AutoSize = true
+                }, LabelFor("Sample"), Field("FontSize", fontPoints), LabelFor("Keyboard"), LabelFor("ReleaseUrl"));
+
+            var root = Grid(1);
+            root.Dock = DockStyle.Fill;
+            AddRow(root, summary);
+            AddRow(root, tabs, true);
+            stop.Name = "Cancel";
+            stop.AccessibleName = S("Cancel");
+            stop.Click += (s, e) => cancel?.Cancel();
+            CancelButton = stop;
+            busy.AccessibleName = S("Busy");
+            AddRow(root, Row(stop, busy, state));
+            Controls.Add(root);
+
+            files.AllowDrop = true;
+            files.DragEnter += (s, e) => e.Effect = e.Data.GetDataPresent(DataFormats.FileDrop)
+                ? DragDropEffects.Copy : DragDropEffects.None;
+            files.DragDrop += (s, e) => AppendFiles((string[])e.Data.GetData(DataFormats.FileDrop));
+            host.SelectedIndexChanged += (s, e) => executable.Text = DefaultExe();
+            tabs.SelectedIndexChanged += (s, e) =>
+            {
+                if (tabs.SelectedIndex < 3) mode.SelectedIndex = tabs.SelectedIndex;
+                UpdateCommand();
+            };
+            fontPoints.ValueChanged += (s, e) => Font = new Font(Font.FontFamily, (float)fontPoints.Value);
+            foreach (var edit in new[] { files, destination, inputFolder, outputFolder, patterns,
+                        excludes, replacement, log, csv, pdf, mapFile, executable, source })
+                edit.TextChanged += (s, e) => UpdateCommand();
+            foreach (var list in new[] { input, output, set, action, collision, shell, mode })
+                list.SelectedIndexChanged += (s, e) => UpdateCommand();
+            foreach (var flag in new[] { overwrite, backup, recurse, flatten, keepGoing, external, header,
+                        detailed, anonymous, excel, dry })
+                flag.CheckedChanged += (s, e) => UpdateCommand();
+            limit.ValueChanged += (s, e) => UpdateCommand();
+            FormClosing += (s, e) =>
+            {
+                if (cancel == null) return;
+                e.Cancel = true;
+                closeRequested = true;
+                cancel.Cancel();
+            };
+            UpdateCommand();
+            ResumeLayout(true);
+        }
+
+        private void TextPage()
+        {
+            Page("TextTab", Row(ButtonFor("Load", LoadText), ButtonFor("Paste", source.Paste),
+                    ButtonFor("Select", () => { source.Focus(); source.SelectAll(); }),
+                    ButtonFor("Clear", () => { source.Clear(); converted.Clear(); outputBytes = null; })),
+                LabelFor("Source"), source, Row(ButtonFor("Convert", () => ConvertTarget(0)),
+                    ButtonFor("Copy", () => Copy(converted)), ButtonFor("Save", SaveText),
+                    ButtonFor("Results", () => tabs.SelectedIndex = 6)),
+                LabelFor("Converted"), converted);
+        }
+
+        private void FilePages()
+        {
+            Page("FilesTab", LabelFor("Inputs"),
+                Row(ButtonFor("Add", ChooseFiles), ButtonFor("Clear", files.Clear)), files,
+                Field("Destination", destination, ButtonFor("ChooseDirectory", () => Folder(destination))),
+                LabelFor("OutputHelp"), RunButtons(1));
+            Page("FolderTab", Field("FromDirectory", inputFolder, ButtonFor("Browse", () => Folder(inputFolder))),
+                Field("ToDirectory", outputFolder, ButtonFor("Browse", () => Folder(outputFolder))),
+                Row(recurse, flatten), LabelFor("Patterns"), patterns, LabelFor("Excludes"), excludes, RunButtons(2));
+        }
+
+        private FlowLayoutPanel RunButtons(int target) =>
+            Row(ButtonFor("List", () => ConvertTarget(target, list: true)),
+                ButtonFor("Preview", () => ConvertTarget(target, test: true)),
+                ButtonFor("Run", () => ConvertTarget(target)), ButtonFor("Settings", () => tabs.SelectedIndex = 3));
+
+        private void SettingsPage()
+        {
+            Page("SettingsTab", LabelFor("EncodingHelp"), Field("InputEncoding", input),
+                Field("OutputEncoding", output), Field("Set", set), Field("Action", action),
+                Field("Replacement", replacement), LabelFor("RemoveWarning"), Row(overwrite, backup, keepGoing),
+                Field("Collision", collision), LabelFor("ReportsHelp"),
+                Field("Log", log, ButtonFor("Browse", () => PickOutput(log, ".txt"))),
+                Field("Csv", csv, ButtonFor("Browse", () => PickOutput(csv, ".csv"))),
+                Field("Pdf", pdf, ButtonFor("Browse", () => PickOutput(pdf, ".pdf"))),
+                Field("Limit", limit), Row(detailed, anonymous, excel));
+        }
+
+        private static TextBox Box(string key, int lines = 1, bool readOnly = false)
+        {
+            return new TextBox
+            {
+                Name = key, AccessibleName = S(key), Dock = DockStyle.Fill, WordWrap = false,
+                Multiline = lines > 1, ScrollBars = lines > 1 ? ScrollBars.Both : ScrollBars.None,
+                ReadOnly = readOnly, MaxLength = 0, MinimumSize = new Size(120, lines > 1 ? lines * 20 : 0)
+            };
+        }
+
+        private static ComboBox Combo(string key, params string[] entries)
+        {
+            var box = new ComboBox
+            {
+                Name = key, AccessibleName = S(key), DropDownStyle = ComboBoxStyle.DropDownList,
+                Dock = DockStyle.Fill, MinimumSize = new Size(160, 0)
+            };
+            box.Items.AddRange(entries);
+            box.SelectedIndex = 0;
+            return box;
+        }
+
+        private static CheckBox Check(string key, bool check = false) =>
+            new CheckBox { Name = key, AccessibleName = S(key), AutoSize = true, Text = S(key), Checked = check };
+
+        private static Label LabelFor(string key) =>
+            new Label { Text = S(key), AutoSize = true, Anchor = AnchorStyles.Left, UseMnemonic = false };
+
+        private Button ButtonFor(string key, Action onClick)
+        {
+            var button = new Button { Name = key, Text = S(key), AutoSize = true, AccessibleName = S(key) };
+            button.Click += (s, e) =>
+            {
+                try { onClick(); }
+                catch (Exception ex) { ShowError(ex); }
+            };
+            return button;
+        }
+
+        private static TableLayoutPanel Grid(int columns)
+        {
+            return new TableLayoutPanel
+            {
+                ColumnCount = columns, RowCount = 0, Margin = Padding.Empty,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink
+            };
+        }
+
+        private static void AddRow(TableLayoutPanel table, Control control, bool fill = false)
+        {
+            control.TabIndex = table.RowCount;
+            table.RowStyles.Add(fill ? new RowStyle(SizeType.Percent, 100) : new RowStyle(SizeType.AutoSize));
+            table.Controls.Add(control, 0, table.RowCount++);
+        }
+
+        private static TableLayoutPanel Field(string key, Control field, Button browse = null)
+        {
+            var table = Grid(browse == null ? 2 : 3);
+            table.AutoSize = true;
+            table.Dock = DockStyle.Top;
+            table.RowCount = 1;
+            table.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            table.Controls.Add(LabelFor(key), 0, 0);
+            field.Name = key;
+            field.AccessibleName = S(key);
+            field.TabIndex = 1;
+            table.Controls.Add(field, 1, 0);
+            if (browse != null)
+            {
+                browse.AccessibleName = S(key) + " " + browse.Text;
+                browse.TabIndex = 2;
+                table.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+                table.Controls.Add(browse, 2, 0);
+            }
+            return table;
+        }
+
+        private static FlowLayoutPanel Row(params Control[] controls)
+        {
+            var row = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Top, Margin = Padding.Empty };
+            foreach (var control in controls)
+            {
+                control.TabIndex = row.Controls.Count;
+                row.Controls.Add(control);
+            }
+            return row;
+        }
+
+        private void Page(string key, params Control[] controls)
+        {
+            var page = new TabPage(S(key)) { Name = key, AutoScroll = true, Padding = new Padding(6) };
+            var table = Grid(1);
+            table.Dock = DockStyle.Fill;
+            table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            bool flexible = false;
+            foreach (Control child in controls)
+            {
+                bool fill = child is TextBox box && box.Multiline;
+                AddRow(table, child, fill);
+                flexible |= fill;
+            }
+            if (!flexible) AddRow(table, new Panel { Size = Size.Empty }, true);
+            // Allow scrolling to the last action even at large fonts on a small desktop.
+            void Measure()
+            {
+                int width = Font.Height * 21;
+                int height = controls.Sum(x => x.Margin.Vertical + (x is TextBox t && t.Multiline
+                    ? Math.Max(t.MinimumSize.Height, Font.Height * 3)
+                    : x.GetPreferredSize(new Size(Math.Max(width, page.ClientSize.Width - 36), 0)).Height));
+                table.MinimumSize = new Size(width, height + 10);
+            }
+            page.Controls.Add(table);
+            page.Resize += (s, e) => Measure();
+            page.FontChanged += (s, e) => Measure();
+            page.VisibleChanged += (s, e) => Measure();
+            tabs.TabPages.Add(page);
+        }
+    }
+}

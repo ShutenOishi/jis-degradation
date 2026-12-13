@@ -5,3 +5,5 @@
 - 残作業は実装、検証、配布。Windows 結果は Actions で確認後に記録する。タグ・Release 未作成。
 - SDK tarball の SHA-512 を公式メタデータと照合。Linux で Core 3 TFM のコンパイル成功（Windows 実行未確認）。元入力の最長一致、厳密デコード、BOM、1段階判定、位置と64ビット統計を実装。固定長の決定キャッシュと .NET 10 の Rune、ArrayPool、Span を使用。
 - 全ソリューション Release クロスビルド成功。Linux で CLI の「髙﨑𠮷😀か゚」→「高崎吉〓か゚」、適用3・代替1・無変換1、CSV と PDF 生成を確認。GUI・両ホスト・ファイル計画・ログ・標準出力スプールを統合。Windows 検証開始。Release ジョブは検証後に追加。
+- 00:27 JST 再開。main 806d423 の Windows Run [49127654856](https://github.com/ShutenOishi/jis-degradation/actions/runs/49127654856) 成功。取得した TRX で net48, net10.0 各16件成功を確認。Forms / Windows シェル検査も成功。SDK 10.0.405 と runtime 10.0.16 を公式 metadata と再照合。Gitleaks 8.30.1 で開始時点の8コミットに検出なし。
+- §21 用に Windows 上で両ホストと発行設定を比較する手動ジョブを追加。配布前検証、実測結果、タグ公開は未完了。

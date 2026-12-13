@@ -20,7 +20,7 @@ $exe = '.\JisDegradation.Cli.exe'
 
 - `convert` は `--input`（反復可）または `--input-dir`、保存は `--output`（単一）、`--output-dir`（複数可）または `--overwrite`。単一入力で省略または `-` なら stdin / stdout。バイト入力は `--input-encoding utf8|utf8-bom|cp932`、既定 utf8。必ず元データに合わせる。
 - `convert-text --text TEXT` は引数文字列を変換し stdout または `--output` へ出す。機密データは引数に入れない。
-- フォルダは既定で直下の *.txt と *.csv。ファイル名に対し `--pattern` と `--exclude` を複数指定可能（* と ?、大文字小文字を区別しない）。`--recursive` で下位を含め、`--flatten` で階層を除く。明示したマップ、ログ、レポート、出力フォルダ、.bak、一時ファイル、リンクは探索対象外。入力重複、出力同士の衝突や自己参照は事前エラー。`--list` で予定を stderr へ表示し終了。`--continue-on-error` で実行中の個別失敗後も続行。
+- フォルダは既定で直下の *.txt と *.csv。ファイル名に対し `--pattern` と `--exclude` を複数指定可能（* は0個以上、? は1個のスカラー。大文字小文字を区別しない）。`--recursive` で下位を含め、`--flatten` で階層を除く。明示したマップ、ログ、レポート、出力フォルダ、.bak、一時ファイル、リンクは探索対象外。入力重複、出力同士の衝突や自己参照は事前エラー。`--list` で予定を stderr へ表示し終了。`--continue-on-error` で実行中の個別失敗後も続行。
 - `--collision fail|skip|replace` は別出力の既存ファイルに対する方針（既定 fail）。`--overwrite` は入力自体の置換。どちらの置換も `--backup` が既定。`--no-backup` で無効化。`--dry-run` は変換を検査しデータ・バックアップを作らない。指定したログと PDF は保存する。
 
 ## 共通設定と照会

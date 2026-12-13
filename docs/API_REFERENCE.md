@@ -1,0 +1,38 @@
+# C# への組み込み
+
+SDK ZIP の lib から対象 TFM の JisDegradation.Core.dll を参照し、同名 XML を隣に置く。net48、netstandard2.0、net10.0 とも Core は対応するプラットフォームの標準ライブラリのみで使える。PDF は net48 / net10.0 の同じ版の JisDegradation.Reporting.dll と Core を参照する。[生成例](PDF.md) も参照。
+
+```csharp
+using JisDegradation.Core;
+
+var map = DegradationMap.Builtin; // または DegradationMap.LoadCsv("mapping.csv", true)
+var engine = new DegradationEngine(map);
+var options = new DegradationOptions {
+    TargetCharacterSet = CharacterSet.JisX0213,
+    OutputEncoding = TextEncoding.Utf8Bom,
+    UnmappableAction = UnmappableCharacterAction.Replace,
+    ReplacementCharacter = "〓"
+};
+var result = engine.Convert("髙﨑𠮷😀", options);
+System.Console.WriteLine(result.OutputText); // 高崎吉〓
+System.Console.WriteLine(result.Statistics.Mapped); // 3
+```
+
+## 利用例の実行
+
+SDK ZIP を展開したルートで、.NET 10 SDK と Framework 4.8 開発環境を用意する。リポジトリから直接実行する場合はまず配布用 lib を用意する。NuGet を使う場合は別途取得した nupkg をローカルソースに置く。
+
+```powershell
+dotnet run --project samples/Consumer -c Release -f net48
+dotnet run --project samples/Consumer -c Release -f net10.0
+dotnet run --project samples/Consumer -c Release -f net10.0 -p:LibraryTarget=netstandard2.0
+dotnet run --project samples/Consumer -c Release -f net10.0 -p:UsePackage=true -p:RestoreSources=C:\local-feed
+```
+
+## API の選択
+
+- `DegradationMap.Validate(bytes, hasHeader)` の Errors、Warnings を確認する。エラー時は Map が null。LoadCsv は無効時に InvalidDataException。Builtin は遅延検証され、Entries、Version、Sha256 を参照できる。マップとエンジンは共有可能。オプション、統計、ストリーム、ログ、Report は実行ごとに分ける。
+- `CharacterData.Contains` は厳密な所属、Common は共通許容、Composite は規格複合、Decode932 と Encode932 は非対応で -1。Inspect で説明、Export / ExportAll で一覧出力。`CharacterSetValidator.CanOutput` はマップを適用せず出力可否を返す。
+- `Convert(string, ...)` は本文のみを返し、符号化可能性も検査する。WriteText は指定形式でストリームへ書く。Convert のストリーム版は入力符号化を明示する。ConvertAsync はスレッドプール上で同じ処理を実行する。progress は入力バイト数、detail は同期通知で位置と最終処理を受け取る。キャンセルは CancellationToken。呼び出し側でストリームを閉じ、失敗時は部分出力を破棄する。
+- `BatchPlanner.Plan` は事前検査後に FileConversion の一覧を返す。外部マップ・診断の予約は Reserved に指定。Execute は1入力単位で確定し、dryRun ではファイルを作らない。AtomicFile は Commit 前に Dispose すると一時出力を破棄する。ConversionLog は Detail の後に Summary を記録し Dispose してから出力を確定する。
+- 事前の引数異常は ArgumentException、変換異常は ConversionException の Code と Position、キャンセルは OperationCanceledException。通常の IOException、UnauthorizedAccessException も扱う。失敗時に調査するには新しい DegradationStatistics を渡しておく。[位置と統計](REPORT_FORMAT.md) は成功と未確定を分けて解釈する。

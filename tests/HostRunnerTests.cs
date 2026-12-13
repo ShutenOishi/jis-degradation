@@ -128,6 +128,31 @@ public class HostRunnerTests : IDisposable
     }
 
     [Fact]
+    public void PreflightValidatesBothSidesOfStandardStreams()
+    {
+        var list = Run(new[] { "convert", "--input", FileName("absent.txt"), "--list" });
+        Assert.Equal(4, list.Code);
+        Assert.Equal(6, Run(new[] { "convert", "--output", root, "--dry-run" }).Code);
+        string target = FileName("conflict");
+        var conflict = Run(new[] { "convert", "--output", target, "--log", Path.Combine(target, "job.log"), "--dry-run" });
+        Assert.Equal(6, conflict.Code);
+        Assert.False(Directory.Exists(target));
+    }
+
+    [Fact]
+    public void ControlCharactersAreVisibleInDiagnosticLines()
+    {
+        string path = FileName("map.csv");
+        File.WriteAllText(path, "\"\n\",山\n", new UTF8Encoding(true));
+        var list = Run(new[] { "validate-map", "--map", path, "--map-no-header" });
+        Assert.Equal(0, list.Code);
+        Assert.Contains("[U+000A]", Utf8.GetString(list.Output));
+        var converted = Run(new[] { "convert-text", "--text", "\n", "--map", path, "--map-no-header", "--verbose" });
+        Assert.Contains("[U+000A] → 山", converted.Error);
+        Assert.Equal(Utf8.GetBytes("\uFEFF山"), converted.Output);
+    }
+
+    [Fact]
     public void FailedPdfRetainsCommittedDataAndEarlierFailure()
     {
         string pdf = FileName("existing.pdf");

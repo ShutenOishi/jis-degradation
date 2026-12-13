@@ -68,7 +68,7 @@ internal sealed class Conversion : IProgress<long>
         };
         bool backup=!a.Has("no-backup");
         IReadOnlyList<FileConversion> jobs=null;
-        string source=stdin?(text?"<text>":"<stdin>"):folder==null?Path.GetFullPath(files[0]):folder;
+        string source=stdin?(text?"<text>":"<stdin>"):folder==null?files[0]:folder;
         if(!simple)
         {
             var plan=new BatchConversionOptions{Inputs=files,InputDirectory=folder,Output=target,OutputDirectory=a.Get("output-dir"),
@@ -80,11 +80,16 @@ internal sealed class Conversion : IProgress<long>
         }
         else
         {
-            if(!stdin)source=BatchPlanner.Safe(files[0]);
+            if(!stdin)
+            {
+                source=BatchPlanner.Safe(source);
+                if(!File.Exists(source))throw new ConversionException(4,"入力ファイルがありません");
+            }
             if(!stdout)target=BatchPlanner.Safe(target);
             if((!stdin && reserved.Contains(source,StringComparer.OrdinalIgnoreCase)) ||
                 (!stdout && reserved.Contains(target,StringComparer.OrdinalIgnoreCase)))
                 throw new ArgumentException("マップ・診断と入出力が競合しています");
+            BatchPlanner.ValidateOutputPaths(stdout?Array.Empty<string>():new[]{target},reserved);
             if(!stdout && File.Exists(target) && policy==CollisionPolicy.Fail)throw new IOException("出力先が既に存在します");
         }
         int count=jobs?.Count??1;
@@ -120,7 +125,8 @@ internal sealed class Conversion : IProgress<long>
                     if(verbose && shown<500)
                     {
                         shown++;
-                        error.WriteLine(e.Line+"行 "+e.Column+"列 "+e.Source+" → "+e.Output+" "+e.Type+" "+e.Reason);
+                        error.WriteLine(e.Line+"行 "+e.Column+"列 "+Runner.Display(e.Source)+" → "+
+                            Runner.Display(e.Output)+" "+e.Type+" "+e.Reason);
                     }
                 }
                 Action<DegradationEvent> detail=verbose||a.Has("pdf")||a.Has("details")?Event:null;

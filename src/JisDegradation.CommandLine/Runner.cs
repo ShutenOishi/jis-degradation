@@ -97,7 +97,7 @@ version | --version | help | --help    [--quiet | --verbose]
                 {
                     cancel.ThrowIfCancellationRequested();
                     if(!a.Has("search")||pair.Key.Contains(a.Get("search"))||pair.Value.Contains(a.Get("search")))
-                        Print(pair.Key+" "+Points(pair.Key)+" → "+pair.Value+" "+Points(pair.Value));
+                        Print(Display(pair.Key)+" "+Points(pair.Key)+" → "+Display(pair.Value)+" "+Points(pair.Value));
                 }
                 return 0;
             }
@@ -123,6 +123,9 @@ version | --version | help | --help    [--quiet | --verbose]
             return code;
         }
     }
+
+    internal static string Display(string token) =>
+        token.Any(char.IsControl) ? "[" + Points(token) + "]" : token;
 
     internal static int Code(Exception e)=>e switch
     {

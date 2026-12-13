@@ -74,3 +74,50 @@ jobs:
           path: dist
           compression-level: 0
           if-no-files-found: error
+  delivery:
+    needs: [linux, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: distribution
+          path: dist
+      - name: Verify transferred files, archives and checksums
+        run: |
+          python3 scripts/package.py dist
+          python3 scripts/test-pdf.py dist/sample-report.pdf --min-pages 2 --expect か゚ --expect 𠀋
+          (cd dist && sha256sum --strict --check SHA256SUMS.txt)
+  release:
+    needs: delivery
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && github.repository == 'ShutenOishi/jis-degradation'
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: distribution
+          path: dist
+      - name: Publish only a verified new release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          (cd dist && sha256sum --strict --check SHA256SUMS.txt)
+          gh release create "$tag" dist/* --verify-tag --draft --title "JIS 縮退ツール $tag" --notes-file docs/RELEASE_NOTES.md
+          gh release view "$tag" --json isDraft,assets > draft.json
+          python3 scripts/check-assets.py draft.json dist --draft
+          gh release edit "$tag" --draft=false
+          gh release download "$tag" -D downloaded
+          python3 scripts/package.py downloaded
+          cmp dist/SHA256SUMS.txt downloaded/SHA256SUMS.txt

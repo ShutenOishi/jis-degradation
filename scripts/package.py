@@ -102,12 +102,13 @@ def sbom():
 
 
 def package():
-    assert __debug__
+    if not __debug__:
+        sys.exit("Assertions required")
     files = dict(library_paths())
-    common = {p: ROOT / p for p in ("LICENSE", "README.md", "README.en.md", "THIRD-PARTY-NOTICES.md",
+    common = {p: ROOT / p for p in ("LICENSE", "README.md", "README.en.md", "CHANGELOG.md", "THIRD-PARTY-NOTICES.md",
                                      "data/NOTICES.md", "data/sources.json", "data/charsets/manifest.json",
                                      "fonts/OFL.txt", "fonts/NOTICES.md")}
-    for folder, mask in [("docs", "*.md"), ("licenses", "*.TXT"), ("data/mappings", "*.csv")]:
+    for folder, mask in [("docs", "*.md"), ("benchmarks", "*.json"), ("licenses", "*.TXT"), ("data/mappings", "*.csv")]:
         for f in (ROOT / folder).glob(mask):
             common[f.relative_to(ROOT).as_posix()] = f
     runtime = Path(os.environ.get("NUGET_PACKAGES", Path.home() / ".nuget/packages"))
@@ -165,6 +166,7 @@ def verify(folder):
                 if name == PACKAGE:
                     assert ET.fromstring(z.read("JisDegradation.Core.nuspec")).findtext(".//{*}version") == VERSION
                     assert {"LICENSE", "NOTICES.md", "data/manifest.json", "README.md"} <= members
+                    assert not any(n.endswith(".dll") and not n.endswith("/JisDegradation.Core.dll") for n in members)
                 if name == PACKAGE or name.endswith("-sdk.zip"):
                     for lib, _ in library_paths():
                         if name == PACKAGE and "Reporting" in lib:

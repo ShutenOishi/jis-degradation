@@ -2,6 +2,7 @@
 import csv
 import hashlib
 import os
+import re
 from pathlib import Path
 import shutil
 import struct
@@ -54,7 +55,7 @@ def test(exe, work):
     help_text = run("help")
     if exe.name == CLI:
         assert "10.0.16" in version and run() == help_text
-    flags = set(__import__("re").findall(r"--[a-z-]+", help_text.decode()))
+    flags = set(re.findall(r"--[a-z-]+", help_text.decode()))
     manual = (ROOT / "docs/CLI_REFERENCE.md").read_text("utf8")
     assert all(flag in manual for flag in flags), flags
     run("export-map", "--output", "map.csv")
@@ -71,6 +72,16 @@ def test(exe, work):
     run("convert", "--bad", code=2)
     run("validate-map", "--map", "missing", code=3)
     run("export-map", "--output", "map.csv", code=6)
+    if os.name == "nt":
+        # Deny creation only inside this new disposable test directory.
+        denied = work / "denied"
+        denied.mkdir()
+        sp.run(["icacls", denied, "/deny", "*S-1-1-0:(WD)"], check=True)
+        try:
+            run("convert-text", "--text", "髙", "--output", denied / "output.txt", code=6)
+            assert not list(denied.iterdir())
+        finally:
+            sp.run(["icacls", denied, "/remove:d", "*S-1-1-0"], check=True)
     (work / "bad").write_bytes(b"\xff")
     (work / "日本 語.txt").write_bytes(("髙﨑𠮷😀か゚𠀋\r\n" * 15).encode())
     run("convert", "--input", "日本 語.txt", "--input", "bad", "--output-dir", "out",

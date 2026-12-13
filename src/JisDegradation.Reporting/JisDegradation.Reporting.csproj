@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net48;net10.0</TargetFrameworks>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../JisDegradation.Core/JisDegradation.Core.csproj" />
+    <EmbeddedResource Include="../../fonts/Report.ttf" LogicalName="Report.ttf" />
+    <EmbeddedResource Include="../../fonts/OFL.txt" LogicalName="Report.OFL.txt" />
+  </ItemGroup>
+</Project>

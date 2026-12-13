@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Text;
+using JisDegradation.Core;
 
 namespace JisDegradation.CommandLine
 {
@@ -26,7 +27,7 @@ namespace JisDegradation.CommandLine
             if (args.Length != 2) throw new ArgumentException("引数一式を指定してください。");
             try
             {
-                string payload = args[0] == "--packed" ? args[1] : File.ReadAllText(args[1], Utf8);
+                string payload = args[0] == "--packed" ? args[1] : File.ReadAllText(BatchPlanner.Safe(args[1]), Utf8);
                 return Utf8.GetString(Convert.FromBase64String(payload)).Split('\0');
             }
             catch (Exception ex) when (ex is FormatException || ex is IOException ||
@@ -40,7 +41,7 @@ namespace JisDegradation.CommandLine
         // reconstructing native argv. Never rely on its escaping in those cases.
         private static bool Plain(string s, bool powerShell, bool batch)
         {
-            if (s.Length == 0 || s.Any(char.IsControl) || s.Contains("\"") ||
+            if (s.Length == 0 || s == "--%" || s.Any(char.IsControl) || s.Contains("\"") ||
                 s.EndsWith("\\", StringComparison.Ordinal)) return false;
             if (powerShell)
                 return s.IndexOfAny(new[] { '‘', '’', '‚', '‛', '“', '”', '„', '‟', '\u2028', '\u2029' }) < 0;

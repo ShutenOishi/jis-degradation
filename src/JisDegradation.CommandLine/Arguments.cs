@@ -14,12 +14,15 @@ internal sealed class Arguments
     const string FileOptions=" input input-dir input-encoding output-dir overwrite recursive pattern exclude flatten list continue-on-error";
     readonly Dictionary<string,List<string>> data=new Dictionary<string,List<string>>();
     public string Command {get;}
+    public string ArgumentFile {get;}
     public bool Has(string name)=>data.ContainsKey(name);
     public string[] All(string name)=>Has(name)?data[name].ToArray():Array.Empty<string>();
     public string Get(string name,string fallback=null)=>Has(name)?data[name][0]:fallback;
     public string Need(string name)=>Get(name)??throw new ArgumentException("--"+name+" が必要です");
     public Arguments(string[] args)
     {
+        if (args.Length == 2 && args[0] == "--args-file") ArgumentFile = args[1];
+        args = ShellCommand.Expand(args);
         Command=args.Length==0||args[0]=="--help"?"help":args[0]=="--version"?"version":args[0];
         string allowed=Command switch
         {

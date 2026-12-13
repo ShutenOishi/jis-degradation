@@ -30,6 +30,7 @@ namespace JisDegradation.App
             set = Combo("Set", "jis0213", "jis0208", "unicode"),
             action = Combo("Action", S("Replace"), S("Abort"), S("Remove")),
             collision = Combo("Collision", S("Fail"), S("Skip"), S("Update")),
+            diagnostics = Combo("Diagnostics", S("Verbose"), S("Summary"), S("Quiet")),
             shell = Combo("Shell", "PowerShell", "cmd.exe"),
             mode = Combo("Target", S("TextTab"), S("FilesTab"), S("FolderTab")),
             host = Combo("Host", "JisDegradation.Cli.exe", "JisDegradation.exe");
@@ -37,7 +38,7 @@ namespace JisDegradation.App
             recurse = Check("Recurse"), flatten = Check("Flatten"), keepGoing = Check("Continue"),
             external = Check("External"), header = Check("Header", true),
             detailed = Check("Detailed"), anonymous = Check("Anonymous"), excel = Check("Excel"),
-            codepoint = Check("Codepoint"), dry = Check("Dry");
+            codepoint = Check("Codepoint"), dry = Check("Dry"), warningsOk = Check("WarningsOk");
         private readonly NumericUpDown limit = new NumericUpDown { Maximum = 100000, Value = 500 };
         private readonly NumericUpDown fontPoints = new NumericUpDown { Minimum = 8, Maximum = 28, Value = 11 };
         private readonly Label guide = LabelFor("Guide");
@@ -109,11 +110,21 @@ namespace JisDegradation.App
             foreach (var edit in new[] { files, destination, inputFolder, outputFolder, patterns,
                         excludes, replacement, log, csv, pdf, mapFile, executable, source })
                 edit.TextChanged += (s, e) => UpdateCommand();
-            foreach (var list in new[] { input, output, set, action, collision, shell, mode })
+            foreach (var list in new[] { input, output, set, action, collision, shell, mode, diagnostics })
                 list.SelectedIndexChanged += (s, e) => UpdateCommand();
             foreach (var flag in new[] { overwrite, backup, recurse, flatten, keepGoing, external, header,
-                        detailed, anonymous, excel, dry })
+                        detailed, anonymous, excel, dry, warningsOk })
                 flag.CheckedChanged += (s, e) => UpdateCommand();
+            // Saving always uses bytes captured at conversion time. Never retain them
+            // after editing the source, the output format or the active mapping.
+            void InvalidateResult(object sender, EventArgs e)
+            {
+                outputBytes = null;
+                converted.Clear();
+            }
+            foreach (var edit in new[] { source, replacement, mapFile }) edit.TextChanged += InvalidateResult;
+            foreach (var list in new[] { output, set, action }) list.SelectedIndexChanged += InvalidateResult;
+            foreach (var flag in new[] { external, header }) flag.CheckedChanged += InvalidateResult;
             limit.ValueChanged += (s, e) => UpdateCommand();
             FormClosing += (s, e) =>
             {
@@ -162,7 +173,8 @@ namespace JisDegradation.App
                 Field("Log", log, ButtonFor("Browse", () => PickOutput(log, ".txt"))),
                 Field("Csv", csv, ButtonFor("Browse", () => PickOutput(csv, ".csv"))),
                 Field("Pdf", pdf, ButtonFor("Browse", () => PickOutput(pdf, ".pdf"))),
-                Field("Limit", limit), Row(detailed, anonymous, excel));
+                Field("Limit", limit), Row(detailed, anonymous, excel),
+                Field("Diagnostics", diagnostics), warningsOk);
         }
 
         private static TextBox Box(string key, int lines = 1, bool readOnly = false)

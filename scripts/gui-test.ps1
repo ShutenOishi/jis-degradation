@@ -52,6 +52,28 @@ function Invoke-Generated([string]$Program, [string]$Parameters) {
     finally { $child.Dispose() }
 }
 
+function Test-BrokenPipe([string]$Exe) {
+    $start = [Diagnostics.ProcessStartInfo]::new($Exe, 'convert --input cancel-me.txt --quiet')
+    $start.WorkingDirectory = $root
+    $start.UseShellExecute = $false
+    $start.CreateNoWindow = $true
+    $start.RedirectStandardOutput = $true
+    $child = [Diagnostics.Process]::Start($start)
+    try {
+        $stream = $child.StandardOutput.BaseStream
+        $read = $stream.ReadAsync([byte[]]::new(1), 0, 1)
+        if (!$read.Wait(30000) -or $read.Result -ne 1) { throw 'No data in pipe' }
+        $stream.Close()
+        if (!$child.WaitForExit(30000) -or $child.ExitCode -ne 6) {
+            throw "Broken pipe did not report output failure for $Exe"
+        }
+    }
+    finally {
+        if (!$child.HasExited) { $child.Kill() }
+        $child.Dispose()
+    }
+}
+
 function Test-Generated([string]$Exe, [string]$Shell, [string]$Value, [bool]$UseFile) {
     $isPs = $Shell -ne 'cmd.exe'
     $path = Join-Path $root "出力 & ! %TEMP%.txt"
@@ -91,6 +113,15 @@ try {
     (Find-Widget 'Convert').PerformClick()
     Wait-Widget
     if ((Find-Widget 'Converted').Text -cne '高崎吉') { throw ('Conversion failed ' + (Find-Widget 'Results').Text) }
+    $text.Text = '髙'
+    if ((Find-Widget 'Converted').Text.Length) { throw 'Stale result after edit' }
+    (Find-Widget 'Convert').PerformClick()
+    Wait-Widget
+    if ((Find-Widget 'Converted').Text -cne '高') { throw 'Conversion after edit failed' }
+    $tabs.SelectedIndex = 3
+    (Find-Widget 'Set').SelectedIndex = 2
+    if ((Find-Widget 'Converted').Text.Length) { throw 'Stale result after settings change' }
+    (Find-Widget 'Set').SelectedIndex = 0
     $tabs.SelectedIndex = 4
     (Find-Widget 'Validate').PerformClick()
     Wait-Widget
@@ -122,12 +153,18 @@ try {
     (Find-Widget 'Excludes').Text = '*.tmp'
     (Find-Widget 'Recurse').Checked = $true
     (Find-Widget 'Flatten').Checked = $true
+    (Find-Widget 'Diagnostics').SelectedIndex = 2
+    (Find-Widget 'WarningsOk').Checked = $true
+    (Find-Widget 'Anonymous').Checked = $true
+    (Find-Widget 'Continue').Checked = $true
     $tabs.SelectedIndex = 7
     (Find-Widget 'Dry').Checked = $true
     $preview = (Find-Widget 'Command').Text
-    foreach ($option in @('JisDegradation.Cli.exe', '--recursive', '--flatten', '--exclude', '*.tmp', '--dry-run')) {
+    foreach ($option in @('JisDegradation.Cli.exe', '--recursive', '--flatten', '--exclude', '*.tmp', '--dry-run',
+        '--quiet', '--warnings-as-success', '--anonymous', '--continue-on-error')) {
         if (!$preview.Contains($option)) { throw "No $option in preview" }
     }
+    if ($preview.Contains('--verbose')) { throw 'Conflicting diagnostics' }
 
     $tabs.SelectedIndex = 0
     $difficult = '髙 〓 & echo x >injected & %TEMP% ! ^ $ ` '' " ' + [char]0x2019 + ' $(exit 43) ' + "`r`n" + 'trail\'
@@ -135,6 +172,7 @@ try {
     $tabs.SelectedIndex = 7
     (Find-Widget 'Dry').Checked = $false
     foreach ($exe in @($App, $Cli)) {
+        Test-BrokenPipe $exe
         (Find-Widget 'Executable').Text = $exe
         $preview = (Find-Widget 'Command').Text
         if ($preview -notmatch "'--packed' '([^']+)'") { throw 'Packed preview unavailable' }
@@ -146,6 +184,39 @@ try {
             Test-Generated $exe $program $difficult $true
             Write-Output "$program / $([IO.Path]::GetFileName($exe)) — byte comparisons passed."
         }
+    }
+
+    # Convert using the actual form, then run the exact command from its
+    # preview through PowerShell and compare the resulting bytes.
+    $inFile = Join-Path $root '日本語 ! &.dat'
+    $outFile = Join-Path $outDir '日本語 ! &.dat'
+    $mapFile = Join-Path $root '外部 % !.csv'
+    [IO.File]::WriteAllText($inFile, '髙😀', $utf8)
+    [IO.File]::WriteAllText($mapFile, "髙,山`r`n", [Text.Encoding]::UTF8)
+    (Find-Widget 'MapFile').Text = $mapFile
+    (Find-Widget 'External').Checked = $true
+    (Find-Widget 'Header').Checked = $false
+    (Find-Widget 'Replacement').Text = '？'
+    (Find-Widget 'Patterns').Text = '*.dat'
+    $tabs.SelectedIndex = 2
+    $runButton = $tabs.SelectedTab.Controls.Find('Run', $true)[0]
+    $runButton.PerformClick()
+    Wait-Widget
+    $reference = [Convert]::ToBase64String([IO.File]::ReadAllBytes($outFile))
+    if ($reference -cne [Convert]::ToBase64String($utf8.GetBytes(([char]0xFEFF).ToString() + '山？'))) {
+        throw 'Form conversion did not use all selected settings'
+    }
+    [IO.File]::Delete($outFile)
+    $tabs.SelectedIndex = 7
+    foreach ($exe in @($App, $Cli)) {
+        (Find-Widget 'Executable').Text = $exe
+        $script = (Find-Widget 'Command').Text + "`r`nexit `$LASTEXITCODE`r`n"
+        [IO.File]::WriteAllText((Join-Path $root 'preview.ps1'), $script, [Text.Encoding]::UTF8)
+        Invoke-Generated 'powershell.exe' '-NoLogo -NoProfile -NonInteractive -File preview.ps1'
+        if ([Convert]::ToBase64String([IO.File]::ReadAllBytes($outFile)) -cne $reference) {
+            throw "GUI preview and form differ for $exe"
+        }
+        [IO.File]::Delete($outFile)
     }
 }
 finally {

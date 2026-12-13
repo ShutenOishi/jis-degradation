@@ -84,7 +84,9 @@ namespace JisDegradation.App
             if (anonymous.Checked) a.Add("--anonymous");
             if (excel.Checked) a.Add("--excel-safe");
             if (test) a.Add("--dry-run");
-            a.Add("--verbose");
+            if (diagnostics.SelectedIndex == 0) a.Add("--verbose");
+            if (diagnostics.SelectedIndex == 2) a.Add("--quiet");
+            if (warningsOk.Checked) a.Add("--warnings-as-success");
             return a.ToArray();
         }
 
@@ -146,7 +148,11 @@ namespace JisDegradation.App
             public override void Write(char value)
             {
                 if (buffer.Length < Cap) buffer.Append(value);
-                else if (buffer.Length == Cap) buffer.AppendLine().Append(S("Truncated"));
+                else if (buffer.Length == Cap)
+                {
+                    if (char.IsHighSurrogate(buffer[Cap - 1])) buffer.Length--;
+                    buffer.AppendLine().Append(S("Truncated"));
+                }
             }
             public override string ToString() => buffer.ToString();
         }
@@ -340,21 +346,9 @@ namespace JisDegradation.App
 
         private static void SaveNew(string path, byte[] bytes, CancellationToken token)
         {
-            string temp = Path.Combine(Path.GetDirectoryName(path), Guid.NewGuid().ToString("N") + ".tmp");
-            using var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-            try
-            {
-                stream.Write(bytes, 0, bytes.Length);
-                stream.Flush(true);
-                stream.Close();
-                token.ThrowIfCancellationRequested();
-                File.Move(temp, path);
-            }
-            finally
-            {
-                stream.Close();
-                if (File.Exists(temp)) File.Delete(temp);
-            }
+            using var save = new AtomicFile(path);
+            save.Stream.Write(bytes, 0, bytes.Length);
+            save.Commit(token);
         }
 
         private void LoadText()
@@ -365,7 +359,7 @@ namespace JisDegradation.App
             var encoding = EncodingOf(input.Text);
             Work((token, progress) =>
             {
-                using var stream = File.OpenRead(path);
+                using var stream = File.OpenRead(BatchPlanner.Safe(path));
                 if (stream.Length > 4 * 1024 * 1024) throw new IOException(S("LargeFile"));
                 string text = TextCodec.Read(stream, encoding);
                 token.ThrowIfCancellationRequested();

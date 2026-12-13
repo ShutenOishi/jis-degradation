@@ -40,8 +40,8 @@ internal sealed class Conversion : IProgress<long>
                 options.OutputEncoding+" / "+options.TargetCharacterSet+" / "+options.UnmappableAction+
                 (options.UnmappableAction==UnmappableCharacterAction.Replace?" "+CharacterSetValidator.Points(options.ReplacementCharacter):"")+
                 (dry?" / Dry Run":"")};
-        reserved=new[]{a.Get("map")=="builtin"?null:a.Get("map"),a.Get("log"),a.Get("csv-log"),a.Get("pdf")}
-            .Where(x=>x!=null).Select(Path.GetFullPath).ToArray();
+        reserved=new[]{a.ArgumentFile,a.Get("map")=="builtin"?null:a.Get("map"),a.Get("log"),a.Get("csv-log"),a.Get("pdf")}
+            .Where(x=>x!=null).Select(BatchPlanner.Safe).ToArray();
         if(reserved.Distinct(StringComparer.OrdinalIgnoreCase).Count()!=reserved.Length)throw new ArgumentException("予約パス重複");
     }
 
@@ -75,12 +75,15 @@ internal sealed class Conversion : IProgress<long>
                 Recursive=a.Has("recursive"),Flatten=a.Has("flatten"),Overwrite=a.Has("overwrite"),Backup=backup,
                 Reserved=reserved,Collision=policy,Exclude=a.All("exclude")};
             if(a.Has("pattern"))plan.Patterns=a.All("pattern");
-            jobs=BatchPlanner.Plan(plan,cancel);
+            try { jobs=BatchPlanner.Plan(plan,cancel); }
+            catch(DirectoryNotFoundException ex) { throw new ConversionException(4,"入力フォルダーがありません",-1,ex); }
         }
         else
         {
+            if(!stdin)source=BatchPlanner.Safe(files[0]);
+            if(!stdout)target=BatchPlanner.Safe(target);
             if((!stdin && reserved.Contains(source,StringComparer.OrdinalIgnoreCase)) ||
-                (!stdout && reserved.Contains(Path.GetFullPath(target),StringComparer.OrdinalIgnoreCase)))
+                (!stdout && reserved.Contains(target,StringComparer.OrdinalIgnoreCase)))
                 throw new ArgumentException("マップ・診断と入出力が競合しています");
             if(!stdout && File.Exists(target) && policy==CollisionPolicy.Fail)throw new IOException("出力先が既に存在します");
         }
@@ -114,7 +117,11 @@ internal sealed class Conversion : IProgress<long>
                 {
                     if(a.Has("pdf"))report.AddDetail(current,e);
                     if(a.Has("details")){log?.Detail(current,e);table?.Detail(current,e);}
-                    if(verbose && shown++<500)error.WriteLine(e.Line+"行 "+e.Column+"列 "+e.Source+" → "+e.Output+" "+e.Type+" "+e.Reason);
+                    if(verbose && shown<500)
+                    {
+                        shown++;
+                        error.WriteLine(e.Line+"行 "+e.Column+"列 "+e.Source+" → "+e.Output+" "+e.Type+" "+e.Reason);
+                    }
                 }
                 Action<DegradationEvent> detail=verbose||a.Has("pdf")||a.Has("details")?Event:null;
                 try
@@ -150,6 +157,7 @@ internal sealed class Conversion : IProgress<long>
                 catch(Exception e) when(Runner.Code(e)!=99 && !(e is OperationCanceledException))
                 {
                     int failure=Runner.Code(e);
+                    s.RecordFailure();
                     code=count>1?7:failure;
                     success=false;
                     result="Failed "+failure;

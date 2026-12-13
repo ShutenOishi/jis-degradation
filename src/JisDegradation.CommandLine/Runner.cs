@@ -40,7 +40,7 @@ version | --version | help | --help    [--quiet | --verbose]
         try
         {
             cancel.ThrowIfCancellationRequested();
-            a=new Arguments(ShellCommand.Expand(args));
+            a=new Arguments(args);
             void Print(string line)
             {
                 var bytes=Encoding.UTF8.GetBytes(line+"\r\n");
@@ -56,7 +56,8 @@ version | --version | help | --help    [--quiet | --verbose]
                     if(a.Get("charset")=="all")
                     {
                         if(Directory.Exists(path)||File.Exists(path))throw new IOException("新規フォルダが必要です");
-                        string target=Path.GetFullPath(path),stage=target+"."+Guid.NewGuid().ToString("N");
+                        string target=BatchPlanner.Safe(path).TrimEnd(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar);
+                        string stage=target+"."+Guid.NewGuid().ToString("N");
                         try {CharacterData.ExportAll(stage,cancel);Directory.Move(stage,target);}
                         finally {if(Directory.Exists(stage))Directory.Delete(stage,true);}
                         return 0;
@@ -79,7 +80,7 @@ version | --version | help | --help    [--quiet | --verbose]
             else
             {
                 byte[] bytes;
-                try {bytes=File.ReadAllBytes(mapping);}
+                try {bytes=File.ReadAllBytes(BatchPlanner.Safe(mapping));}
                 catch(Exception e) when(e is IOException||e is UnauthorizedAccessException)
                 {error.WriteLine("マップ読込失敗");return 3;}
                 var result=DegradationMap.Validate(bytes,!a.Has("map-no-header"));
@@ -128,7 +129,7 @@ version | --version | help | --help    [--quiet | --verbose]
         ConversionException c=>c.Code,
         OperationCanceledException=>9,
         FormatException or OverflowException or ArgumentException or NotSupportedException=>2,
-        DirectoryNotFoundException=>4,
+        System.Text.RegularExpressions.RegexMatchTimeoutException=>2,
         IOException or UnauthorizedAccessException=>6,
         _=>99
     };

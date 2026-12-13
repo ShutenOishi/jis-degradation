@@ -1,6 +1,7 @@
 <Project>
   <ItemGroup>
     <EmbeddedResource Include="../../data/charsets/*" LogicalName="Data.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../LICENSE;../../THIRD-PARTY-NOTICES.md" LogicalName="Legal.%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../data/mappings/builtin.csv" LogicalName="builtin.csv" />
   </ItemGroup>
 </Project>

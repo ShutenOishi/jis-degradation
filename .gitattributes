@@ -3,3 +3,4 @@ data/** -text
 fonts/** -text
 *.ttf binary
 *.gz binary
+licenses/** -text

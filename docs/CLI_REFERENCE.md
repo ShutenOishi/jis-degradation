@@ -1,0 +1,50 @@
+# 両 EXE 共通のコマンド
+
+引数なしでは JisDegradation.exe は GUI、JisDegradation.Cli.exe は help。オプションはコマンドの後に空白で区切って指定する。識別子は小文字。PowerShell で終了コードは `$LASTEXITCODE`、cmd では `%ERRORLEVEL%`。起動例の出力先には新しい名前を使う。
+
+```powershell
+$exe = '.\JisDegradation.Cli.exe'
+& $exe help
+& $exe version
+& $exe convert-text --text '髙﨑𠮷' --output hello.txt
+& $exe export-map --output map.csv
+& $exe validate-map --map map.csv --map-header --search '髙'
+& $exe inspect-char --codepoint 'U+304B U+309A' --charset jis0213 --output-encoding cp932
+& $exe export-charset --charset all --output tables
+& $exe convert --input '日本 語.txt' --input-encoding utf8 --output new.txt --charset jis0208 --output-encoding utf8-bom --map map.csv --log job.log --csv-log job.csv --details --pdf job.pdf
+& $exe convert --input-dir in --output-dir out --pattern '*.txt' --pattern '*.csv' --exclude 'skip*' --recursive --list
+& $exe convert --input a.txt --input b.txt --overwrite --backup --dry-run
+```
+
+## 入出力
+
+- `convert` は `--input`（反復可）または `--input-dir`、保存は `--output`（単一）、`--output-dir`（複数可）または `--overwrite`。単一入力で省略または `-` なら stdin / stdout。バイト入力は `--input-encoding utf8|utf8-bom|cp932`、既定 utf8。必ず元データに合わせる。
+- `convert-text --text TEXT` は引数文字列を変換し stdout または `--output` へ出す。機密データは引数に入れない。
+- フォルダは既定で直下の *.txt と *.csv。ファイル名に対し `--pattern` と `--exclude` を複数指定可能（* と ?、大文字小文字を区別しない）。`--recursive` で下位を含め、`--flatten` で階層を除く。明示したマップ、ログ、レポート、出力フォルダ、.bak、一時ファイル、リンクは探索対象外。入力重複、出力同士の衝突や自己参照は事前エラー。`--list` で予定を stderr へ表示し終了。`--continue-on-error` で実行中の個別失敗後も続行。
+- `--collision fail|skip|replace` は別出力の既存ファイルに対する方針（既定 fail）。`--overwrite` は入力自体の置換。どちらの置換も `--backup` が既定。`--no-backup` で無効化。`--dry-run` は変換を検査しデータ・バックアップを作らない。指定したログと PDF は保存する。
+
+## 共通設定と照会
+
+- `--charset jis0213|jis0208|unicode`、`--output-encoding utf8-bom|utf8|cp932`、`--on-unmappable replace|abort|remove` はそれぞれ先頭が既定。`--replacement 〓` は replace の代替。remove は情報を失う。
+- `--map builtin`（既定のサンプル）または CSV パス。外部は `--map-header` が既定、省略形式には `--map-no-header`。`validate-map` は検証結果と対応を出力し `--search` で絞れる。`inspect-char` は `--char` か `--codepoint` の一方で1トークンを照会し、元の所属とマップ後の出力可否を表示。
+- `export-map --output FILE` は内蔵 CSV 原本。`export-charset --charset NAME --output FILE` は [一覧名](CHARACTER_SETS.md)、jis0208、jis0213、unicode または all（全一覧、新規フォルダ）。既存ファイルは置換しない。
+- `--log` TXT、`--csv-log` CSV、`--pdf` PDF の各出力パス。`--details` で TXT/CSV に明細を追加。`--excel-safe`、`--anonymous`、`--pdf-limit 500` は [記録仕様](REPORT_FORMAT.md) を参照。`--quiet` で通常診断を抑制または `--verbose` で最大500件の明細を stderr に表示。照会結果とヘルプは stdout。`--version` と `--help` も利用可能。`--packed` と `--args-file` は [GUI 生成用](GUI_MANUAL.md)。
+- 標準診断と照会出力は UTF-8。変換データは指定バイト列。PowerShell の版によってパイプやリダイレクトで再符号化されるため、ファイル指定または cmd で `JisDegradation.exe convert --input - --output - --input-encoding cp932 < in.txt > out.txt`。stdout は一旦 TEMP に保存して変換成功後に送る。シェルは実行前に出力を切り詰め得る。送信開始後の切断や Ctrl+C では既送信部分を取り消せない。
+
+## 終了コード
+
+|値|意味|
+|---|---|
+|0|成功、検証警告のみ、またはスキップ|
+|1|代替・削除あり（--warnings-as-success で 0）|
+|2|引数・設定|
+|3|マップ|
+|4|入力・復号|
+|5|縮退不能で中断|
+|6|出力・保存|
+|7|複数件の実行中に失敗あり|
+|8|PDF 失敗|
+|9|キャンセル|
+|99|予期しないエラー|
+
+事前エラーは検出時に終了。実行時は個別失敗を警告より優先し、PDF 失敗は 0/1 を 8 に変更する。ログ保存など外側の例外・キャンセルはその時点のエラーを返す。先に確定したファイルは戻さない。

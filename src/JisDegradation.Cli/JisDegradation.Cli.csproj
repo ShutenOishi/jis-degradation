@@ -8,6 +8,7 @@
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="../../licenses/*.TXT" LogicalName="Dotnet.%(Filename)%(Extension)" />
     <Compile Include="../Host.cs" />
     <ProjectReference Include="../JisDegradation.CommandLine/JisDegradation.CommandLine.csproj" />
   </ItemGroup>

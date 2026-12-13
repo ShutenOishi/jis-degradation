@@ -7,3 +7,5 @@
 - 全ソリューション Release クロスビルド成功。Linux で CLI の「髙﨑𠮷😀か゚」→「高崎吉〓か゚」、適用3・代替1・無変換1、CSV と PDF 生成を確認。GUI・両ホスト・ファイル計画・ログ・標準出力スプールを統合。Windows 検証開始。Release ジョブは検証後に追加。
 - 00:27 JST 再開。main 806d423 の Windows Run [49127654856](https://github.com/ShutenOishi/jis-degradation/actions/runs/49127654856) 成功。取得した TRX で net48, net10.0 各16件成功を確認。Forms / Windows シェル検査も成功。SDK 10.0.405 と runtime 10.0.16 を公式 metadata と再照合。Gitleaks 8.30.1 で開始時点の8コミットに検出なし。
 - §21 用に Windows 上で両ホストと発行設定を比較する手動ジョブを追加。配布前検証、実測結果、タグ公開は未完了。
+- Core の安全性、厳密なスカラー検査、GUI から生成した引数と実行結果の比較、破断パイプ処理、回帰テストを追加。Linux Release ビルド警告0。net10.0 CLI で合成データから6ページ PDF を生成し scripts/test-pdf.py を通過。全16一覧を生成し、独立検査で全1,112,064スカラーと JIS・CP932 符号位置の照合成功。
+- 配布物組立・検証、実 EXE の単独起動・全コマンド・全一覧比較、SDK 利用例、履歴検査を CI に追加。ランタイムの通知は 10.0.16 配布パック原本を収録。Windows での新検査結果は次の Run で確認する。

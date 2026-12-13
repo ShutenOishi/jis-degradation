@@ -11,6 +11,7 @@ import subprocess as sp
 import tempfile
 import time
 import winreg
+import xml.etree.ElementTree as ET
 
 REPORT = Path("artifacts/bench")
 TRIALS = 3
@@ -36,7 +37,11 @@ def build(folder):
         exe = target / "JisDegradation.Cli.exe"
         yield name, exe, {}
         if name == "default":
-            yield "no-pgo", exe, {"DOTNET_TieredPGO": "0"}
+            project = ET.parse("src/JisDegradation.Cli/JisDegradation.Cli.csproj")
+            if project.findtext(".//TieredPGO") == "true":
+                yield "no-pgo", exe, {"DOTNET_TieredPGO": "0"}
+            else:
+                yield "pgo", exe, {"DOTNET_TieredPGO": "1"}
             yield "no-tier", exe, {"DOTNET_TieredCompilation": "0"}
 
 

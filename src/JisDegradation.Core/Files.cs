@@ -1,0 +1,215 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using System.Threading;
+
+namespace JisDegradation.Core;
+
+/// <summary>既存の別出力への衝突方針。</summary>
+public enum CollisionPolicy
+{
+    /// <summary>開始前にエラー。</summary>
+    Fail,
+    /// <summary>既存ファイルを飛ばす。</summary>
+    Skip,
+    /// <summary>明示置換。</summary>
+    Replace
+}
+/// <summary>ジョブ確定用の条件。ファイル指定またはディレクトリ指定の片方を使用。</summary>
+public sealed class BatchConversionOptions
+{
+    /// <summary>明示入力。</summary>
+    public string[] Inputs { get; set; } = Array.Empty<string>();
+    /// <summary>一括処理するフォルダ。</summary>
+    public string InputDirectory { get; set; }
+    /// <summary>明示的な単一出力。</summary>
+    public string Output { get; set; }
+    /// <summary>出力先ルート。</summary>
+    public string OutputDirectory { get; set; }
+    /// <summary>下位フォルダも処理。</summary>
+    public bool Recursive { get; set; }
+    /// <summary>相対階層を除去。</summary>
+    public bool Flatten { get; set; }
+    /// <summary>明示的な元ファイル置換。</summary>
+    public bool Overwrite { get; set; }
+    /// <summary>バックアップ有効。</summary>
+    public bool Backup { get; set; }=true;
+    /// <summary>ワイルドカードによるファイル名選択。</summary>
+    public string[] Patterns { get; set; }={"*.txt","*.csv"};
+    /// <summary>除外ファイル名。</summary>
+    public string[] Exclude { get; set; }=Array.Empty<string>();
+    /// <summary>マップと診断出力を予約する。</summary>
+    public string[] Reserved { get; set; }=Array.Empty<string>();
+    /// <summary>既存出力の扱い。</summary>
+    public CollisionPolicy Collision { get; set; }
+}
+/// <summary>計画済みファイル一件。</summary>
+public sealed class FileConversion
+{
+    /// <summary>絶対入力パス。</summary>
+    public string Input { get; internal set; }
+    /// <summary>絶対出力パス。</summary>
+    public string Output { get; internal set; }
+    /// <summary>既存出力を維持。</summary>
+    public bool Skip { get; internal set; }
+    /// <summary>既存出力を置換可能。</summary>
+    public bool Replace { get; internal set; }
+    /// <summary>バックアップ有効。</summary>
+    public bool Backup { get; internal set; }
+
+    /// <summary>一件の入力を変換し、成功時のみ確定。失敗時は例外。</summary>
+    public DegradationStatistics Execute(DegradationEngine engine,TextEncoding inputEncoding,DegradationOptions options,
+        bool dryRun=false, Action<DegradationEvent> detail=null,CancellationToken cancel=default,
+        IProgress<long> progress=null,DegradationStatistics statistics=null)
+    {
+        options.Validate();
+        if(Skip) return new DegradationStatistics();
+        cancel.ThrowIfCancellationRequested();
+        using var save=dryRun?null:new AtomicFile(Output,Replace,Backup);
+        FileStream file;
+        try { file=File.OpenRead(Input); }
+        catch(Exception ex) when(ex is IOException||ex is UnauthorizedAccessException)
+        { throw new ConversionException(4,"入力を開けません",-1,ex); }
+        DegradationStatistics result;
+        using(file)result=engine.Convert(file,save?.Stream??Stream.Null,inputEncoding,options,detail,cancel,progress,statistics);
+        save?.Commit(cancel);
+        return result;
+    }
+}
+/// <summary>出力一覧の確定。ファイルの作成前に重複とリンクを検査する。</summary>
+public static class BatchPlanner
+{
+    static readonly StringComparer Paths=StringComparer.OrdinalIgnoreCase;
+    internal static string Safe(string path)
+    {
+        if(string.IsNullOrWhiteSpace(path)) throw new ArgumentException("空のパス");
+        string full=Path.GetFullPath(path);
+        if(Path.DirectorySeparatorChar=='\\' && (full.StartsWith(@"\\?\") || full.StartsWith(@"\\.\") ||
+            full.Substring(Path.GetPathRoot(full).Length).Split('\\').Any(x=>x.EndsWith(" ")||x.EndsWith(".")||x.Contains(":") ||
+            Regex.IsMatch(x,@"^(CON|NUL|PRN|AUX|COM[0-9]|LPT[0-9])(\.|$)",RegexOptions.IgnoreCase))))
+            throw new ArgumentException("特殊パスは指定できません");
+        for(string p=full;p!=null;p=Path.GetDirectoryName(p))
+        {
+            try
+            {
+                if((File.GetAttributes(p)&FileAttributes.ReparsePoint)!=0)
+                    throw new ArgumentException("リンクは指定できません");
+            }
+            catch(FileNotFoundException){}
+            catch(DirectoryNotFoundException){}
+        }
+        return full;
+    }
+    static string Root(string path)=>Safe(path).TrimEnd(Path.DirectorySeparatorChar)+Path.DirectorySeparatorChar;
+
+    /// <summary>ファイル単位で順次 Execute できる不変の一覧を返す。</summary>
+    public static IReadOnlyList<FileConversion> Plan(BatchConversionOptions o,CancellationToken cancel=default)
+    {
+        var reserved=new HashSet<string>(o.Reserved.Select(Safe),Paths);
+        if(reserved.Count!=o.Reserved.Length)throw new ArgumentException("診断出力・マップ重複");
+        string root=o.InputDirectory==null?null:Root(o.InputDirectory);
+        string dest=o.OutputDirectory==null?null:Root(o.OutputDirectory);
+        if((root!=null)==(o.Inputs.Length>0) || (o.Overwrite?1:0)+(o.Output!=null?1:0)+(dest!=null?1:0)!=1 ||
+            (o.Output!=null && (root!=null || o.Inputs.Length!=1)) ||
+            (root!=null && Paths.Equals(root,dest)))throw new ArgumentException("入出力の組合せが不正です");
+        var inputs=new List<string>();
+        if(root==null)inputs.AddRange(o.Inputs.Select(Safe));
+        else
+        {
+            var include=o.Patterns.Select(Pattern).ToArray();
+            var exclude=o.Exclude.Select(Pattern).ToArray();
+            var stack=new Stack<string>();
+            stack.Push(root);
+            while(stack.Count>0)
+            {
+                foreach(string item in Directory.EnumerateFileSystemEntries(stack.Pop()))
+                {
+                    cancel.ThrowIfCancellationRequested();
+                    var attr=File.GetAttributes(item);
+                    if((attr&FileAttributes.ReparsePoint)!=0)continue;
+                    if((attr&FileAttributes.Directory)!=0)
+                    {
+                        if(o.Recursive && !Paths.Equals(item+Path.DirectorySeparatorChar,dest))stack.Push(item);
+                        continue;
+                    }
+                    string name=Path.GetFileName(item);
+                    if(!reserved.Contains(item)&&!name.EndsWith(".bak",StringComparison.OrdinalIgnoreCase)&&
+                        !name.EndsWith(".jis-tmp",StringComparison.OrdinalIgnoreCase)&&include.Any(p=>p.IsMatch(name)) &&
+                        !exclude.Any(p=>p.IsMatch(name))) inputs.Add(item);
+                }
+            }
+            inputs.Sort(Paths);
+        }
+        var sources=new HashSet<string>(inputs,Paths);
+        var outputs=new HashSet<string>(Paths);
+        if(sources.Count!=inputs.Count || sources.Overlaps(reserved))throw new ArgumentException("入力の重複または予約パスとの競合");
+        var jobs=new List<FileConversion>();
+        foreach(string file in inputs)
+        {
+            cancel.ThrowIfCancellationRequested();
+            if(!File.Exists(file))throw new ConversionException(4,"入力ファイルがありません");
+            string target=o.Overwrite?file:Safe(o.Output??Path.Combine(dest,root==null||o.Flatten?
+                Path.GetFileName(file):file.Substring(root.Length)));
+            if(!outputs.Add(target) || reserved.Contains(target) || (!o.Overwrite&&sources.Contains(target)))
+                throw new ArgumentException("出力先の重複または自己参照");
+            bool exists=File.Exists(target);
+            if(!o.Overwrite&&exists&&o.Collision==CollisionPolicy.Fail)
+                throw new ConversionException(6,"出力先が既に存在します");
+            jobs.Add(new FileConversion{Input=file,Output=target,Backup=o.Backup,
+                Replace=o.Overwrite || (exists&&o.Collision==CollisionPolicy.Replace),
+                Skip=!o.Overwrite && exists&&o.Collision==CollisionPolicy.Skip});
+        }
+        return jobs.AsReadOnly();
+    }
+    static Regex Pattern(string pattern)=>new Regex("^"+Regex.Escape(pattern).Replace(@"\*",".*").Replace(@"\?",".")+"$",
+        RegexOptions.IgnoreCase|RegexOptions.CultureInvariant,TimeSpan.FromSeconds(1));
+}
+/// <summary>同一ディレクトリの一時出力。Commit せずに破棄すると一時ファイルを削除。</summary>
+public sealed class AtomicFile : IDisposable
+{
+    readonly string path,temp;
+    readonly bool replace,backup;
+    bool committed;
+    /// <summary>一時ストリーム。Commit 前に閉じないこと。</summary>
+    public FileStream Stream { get; }
+    /// <summary>作成したバックアップ名。</summary>
+    public string BackupPath { get; private set; }
+    /// <summary>既存出力は明示時だけ置換可能。</summary>
+    public AtomicFile(string output,bool replace=false,bool backup=true)
+    {
+        path=BatchPlanner.Safe(output);
+        this.replace=replace; this.backup=backup;
+        if(!replace&&File.Exists(path))throw new IOException("出力先が既に存在します");
+        string dir=Path.GetDirectoryName(path);
+        Directory.CreateDirectory(dir);
+        temp=Path.Combine(dir,Guid.NewGuid().ToString("N")+".jis-tmp");
+        Stream=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None);
+    }
+    /// <summary>永続化を要求してから Move または Replace する。非原子的な再試行なし。</summary>
+    public void Commit(CancellationToken cancel=default)
+    {
+        Stream.Flush(true);
+        Stream.Dispose();
+        cancel.ThrowIfCancellationRequested();
+        if(replace)
+        {
+            if(backup)
+            {
+                BackupPath=path+"."+Guid.NewGuid().ToString("N")+".bak";
+                File.Copy(path,BackupPath,false);
+            }
+            cancel.ThrowIfCancellationRequested();
+            File.Replace(temp,path,null);
+        }
+        else File.Move(temp,path);
+        committed=true;
+    }
+    /// <summary>未確定出力を破棄。</summary>
+    public void Dispose()
+    {
+        try {Stream.Dispose();}
+        finally {if(!committed)File.Delete(temp);}
+    }
+}

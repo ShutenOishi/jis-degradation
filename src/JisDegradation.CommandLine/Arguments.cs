@@ -1,0 +1,77 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using JisDegradation.Core;
+
+namespace JisDegradation.CommandLine;
+
+internal sealed class Arguments
+{
+    const string Flags="map-header map-no-header recursive flatten overwrite backup no-backup dry-run list quiet verbose details anonymous excel-safe continue-on-error warnings-as-success";
+    const string Map="map map-header map-no-header";
+    const string Target="charset output-encoding";
+    const string Conversion=Map+" "+Target+" output on-unmappable replacement log csv-log pdf pdf-limit details anonymous excel-safe dry-run warnings-as-success collision backup no-backup";
+    const string FileOptions=" input input-dir input-encoding output-dir overwrite recursive pattern exclude flatten list continue-on-error";
+    readonly Dictionary<string,List<string>> data=new Dictionary<string,List<string>>();
+    public string Command {get;}
+    public bool Has(string name)=>data.ContainsKey(name);
+    public string[] All(string name)=>Has(name)?data[name].ToArray():Array.Empty<string>();
+    public string Get(string name,string fallback=null)=>Has(name)?data[name][0]:fallback;
+    public string Need(string name)=>Get(name)??throw new ArgumentException("--"+name+" が必要です");
+    public Arguments(string[] args)
+    {
+        Command=args.Length==0||args[0]=="--help"?"help":args[0]=="--version"?"version":args[0];
+        string allowed=Command switch
+        {
+            "convert"=>Conversion+FileOptions,
+            "convert-text"=>Conversion+" text",
+            "validate-map"=>Map+" search",
+            "inspect-char"=>Map+" "+Target+" char codepoint",
+            "export-charset"=>"charset output",
+            "export-map"=>"output",
+            "version" or "help"=>"",
+            _=>throw new ArgumentException("不明なコマンド。help を参照")
+        };
+        for(int i=1;i<args.Length;i++)
+        {
+            string arg=args[i];
+            if(arg=="--help"){Command="help";return;}
+            if(!arg.StartsWith("--",StringComparison.Ordinal))throw new ArgumentException("オプション名が必要です");
+            string name=arg.Substring(2);
+            if(name.Length==0 || !(allowed+" quiet verbose").Split(' ').Contains(name))
+                throw new ArgumentException("不明なオプション "+arg);
+            if(!Has(name))data[name]=new List<string>();
+            else if(name!="input"&&name!="pattern"&&name!="exclude")throw new ArgumentException(arg+" 重複");
+            if(Flags.Split(' ').Contains(name))data[name].Add("true");
+            else
+            {
+                if(++i>=args.Length || (name!="text" && name!="char" && (args[i].Length==0 || args[i].StartsWith("--",StringComparison.Ordinal))))
+                    throw new ArgumentException(arg+" の値が必要です");
+                data[name].Add(args[i]);
+            }
+        }
+        if((Has("quiet")&&Has("verbose"))||(Has("map-header")&&Has("map-no-header"))||
+           (Has("backup")&&Has("no-backup"))||(Has("overwrite")&&(Has("output")||Has("output-dir")||Has("collision"))))
+            throw new ArgumentException("競合する指定です");
+    }
+    public static TextEncoding EncodingOf(string s)=>s switch
+    {
+        "utf8"=>TextEncoding.Utf8, "utf8-bom"=>TextEncoding.Utf8Bom, "cp932"=>TextEncoding.Cp932,
+        _=>throw new ArgumentException("文字コードが不正です")
+    };
+    public DegradationOptions Options()=>new DegradationOptions
+    {
+        OutputEncoding=EncodingOf(Get("output-encoding","utf8-bom")),
+        TargetCharacterSet=Get("charset","jis0213") switch
+        {
+            "jis0208"=>CharacterSet.JisX0208,"jis0213"=>CharacterSet.JisX0213,"unicode"=>CharacterSet.Unicode,
+            _=>throw new ArgumentException("文字集合が不正です")
+        },
+        UnmappableAction=Get("on-unmappable","replace") switch
+        {
+            "replace"=>UnmappableCharacterAction.Replace,"abort"=>UnmappableCharacterAction.Abort,"remove"=>UnmappableCharacterAction.Remove,
+            _=>throw new ArgumentException("縮退不能時の指定が不正です")
+        },
+        ReplacementCharacter=Get("replacement","〓")
+    };
+}

@@ -55,4 +55,22 @@ public sealed class PdfTests
             base.Write(buffer, offset, count);
         }
     }
+
+    [Fact]
+    public void ReportRendersMultiScalarAndWhitespaceDetailsSafely()
+    {
+        var map = DegradationMap.Validate(Encoding.UTF8.GetBytes("\uFEFFｶﾞ,ガ\nカ\u3099,ガ\n㈱,(株)\n　, \n  , \n"), false).Map;
+        var report = new Report { Map = map.Version, DetailLimit = 50 };
+        var result = new DegradationEngine(map).Convert(
+            "ｶﾞカ\u3099㈱　  ",
+            new DegradationOptions { TargetCharacterSet = CharacterSet.JisX0213 },
+            e => report.AddDetail("複数スカラー", e));
+        report.Files.Add(new ReportFile { Success = true, Path = "複数スカラー", Statistics = result.Statistics });
+
+        using var output = new MemoryStream();
+        PdfReport.Write(output, report);
+        string data = Encoding.ASCII.GetString(output.GetBuffer(), 0, (int)output.Length);
+        Assert.Contains("/MediaBox [0 0 595 842]", data);
+        Assert.EndsWith("%%EOF\n", data);
+    }
 }

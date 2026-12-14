@@ -15,7 +15,7 @@ ZIP 名の先頭は `jis-degradation-0.1.2-`。単体 EXE はそれぞれ1ファ
 
 ## 最初の変換
 
-GUI は「変換設定」で文字コードと文字集合を確認し、「テキスト」に `髙﨑𠮷😀か゚` を貼って変換すると `高崎吉〓か゚` になる。最後の「か゚」は JIS X 0213 の1文字。ファイルはまずプレビューして別名で保存する。「マップ」タブまたは `filter-map --source-range ... --target-range ...`（v0.1.1 互換の `--input-encoding cp932` も利用可）で、縮退元・縮退先それぞれを `jis0208` / `jis0213` / `cp932` / `unicode` で絞り込んだマップを作成できる。
+GUI は「変換設定」で文字コードと文字集合を確認し、「テキスト」に `髙﨑𠮷😀か゚` を貼って変換すると `高崎吉〓か゚` になる。最後の「か゚」は JIS X 0213 の1文字。ファイルはまずプレビューして別名で保存する。外部マップは縮退元・縮退先ともに最大 8 Unicode スカラー（半角カナ濁点 `ｶﾞ→ガ`、複数文字展開 `㈱→(株)`、空白同士 `　→ ` など）に対応し、「マップ」タブまたは `filter-map --source-range ... --target-range ... --sort conversion`（v0.1.1 互換の `--input-encoding cp932` も利用可）で、縮退元・縮退先それぞれを `jis0208` / `jis0213` / `cp932` / `unicode` で絞り込み、変換優先順へ並べ替えたマップを作成できる。
 
 PowerShell では次の例で、入力を UTF-8 BOM なし、出力を BOM 付きにする。出力先とログには未使用の名前を選ぶ。
 
@@ -29,7 +29,7 @@ $LASTEXITCODE
 ## ガイド
 
 - [GUI](docs/GUI_MANUAL.md) ・ [CLI と終了コード](docs/CLI_REFERENCE.md) ・ [ログ・PDF](docs/REPORT_FORMAT.md) ・ [DLL](docs/API_REFERENCE.md)
-- [マップ作成](docs/MAPPING_FORMAT.md) ・ [マップ絞り込み設計](docs/MAP_FILTER_DESIGN.md) ・ [入出力範囲指定設計](docs/MAP_FILTER_RANGE_DESIGN.md) ・ [縮退規則](docs/DEGRADATION_ALGORITHM.md) ・ [文字集合](docs/CHARACTER_SETS.md) ・ [符号化](docs/ENCODING.md) ・ [出典](docs/DATA_PROVENANCE.md)
+- [マップ作成](docs/MAPPING_FORMAT.md) ・ [マップ絞り込み設計](docs/MAP_FILTER_DESIGN.md) ・ [入出力範囲指定設計](docs/MAP_FILTER_RANGE_DESIGN.md) ・ [複数スカラー・ソート設計](docs/MAP_MULTI_SCALAR_DESIGN.md) ・ [縮退規則](docs/DEGRADATION_ALGORITHM.md) ・ [文字集合](docs/CHARACTER_SETS.md) ・ [符号化](docs/ENCODING.md) ・ [出典](docs/DATA_PROVENANCE.md)
 - [要件](docs/REQUIREMENTS.md) ・ [設計](docs/ARCHITECTURE.md) ・ [ビルド](docs/BUILD.md) ・ [検証](docs/TESTING.md) ・ [測定](docs/BENCHMARKS.md) ・ [配布](docs/RELEASE.md) ・ [安全性](docs/SECURITY.md)
 
 [自作部分は MIT](LICENSE)。[第三者資料の条件](THIRD-PARTY-NOTICES.md) を保持する。パッケージから読む場合は [同じ版のオンライン文書](https://github.com/ShutenOishi/jis-degradation/tree/v0.1.2/docs) を参照。

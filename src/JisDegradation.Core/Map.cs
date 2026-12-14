@@ -11,10 +11,86 @@ namespace JisDegradation.Core;
 /// <summary>長さ・所属・符号化を独立して検査する。</summary>
 public static class CharacterSetValidator
 {
+    /// <summary>縮退元に許容する最大 Unicode スカラー数。</summary>
+    public const int MaxSourceScalars = 8;
+
+    /// <summary>縮退先に許容する最大 Unicode スカラー数。</summary>
+    public const int MaxTargetScalars = 8;
+
     /// <summary>一スカラーまたは規格の複合文字。</summary>
     public static bool IsToken(string s) => !string.IsNullOrEmpty(s) &&
         ((s.Length == 1 && !char.IsSurrogate(s[0])) ||
          (s.Length == 2 && char.IsSurrogatePair(s,0)) || (s.Length <= 4 && CharacterData.Composite(s)));
+
+    /// <summary>縮退マップで空白文字とみなす Unicode スカラーか（TAB・半角空白・NBSP・全角空白等、CR/LF は除く）。</summary>
+    public static bool IsMapWhitespace(int scalar) =>
+        scalar == 0x0009 || scalar == 0x0020 || scalar == 0x00A0 || scalar == 0x1680 ||
+        (scalar >= 0x2000 && scalar <= 0x200A) || scalar == 0x202F || scalar == 0x205F || scalar == 0x3000;
+
+    /// <summary>Unicode スカラー数を返す。空文字列または孤立サロゲートを含む場合は -1。</summary>
+    public static int CountScalars(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return -1;
+        int count = 0;
+        for (int i = 0; i < text.Length; i++)
+        {
+            char c = text[i];
+            if (char.IsHighSurrogate(c))
+            {
+                if (i + 1 >= text.Length || !char.IsLowSurrogate(text[i + 1])) return -1;
+                i++;
+            }
+            else if (char.IsLowSurrogate(c))
+            {
+                return -1;
+            }
+            count++;
+        }
+        return count;
+    }
+
+    /// <summary>縮退元として有効な 1〜MaxSourceScalars スカラー列か。</summary>
+    public static bool IsMapSource(string s) => ValidateMapSequence(s, MaxSourceScalars) == null;
+
+    /// <summary>縮退先として有効な 1〜MaxTargetScalars スカラー列か。</summary>
+    public static bool IsMapTarget(string s) => ValidateMapSequence(s, MaxTargetScalars) == null;
+
+    internal static string ValidateMapSequence(string s, int maxScalars)
+    {
+        if (string.IsNullOrEmpty(s)) return "空は不可";
+        int count = 0, first = -1, last = -1;
+        bool allWhitespace = true, hasControl = false;
+        for (int i = 0; i < s.Length; i++)
+        {
+            char c = s[i];
+            int scalar;
+            if (char.IsHighSurrogate(c))
+            {
+                if (i + 1 >= s.Length || !char.IsLowSurrogate(s[i + 1])) return "不正なサロゲート";
+                scalar = char.ConvertToUtf32(c, s[++i]);
+            }
+            else if (char.IsLowSurrogate(c))
+            {
+                return "不正なサロゲート";
+            }
+            else
+            {
+                scalar = c;
+            }
+            if (count == 0) first = scalar;
+            last = scalar;
+            count++;
+            if (count > maxScalars) return "最大" + maxScalars + "スカラーまで";
+            if (!IsMapWhitespace(scalar)) allWhitespace = false;
+            if (scalar <= 0x1F || (scalar >= 0x7F && scalar <= 0x9F)) hasControl = true;
+        }
+        if (count >= 2 && !allWhitespace)
+        {
+            if (hasControl) return "複数スカラー列に制御文字・改行は不可";
+            if (IsMapWhitespace(first) || IsMapWhitespace(last)) return "複数スカラー列の先頭・末尾空白は不可";
+        }
+        return null;
+    }
 
     /// <summary>共通許容を含む出力判定。マップを適用しない。</summary>
     public static bool CanOutput(string s,CharacterSet set,TextEncoding encoding)
@@ -54,6 +130,12 @@ public sealed class DegradationMapValidationResult
 /// <summary>共有可能な不変マップ。</summary>
 public sealed partial class DegradationMap
 {
+    internal sealed class TrieNode
+    {
+        internal Dictionary<int, TrieNode> Children;
+        internal string Key;
+    }
+
     private static readonly Lazy<DegradationMap> Sample=new Lazy<DegradationMap>(() =>
     {
         var result=Validate(BuiltinBytes(),true);
@@ -79,8 +161,15 @@ public sealed partial class DegradationMap
     public IReadOnlyDictionary<string,string> Entries { get; }
     /// <summary>元マップの先出順を保持した対応一覧。</summary>
     public IReadOnlyList<KeyValuePair<string,string>> OrderedEntries { get; }
+    /// <summary>登録された縮退元の最大 Unicode スカラー数。</summary>
+    public int MaxSourceScalars { get; }
     internal IReadOnlyDictionary<string,int> SourceLines { get; }
     internal int DuplicateCount { get; }
+    private readonly HashSet<int> multiPrefixes;
+    internal TrieNode Root { get; }
+    internal bool HasMultiScalar => Root != null;
+    internal bool IsMultiScalarPrefix(int scalar) => multiPrefixes != null && multiPrefixes.Contains(scalar);
+
     private DegradationMap(Dictionary<string,string> entries,List<KeyValuePair<string,string>> ordered,
         Dictionary<string,int> lines,int duplicates,byte[] data)
     {
@@ -88,9 +177,64 @@ public sealed partial class DegradationMap
         OrderedEntries=Array.AsReadOnly(ordered.ToArray());
         SourceLines=new ReadOnlyDictionary<string,int>(lines);
         DuplicateCount=duplicates;
+        int maxScalars = 1;
+        TrieNode trieRoot = null;
+        HashSet<int> prefixes = null;
+        foreach (var pair in ordered)
+        {
+            int count = CharacterSetValidator.CountScalars(pair.Key);
+            if (count > maxScalars) maxScalars = count;
+            if (count >= 2)
+            {
+                trieRoot ??= new TrieNode();
+                prefixes ??= new HashSet<int>();
+                var node = trieRoot;
+                bool firstScalar = true;
+                for (int i = 0; i < pair.Key.Length; i++)
+                {
+                    int v = char.ConvertToUtf32(pair.Key, i);
+                    if (v > 65535) i++;
+                    if (firstScalar) { prefixes.Add(v); firstScalar = false; }
+                    node.Children ??= new Dictionary<int, TrieNode>();
+                    if (!node.Children.TryGetValue(v, out var next))
+                    {
+                        next = new TrieNode();
+                        node.Children.Add(v, next);
+                    }
+                    node = next;
+                }
+                node.Key = pair.Key;
+            }
+        }
+        MaxSourceScalars = maxScalars;
+        Root = trieRoot;
+        multiPrefixes = prefixes;
         using var sha=SHA256.Create();
         Sha256=BitConverter.ToString(sha.ComputeHash(data)).Replace("-","").ToLowerInvariant();
     }
+
+    /// <summary>変換優先順（Unicode スカラー数降順 → Unicode スカラー列の辞書式昇順）で 2 つの縮退元を比較する。</summary>
+    public static int CompareConversionOrder(string left, string right)
+    {
+        if (ReferenceEquals(left, right)) return 0;
+        if (left == null) return -1;
+        if (right == null) return 1;
+        int lc = CharacterSetValidator.CountScalars(left);
+        int rc = CharacterSetValidator.CountScalars(right);
+        int lenCmp = rc.CompareTo(lc);
+        if (lenCmp != 0) return lenCmp;
+        int i = 0, j = 0;
+        while (i < left.Length && j < right.Length)
+        {
+            int lv = char.ConvertToUtf32(left, i);
+            int rv = char.ConvertToUtf32(right, j);
+            if (lv != rv) return lv.CompareTo(rv);
+            i += lv > 65535 ? 2 : 1;
+            j += rv > 65535 ? 2 : 1;
+        }
+        return left.Length.CompareTo(right.Length);
+    }
+
     /// <summary>不正な CSV は InvalidDataException。</summary>
     public static DegradationMap LoadCsv(string path,bool hasHeader)
     {
@@ -140,13 +284,20 @@ public sealed partial class DegradationMap
                     first=false;
                     continue;
                 }
+                if(first && !hasHeader && f.SequenceEqual(new[]{"縮退元","縮退先"}))
+                {
+                    result.Errors.Add(at+"ヘッダー行があります（--map-header を指定してください）");
+                    first=false;
+                    continue;
+                }
                 first=false;
                 if(f.Count!=2){result.Errors.Add(at+"2列必須");continue;}
                 string a=f[0], b=f[1];
                 at+=a+" "+CharacterSetValidator.Points(a)+" → "+b+" "+CharacterSetValidator.Points(b)+" ";
-                if(!CharacterSetValidator.IsToken(a)||!CharacterSetValidator.IsToken(b))
-                    result.Errors.Add(at+"各列に1文字必須");
-                else if(!CharacterData.Contains(CharacterSet.JisX0213,b))result.Errors.Add(at+"縮退先が JIS X 0213 外");
+                string errA=CharacterSetValidator.ValidateMapSequence(a,CharacterSetValidator.MaxSourceScalars);
+                string errB=CharacterSetValidator.ValidateMapSequence(b,CharacterSetValidator.MaxTargetScalars);
+                if(errA!=null) result.Errors.Add(at+"縮退元が不正: "+errA);
+                else if(errB!=null) result.Errors.Add(at+"縮退先が不正: "+errB);
                 else if(entries.TryGetValue(a,out var old))
                 {
                     if(old==b){result.Warnings.Add(at+"重複");duplicates++;}
@@ -157,6 +308,8 @@ public sealed partial class DegradationMap
                     entries.Add(a,b);
                     ordered.Add(new KeyValuePair<string,string>(a,b));
                     lines.Add(a,row.Key);
+                    if(!CharacterData.AllTokensInJis0213OrCommon(b))
+                        result.Warnings.Add(at+"縮退先に JIS X 0213・共通許容外の文字を含む");
                 }
             }
             if(entries.Count==0)result.Errors.Add("有効なデータ行がありません");

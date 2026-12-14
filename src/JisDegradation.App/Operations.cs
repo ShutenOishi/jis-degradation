@@ -94,6 +94,7 @@ namespace JisDegradation.App
         {
             var a = new List<string> { "filter-map", "--source-range", mapFilterSource.Text, "--target-range", mapFilterTarget.Text };
             if (mapFilterIncludeCommon.Checked) a.Add("--include-common");
+            a.AddRange(new[] { "--sort", mapFilterSort.Text });
             AddMap(a);
             if (!test) a.AddRange(new[] { "--output", RequiredPath(mapFilterOutput) });
             else if (mapFilterOutput.Text.Length != 0) a.AddRange(new[] { "--output", RequiredPath(mapFilterOutput) });

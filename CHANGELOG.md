@@ -1,5 +1,10 @@
 # 変更履歴
 
+## Unreleased
+
+- 縮退マップの縮退元・縮退先ともに 1〜8 Unicode スカラー列（例: `ｶﾞ→ガ`、`カ+U+3099→ガ`、`㈱→(株)`）および空白文字同士の縮退（例: `　→ `、`  → `、`\t→ `）に対応。縮退先は JIS X 0213 厳密集合に限定せず一般スカラー列を受理し（JIS X 0213・共通許容外の文字を含む場合は警告）、変換時の出力文字集合・CP932 厳密符号化検査で安全性を保証。変換エンジンはリングバッファ先読みと前置トライ最長一致（JIS X 0213 複合文字 25 種の分断防止・1 パス非再帰を維持）へ拡張。
+- `filter-map` に `--sort preserve|conversion`（既定 `preserve`、`conversion` でスカラー数降順 → Unicode スカラー昇順へソート、`--sort` 単独指定も受理）を追加し、複数スカラー列に対する全構成トークン AND 判定、`--target-range` 既定値の `unicode` 化、`--include-common` の入出力対称適用、GUI マップタブの「出力並び順」と CLI コマンド生成への反映、PDF レポートの空白・複数スカラーセル表示対応を実施。
+
 ## 0.1.2 (2026-12-14)
 
 - `filter-map` に縮退元（`--source-range`）・縮退先（`--target-range`）それぞれの範囲指定（`unicode` / `jis0213` / `jis0208` / `cp932`）と `--include-common`（JIS 系縮退元への共通許容 161 文字追加）、3 区分除去統計（元／先／両方）および 7 列目 `Side` を含む除去レポート CSV、出力側絞り込み時の `stderr` 注意通知を追加。Core API（`MapTokenRange`、`MapFilterRemovalSide`、`CharacterData.MatchesSourceRange` / `MatchesTargetRange`、`MapFilterOptions` 拡張）は v0.1.1 と完全互換。GUI マップタブの 2 軸範囲セレクタと CLI コマンド生成にも反映。

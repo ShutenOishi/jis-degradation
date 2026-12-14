@@ -33,7 +33,8 @@ namespace JisDegradation.App
             collision = Combo("Collision", S("Fail"), S("Skip"), S("Update")),
             diagnostics = Combo("Diagnostics", S("Verbose"), S("Summary"), S("Quiet")),
             mapFilterSource = Combo("MapFilterSourceRange", "cp932", "jis0208", "jis0213", "unicode"),
-            mapFilterTarget = Combo("MapFilterTargetRange", "jis0213", "jis0208", "cp932", "unicode"),
+            mapFilterTarget = Combo("MapFilterTargetRange", "unicode", "jis0213", "jis0208", "cp932"),
+            mapFilterSort = Combo("MapFilterSort", "preserve", "conversion"),
             shell = Combo("Shell", "PowerShell", "cmd.exe"),
             mode = Combo("Target", S("TextTab"), S("FilesTab"), S("FolderTab"), S("MapFilterTarget")),
             host = Combo("Host", "JisDegradation.Cli.exe", "JisDegradation.exe");
@@ -74,6 +75,7 @@ namespace JisDegradation.App
                 Field("MapFilterSourceRange", mapFilterSource),
                 Field("MapFilterTargetRange", mapFilterTarget),
                 mapFilterIncludeCommon,
+                Field("MapFilterSort", mapFilterSort),
                 Field("MapFilterOutput", mapFilterOutput, ButtonFor("Browse", () => PickOutput(mapFilterOutput, ".csv"))),
                 Row(ButtonFor("FilterPreview", FilterMapPreview), ButtonFor("FilterExport", FilterMapExport)),
                 LabelFor("MapInfo"), mapInfo);
@@ -118,7 +120,7 @@ namespace JisDegradation.App
             foreach (var edit in new[] { files, destination, inputFolder, outputFolder, patterns,
                         excludes, replacement, log, csv, pdf, mapFile, mapFilterOutput, executable, source })
                 edit.TextChanged += (s, e) => UpdateCommand();
-            foreach (var list in new[] { input, output, set, action, collision, mapFilterSource, mapFilterTarget, shell, mode, diagnostics })
+            foreach (var list in new[] { input, output, set, action, collision, mapFilterSource, mapFilterTarget, mapFilterSort, shell, mode, diagnostics })
                 list.SelectedIndexChanged += (s, e) => UpdateCommand();
             foreach (var flag in new[] { overwrite, backup, recurse, flatten, keepGoing, external, header,
                         detailed, anonymous, excel, dry, warningsOk, mapFilterIncludeCommon })

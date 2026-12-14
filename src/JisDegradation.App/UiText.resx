@@ -93,7 +93,8 @@
   <data name="Export" xml:space="preserve"><value>内蔵 CSV を書き出す(&amp;S)</value></data>
   <data name="MapFilterSourceRange" xml:space="preserve"><value>縮退元範囲（入力側）</value></data>
   <data name="MapFilterTargetRange" xml:space="preserve"><value>縮退先範囲（出力側）</value></data>
-  <data name="MapFilterIncludeCommon" xml:space="preserve"><value>縮退元に共通許容（ASCII・半角カナ等）を含める(&amp;A)</value></data>
+  <data name="MapFilterIncludeCommon" xml:space="preserve"><value>JIS 範囲に共通許容（ASCII・半角カナ等）を含める(&amp;A)</value></data>
+  <data name="MapFilterSort" xml:space="preserve"><value>出力の並び順</value></data>
   <data name="MapFilterOutput" xml:space="preserve"><value>絞り込み出力 CSV</value></data>
   <data name="FilterPreview" xml:space="preserve"><value>絞り込みプレビュー(&amp;P)</value></data>
   <data name="FilterExport" xml:space="preserve"><value>絞り込み CSV を書き出す(&amp;F)</value></data>

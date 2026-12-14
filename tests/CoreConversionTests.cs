@@ -32,10 +32,11 @@ public sealed class CoreConversionTests
     [InlineData(" 髙,高", false)]
     [InlineData("髙,高 ", false)]
     [InlineData("髙,高\n髙,崎", false)]
-    [InlineData("髙,高\n😀,😀", false)]
-    [InlineData("髙,A", false)]
-    [InlineData("髙,ｱ", false)]
-    [InlineData("髙,\t", false)]
+    [InlineData("123456789,高", false)]
+    [InlineData("髙,123456789", false)]
+    [InlineData("a\tb,高", false)]
+    [InlineData("\"a\nb\",高", false)]
+    [InlineData("髙,a\tb", false)]
     [InlineData("髙,高\r﨑,崎", false)]
     [InlineData("\"髙\",\"高\"x", false)]
     [InlineData("髙,\"高", false)]
@@ -244,5 +245,174 @@ public sealed class CoreConversionTests
             Assert.Equal(1, s.Converted);
             Assert.Equal(Csv(new string('か', 65535) + "か゚吉"), output.ToArray());
         }));
+    }
+
+    [Fact]
+    public void CommonAndNonJisTargetsAreAllowedWithExpectedWarnings()
+    {
+        var commonOk = DegradationMap.Validate(Csv("髙,A\n﨑,ｱ\n𠮷,\t\n㈱,(株)\n　, \n"), false);
+        Assert.Empty(commonOk.Errors);
+        Assert.Empty(commonOk.Warnings);
+        Assert.NotNull(commonOk.Map);
+        Assert.Equal(5, commonOk.Map.Entries.Count);
+
+        var nonJisWarn = DegradationMap.Validate(Csv("髙,高\n😀,😀\n﨑,\u2003\n"), false);
+        Assert.Empty(nonJisWarn.Errors);
+        Assert.NotNull(nonJisWarn.Map);
+        Assert.Contains(nonJisWarn.Warnings, w => w.Contains("U+1F600") && w.Contains("JIS X 0213・共通許容外"));
+        Assert.Contains(nonJisWarn.Warnings, w => w.Contains("U+2003") && w.Contains("JIS X 0213・共通許容外"));
+    }
+
+    [Fact]
+    public void MultiScalarSourceLongestMatchAndNonRecursive()
+    {
+        var map = Map(string.Join("\n", new[]
+        {
+            "ｶ,カ",
+            "ｶﾞ,ガ",
+            "カ\u3099,ガ",
+            "ガ,か",
+            "ﾊ,ハ",
+            "ﾊﾟ,パ",
+            "ハ\u309A,パ",
+            "カ,け",
+            "A,甲",
+            "AB,乙",
+            "ABC,丙",
+            "𠮷\u3099,吉"
+        }));
+        Assert.Equal(3, map.MaxSourceScalars);
+
+        var engine = new DegradationEngine(map);
+        var opt = new DegradationOptions { TargetCharacterSet = CharacterSet.JisX0213, OutputEncoding = TextEncoding.Utf8 };
+
+        // ｶﾞ -> ガ (longest match, non-recursive: not か)
+        var r1 = engine.Convert("ｶﾞｶｱｶﾟカ\u3099ガﾊﾟハ\u309Aﾊｶ", opt);
+        Assert.Equal("ガカｱカﾟガかパパハカ", r1.OutputText);
+        Assert.Equal(11, r1.Statistics.Tokens);
+        Assert.Equal(15, r1.Statistics.Scalars); // ｶﾞ(2)+ｶ(1)+ｱ(1)+ｶ(1)+ﾟ(1)+カ+3099(2)+ガ(1)+ﾊﾟ(2)+ハ+309A(2)+ﾊ(1)+ｶ(1) = 15
+
+        // JIS composite カ゚ (U+30AB U+309A) is protected even though カ->け exists
+        var rComp = engine.Convert("カ\u309Aカ", opt);
+        Assert.Equal("カ\u309Aけ", rComp.OutputText);
+        Assert.Equal(2, rComp.Statistics.Tokens);
+        Assert.Equal(3, rComp.Statistics.Scalars);
+
+        // 3-scalar prefix competition & backtrack + supplementary multi-scalar
+        var r3 = engine.Convert("ABCDABD𠮷\u3099", opt);
+        Assert.Equal("丙D乙D吉", r3.OutputText);
+        Assert.Equal(5, r3.Statistics.Tokens);
+        Assert.Equal(9, r3.Statistics.Scalars);
+    }
+
+    [Fact]
+    public void MultiScalarTargetOneToManyAndOutputValidation()
+    {
+        var map = Map("㈱,(株)\n亜,A𠂉\n");
+        var engine = new DegradationEngine(map);
+
+        // ㈱ -> (株) succeeds under jis0208 + cp932
+        var ok = engine.Convert("㈱", new DegradationOptions { TargetCharacterSet = CharacterSet.JisX0208, OutputEncoding = TextEncoding.Cp932 });
+        Assert.Equal("(株)", ok.OutputText);
+        Assert.Equal(1, ok.Statistics.Tokens);
+        Assert.Equal(1, ok.Statistics.Mapped);
+        Assert.Equal(1, ok.Statistics.Converted);
+
+        // 亜 -> A𠂉 fails jis0208 (𠂉 is level 4) -> replace / remove / abort
+        var rep = engine.Convert("亜", new DegradationOptions { TargetCharacterSet = CharacterSet.JisX0208, UnmappableAction = UnmappableCharacterAction.Replace });
+        Assert.Equal("〓", rep.OutputText);
+        Assert.Equal(1, rep.Statistics.Replaced);
+
+        var rem = engine.Convert("亜", new DegradationOptions { TargetCharacterSet = CharacterSet.JisX0208, UnmappableAction = UnmappableCharacterAction.Remove });
+        Assert.Equal("", rem.OutputText);
+        Assert.Equal(1, rem.Statistics.Removed);
+
+        Assert.Throws<ConversionException>(() =>
+            engine.Convert("亜", new DegradationOptions { TargetCharacterSet = CharacterSet.JisX0208, UnmappableAction = UnmappableCharacterAction.Abort }));
+
+        // 亜 -> A𠂉 fails jis0213 + cp932 (𠂉 not CP932), succeeds jis0213 + utf8
+        var cpFail = engine.Convert("亜", new DegradationOptions { TargetCharacterSet = CharacterSet.JisX0213, OutputEncoding = TextEncoding.Cp932 });
+        Assert.Equal("〓", cpFail.OutputText);
+        var utfOk = engine.Convert("亜", new DegradationOptions { TargetCharacterSet = CharacterSet.JisX0213, OutputEncoding = TextEncoding.Utf8 });
+        Assert.Equal("A𠂉", utfOk.OutputText);
+    }
+
+    [Fact]
+    public void WhitespaceToWhitespaceDegradation()
+    {
+        var map = Map("　, \n  , \n\t, \n\t\t, \n\u00A0, \n");
+        var engine = new DegradationEngine(map);
+        var opt = new DegradationOptions { TargetCharacterSet = CharacterSet.JisX0208, OutputEncoding = TextEncoding.Cp932 };
+        var res = engine.Convert("a　b  c\td\t\te\u00A0f", opt);
+        Assert.Equal("a b c d e f", res.OutputText);
+        Assert.Equal(11, res.Statistics.Tokens);
+        Assert.Equal(13, res.Statistics.Scalars);
+        Assert.Equal(5, res.Statistics.Converted);
+
+        // Reverse: halfwidth space -> fullwidth space
+        var rev = new DegradationEngine(Map(" ,　\n")).Convert("a b", opt);
+        Assert.Equal("a　b", rev.OutputText);
+    }
+
+    [Fact]
+    public async Task MultiScalarBufferBoundariesAndConcurrency()
+    {
+        var map = Map("ｶ,カ\nｶﾞ,ガ\nﾊﾟ,パ\nカ\u3099,ガ\n㈱,(株)\n髙,高\n");
+        var engine = new DegradationEngine(map);
+        var optUtf8 = new DegradationOptions { TargetCharacterSet = CharacterSet.JisX0213, OutputEncoding = TextEncoding.Utf8 };
+        byte[] utf8Input = Encoding.UTF8.GetBytes("ｶﾞ\r\nカ\u3099か゚㈱ｶ");
+
+        byte[] expectedBytes = null;
+        long[] expectedOffsets = null;
+        for (int buf = 1; buf <= utf8Input.Length + 2; buf++)
+        {
+            optUtf8.BufferSize = buf;
+            using var src = new MemoryStream(utf8Input);
+            using var dst = new MemoryStream();
+            var offsets = new List<long>();
+            engine.Convert(src, dst, TextEncoding.Utf8, optUtf8, e => offsets.Add(e.ByteOffset));
+            if (expectedBytes == null) { expectedBytes = dst.ToArray(); expectedOffsets = offsets.ToArray(); }
+            else
+            {
+                Assert.Equal(expectedBytes, dst.ToArray());
+                Assert.Equal(expectedOffsets, offsets.ToArray());
+            }
+        }
+        Assert.Equal("ガ\r\nガか゚(株)カ", Encoding.UTF8.GetString(expectedBytes));
+
+        // CP932 buffer boundaries: B6 DE (ｶﾞ), CA DF (ﾊﾟ), EE E0 (髙), B6 (ｶ at EOF)
+        byte[] cpInput = new byte[] { 0xB6, 0xDE, 0xCA, 0xDF, 0xEE, 0xE0, 0xB6 };
+        var optCp = new DegradationOptions { TargetCharacterSet = CharacterSet.JisX0208, OutputEncoding = TextEncoding.Cp932 };
+        byte[] expectedCp = null;
+        for (int buf = 1; buf <= cpInput.Length + 2; buf++)
+        {
+            optCp.BufferSize = buf;
+            using var src = new MemoryStream(cpInput);
+            using var dst = new MemoryStream();
+            engine.Convert(src, dst, TextEncoding.Cp932, optCp);
+            if (expectedCp == null) expectedCp = dst.ToArray();
+            else Assert.Equal(expectedCp, dst.ToArray());
+        }
+        Assert.Equal("ガパ高カ", TextCodec.Read(new MemoryStream(expectedCp), TextEncoding.Cp932));
+
+        // Invalid UTF-8 byte during lookahead after ｶ -> ConversionException(4)
+        byte[] badUtf8 = Encoding.UTF8.GetBytes("ｶ").Concat(new byte[] { 0xFF }).ToArray();
+        var ex = Assert.Throws<ConversionException>(() =>
+        {
+            using var src = new MemoryStream(badUtf8);
+            using var dst = new MemoryStream();
+            engine.Convert(src, dst, TextEncoding.Utf8, new DegradationOptions());
+        });
+        Assert.Equal(4, ex.Code);
+
+        // Concurrent ConvertAsync safety
+        var tasks = Enumerable.Range(0, 8).Select(_ => Task.Run(async () =>
+        {
+            using var src = new MemoryStream(utf8Input);
+            using var dst = new MemoryStream();
+            await engine.ConvertAsync(src, dst, TextEncoding.Utf8, new DegradationOptions { OutputEncoding = TextEncoding.Utf8 });
+            Assert.Equal(expectedBytes, dst.ToArray());
+        })).ToArray();
+        await Task.WhenAll(tasks);
     }
 }

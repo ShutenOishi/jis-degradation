@@ -29,7 +29,7 @@ internal sealed class Arguments
             "convert"=>Conversion+FileOptions,
             "convert-text"=>Conversion+" text",
             "validate-map"=>Map+" search",
-            "filter-map"=>Map+" input-encoding source-range target-range include-common output output-header output-no-header report excel-safe dry-run",
+            "filter-map"=>Map+" input-encoding source-range target-range include-common sort output output-header output-no-header report excel-safe dry-run",
             "inspect-char"=>Map+" "+Target+" char codepoint",
             "export-charset"=>"charset output",
             "export-map"=>"output",
@@ -68,6 +68,11 @@ internal sealed class Arguments
     {
         "unicode"=>MapTokenRange.Unicode, "jis0213"=>MapTokenRange.JisX0213, "jis0208"=>MapTokenRange.JisX0208, "cp932"=>MapTokenRange.Cp932,
         _=>throw new ArgumentException("範囲の指定が不正です")
+    };
+    public static MapSortOrder SortOf(string s)=>s switch
+    {
+        "preserve"=>MapSortOrder.Preserve, "conversion"=>MapSortOrder.Conversion,
+        _=>throw new ArgumentException("並び順の指定が不正です")
     };
     public DegradationOptions Options()=>new DegradationOptions
     {

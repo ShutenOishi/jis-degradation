@@ -14,10 +14,51 @@ public sealed class ConversionLog : IDisposable
     static readonly string[] ColumnNames=Columns.Split(',');
     const string CsvDetailPrefix="\"Detail\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",";
     const string CsvDetailMiddle=",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",";
+    const int CacheLimit=4096;
+
+    readonly struct DetailTailKey : IEquatable<DetailTailKey>
+    {
+        readonly string source, mappedTo, output, reason;
+        readonly DegradationEventType type;
+        internal DetailTailKey(string source,string mappedTo,string output,DegradationEventType type,string reason)
+        {
+            this.source=source;
+            this.mappedTo=mappedTo;
+            this.output=output;
+            this.type=type;
+            this.reason=reason;
+        }
+        public bool Equals(DetailTailKey other) =>
+            type==other.type &&
+            string.Equals(source,other.source,StringComparison.Ordinal) &&
+            string.Equals(mappedTo,other.mappedTo,StringComparison.Ordinal) &&
+            string.Equals(output,other.output,StringComparison.Ordinal) &&
+            string.Equals(reason,other.reason,StringComparison.Ordinal);
+        public override bool Equals(object obj) => obj is DetailTailKey other && Equals(other);
+        public override int GetHashCode()
+        {
+            unchecked
+            {
+                int h=(int)type;
+                h=(h*397)^(source==null?0:StringComparer.Ordinal.GetHashCode(source));
+                h=(h*397)^(mappedTo==null?0:StringComparer.Ordinal.GetHashCode(mappedTo));
+                h=(h*397)^(output==null?0:StringComparer.Ordinal.GetHashCode(output));
+                h=(h*397)^(reason==null?0:StringComparer.Ordinal.GetHashCode(reason));
+                return h;
+            }
+        }
+    }
+
     readonly StreamWriter writer;
     readonly bool csv,safe;
     readonly StringBuilder lineBuffer=new StringBuilder(256);
+    readonly StringBuilder tailBuffer=new StringBuilder(128);
+    readonly char[] digits=new char[20];
+#if !NET10_0_OR_GREATER
+    char[] writeBuffer=new char[256];
+#endif
     readonly Dictionary<string,string> pointsCache=new Dictionary<string,string>(StringComparer.Ordinal);
+    readonly Dictionary<DetailTailKey,string> csvTailCache=new Dictionary<DetailTailKey,string>();
     string lastInput,lastInputEscaped="\"\"";
 
     /// <summary>ストリームの所有権は呼出元に残す。</summary>
@@ -34,7 +75,7 @@ public sealed class ConversionLog : IDisposable
         if(string.IsNullOrEmpty(value))return "";
         if(pointsCache.TryGetValue(value,out var cached))return cached;
         string computed=Points(value);
-        if(pointsCache.Count<4096)pointsCache[value]=computed;
+        if(pointsCache.Count<CacheLimit)pointsCache[value]=computed;
         return computed;
     }
 
@@ -46,6 +87,26 @@ public sealed class ConversionLog : IDisposable
         DegradationEventType.Aborted=>"Aborted",
         _=>type.ToString()
     };
+
+    void AppendLong(StringBuilder sb,long value)
+    {
+        if(value==0){sb.Append('0');return;}
+        ulong u;
+        if(value<0)
+        {
+            sb.Append('-');
+            u=(ulong)(-(value+1))+1UL;
+        }
+        else u=(ulong)value;
+        int pos=20;
+        while(u!=0)
+        {
+            ulong q=u/10;
+            digits[--pos]=(char)('0'+(int)(u-q*10));
+            u=q;
+        }
+        sb.Append(digits,pos,20-pos);
+    }
 
     void AppendCsvString(StringBuilder sb,string s)
     {
@@ -74,7 +135,7 @@ public sealed class ConversionLog : IDisposable
     {
         sb.Append('"');
         if(safe && value<0)sb.Append('\'');
-        sb.Append(value.ToString(CultureInfo.InvariantCulture));
+        AppendLong(sb,value);
         sb.Append('"');
     }
 
@@ -103,7 +164,8 @@ public sealed class ConversionLog : IDisposable
     void AppendTxtLong(StringBuilder sb,string name,long value)
     {
         if(sb.Length>0)sb.Append("  ");
-        sb.Append(name).Append('=').Append(value.ToString(CultureInfo.InvariantCulture));
+        sb.Append(name).Append('=');
+        AppendLong(sb,value);
     }
 
     void WriteLineBuffer()
@@ -111,8 +173,30 @@ public sealed class ConversionLog : IDisposable
 #if NET10_0_OR_GREATER
         writer.WriteLine(lineBuffer);
 #else
-        writer.WriteLine(lineBuffer.ToString());
+        int len=lineBuffer.Length;
+        if(len>writeBuffer.Length)writeBuffer=new char[Math.Max(len,writeBuffer.Length*2)];
+        lineBuffer.CopyTo(0,writeBuffer,0,len);
+        writer.WriteLine(writeBuffer,0,len);
 #endif
+    }
+
+    string CachedCsvTail(DegradationEvent e)
+    {
+        var key=new DetailTailKey(e.Source,e.MappedTo,e.Output,e.Type,e.Reason);
+        if(csvTailCache.TryGetValue(key,out var cached))return cached;
+        var tb=tailBuffer;
+        tb.Clear();
+        AppendCsvString(tb,e.Source); tb.Append(',');
+        AppendCsvString(tb,CachedPoints(e.Source)); tb.Append(',');
+        AppendCsvString(tb,e.MappedTo); tb.Append(',');
+        AppendCsvString(tb,CachedPoints(e.MappedTo)); tb.Append(',');
+        AppendCsvString(tb,e.Output); tb.Append(',');
+        AppendCsvString(tb,CachedPoints(e.Output)); tb.Append(',');
+        AppendCsvString(tb,TypeName(e.Type)); tb.Append(',');
+        AppendCsvString(tb,e.Reason); tb.Append(",\"1\"");
+        string built=tb.ToString();
+        if(csvTailCache.Count<CacheLimit)csvTailCache[key]=built;
+        return built;
     }
 
     /// <summary>入力中の1位置。最終成否は後続の Summary を参照。</summary>
@@ -120,10 +204,6 @@ public sealed class ConversionLog : IDisposable
     {
         var sb=lineBuffer;
         sb.Clear();
-        string srcCode=CachedPoints(e.Source);
-        string mapCode=CachedPoints(e.MappedTo);
-        string outCode=CachedPoints(e.Output);
-        string type=TypeName(e.Type);
         if(csv)
         {
             if(!ReferenceEquals(input,lastInput))
@@ -138,17 +218,14 @@ public sealed class ConversionLog : IDisposable
             AppendCsvLong(sb,e.Column); sb.Append(',');
             AppendCsvLong(sb,e.Offset); sb.Append(',');
             AppendCsvLong(sb,e.ByteOffset); sb.Append(',');
-            AppendCsvString(sb,e.Source); sb.Append(',');
-            AppendCsvString(sb,srcCode); sb.Append(',');
-            AppendCsvString(sb,e.MappedTo); sb.Append(',');
-            AppendCsvString(sb,mapCode); sb.Append(',');
-            AppendCsvString(sb,e.Output); sb.Append(',');
-            AppendCsvString(sb,outCode); sb.Append(',');
-            AppendCsvString(sb,type); sb.Append(',');
-            AppendCsvString(sb,e.Reason); sb.Append(",\"1\"");
+            sb.Append(CachedCsvTail(e));
             WriteLineBuffer();
             return;
         }
+        string srcCode=CachedPoints(e.Source);
+        string mapCode=CachedPoints(e.MappedTo);
+        string outCode=CachedPoints(e.Output);
+        string type=TypeName(e.Type);
         AppendTxtField(sb,"Kind","Detail");
         AppendTxtField(sb,"Input",input);
         AppendTxtLong(sb,"Line",e.Line);

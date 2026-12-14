@@ -5,7 +5,7 @@
 Convert Unicode text with a one-pass mapping, then check the requested repertoire and encoding independently. The built-in map is **a synthetic example** with just three pairs (髙→高, 﨑→崎, 𠮷→吉). Supply your own validated CSV for production. No network service is required.
 
 - For interactive use on x64 Windows, open JisDegradation.exe from the Windows ZIP. This Japanese Forms UI and its compatibility CLI require .NET Framework 4.8 or later.
-- For batch processing, choose JisDegradation.Cli.exe or the cli-win-x64 ZIP. It bundles .NET 10. Both command lines accept the same options.
+- For batch processing, choose JisDegradation.Cli.exe or the cli-win-x64 ZIP. It is a self-contained Native AOT executable (no .NET runtime required). Both command lines accept the same options.
 - For C#, use the SDK ZIP with DLLs, XML documentation and a consumer sample, or install the Core nupkg from a local source. Core targets net48, netstandard2.0 and net10.0. Reporting targets net48 and net10.0.
 - The character-sets ZIP contains 16 CSV files and a manifest. The sample-mappings ZIP includes examples with and without the header. Check downloads against SHA256SUMS.txt.
 

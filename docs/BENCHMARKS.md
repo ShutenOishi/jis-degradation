@@ -73,3 +73,7 @@ Windows で SDK と .NET Framework 4.8、64 ビット CPython 3.11 以降を用�
 ## 軽量化・高速化後の状況（v0.2.1）
 
 `docs/SIZE_AND_SPEED_DESIGN.md` に基づき、CLI の `PublishTrimmed=true`、埋め込みリソース（文字集合 3 表・`Report.ttf`）の決定的 Deflate 圧縮、未使用 BCL 整理、CP932 2 バイト入出力経路の最適化、詳細 CSV（`ConversionLog`）の割当削減、`CharacterData` の表示用データ遅延初期化、および単一スカラーマップ用ファストパス／`Decision` 出力バイトのインライン化を実装済み。Windows 実機での `benchmarks/measure.py` 再計測はリリース前検証で実施する。
+
+## 高速化第2段階の実装後（Unreleased / v0.2.1 ベース）
+
+`docs/SPEED2_DESIGN.md` に基づき、CLI の Native AOT 化（`PublishAot=true`、`StripSymbols=true`）、`Engine` のバッファ直接ファストパス（ASCII バルク通過・UTF-8 2/3/4 バイトおよび CP932 1/2 バイトのインライン処理・ローカル統計積算）、`ConversionLog` のゼロ割当数値展開と CSV 明細テールキャッシュ（上限 4,096 件）を実装済み。Windows 実機での `benchmarks/measure.py` 再計測はリリース前検証で実施する。

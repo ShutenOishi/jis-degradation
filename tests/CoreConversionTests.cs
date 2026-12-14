@@ -474,4 +474,91 @@ public sealed class CoreConversionTests
         string txtText = Encoding.UTF8.GetString(txtStream.ToArray());
         Assert.Contains("Kind=Detail  Input=a\\tb  Line=1  Column=1  Offset=0  ByteOffset=-1  Source=😀  SourceCode=U+1F600  MappedCode=  Actual=〓  ActualCode=U+3013  Type=Replaced  Reason=文字集合外  Count=1", txtText);
     }
+
+    [Fact]
+    public void BufferDirectFastPathParityAndAbortCoordinates()
+    {
+        // Mix ASCII bulk, mapped ASCII, 2-byte/3-byte/4-byte UTF-8, JIS composite, CRLF/LF/CR, and unmappable emoji.
+        var map = Map("A,Ａ\n髙,高\n𠮷,吉\nｶﾞ,ガ\n");
+        var engine = new DegradationEngine(map);
+        string text = "hello,world!A\r\nline2:é£髙𠮷😀か゚\nline3\rline4";
+        byte[] utf8 = Encoding.UTF8.GetBytes(text);
+
+        foreach (var action in new[] { UnmappableCharacterAction.Replace, UnmappableCharacterAction.Remove })
+        {
+            foreach (var outEnc in new[] { TextEncoding.Utf8, TextEncoding.Cp932 })
+            {
+                foreach (int bufSize in new[] { 1, 2, 3, 7, 65536 })
+                {
+                    var opt = new DegradationOptions
+                    {
+                        TargetCharacterSet = CharacterSet.JisX0213,
+                        OutputEncoding = outEnc,
+                        UnmappableAction = action,
+                        BufferSize = bufSize
+                    };
+                    using var s1 = new MemoryStream(utf8);
+                    using var o1 = new MemoryStream();
+                    var stFast = engine.Convert(s1, o1, TextEncoding.Utf8, opt, detail: null);
+
+                    using var s2 = new MemoryStream(utf8);
+                    using var o2 = new MemoryStream();
+                    var stSlow = engine.Convert(s2, o2, TextEncoding.Utf8, opt, detail: _ => { });
+
+                    Assert.Equal(o2.ToArray(), o1.ToArray());
+                    Assert.Equal(stSlow.Tokens, stFast.Tokens);
+                    Assert.Equal(stSlow.Scalars, stFast.Scalars);
+                    Assert.Equal(stSlow.Mapped, stFast.Mapped);
+                    Assert.Equal(stSlow.Unchanged, stFast.Unchanged);
+                    Assert.Equal(stSlow.Converted, stFast.Converted);
+                    Assert.Equal(stSlow.Replaced, stFast.Replaced);
+                    Assert.Equal(stSlow.Removed, stFast.Removed);
+                }
+            }
+        }
+
+        // Verify exact Line/Column/UTF-16 Offset in Abort exception after ASCII bulk + CRLF + 4-byte UTF-8 surrogate pair.
+        var abortOpt = new DegradationOptions
+        {
+            TargetCharacterSet = CharacterSet.JisX0213,
+            OutputEncoding = TextEncoding.Utf8,
+            UnmappableAction = UnmappableCharacterAction.Abort
+        };
+        var exFast = Assert.Throws<ConversionException>(() =>
+        {
+            using var s = new MemoryStream(utf8);
+            using var o = new MemoryStream();
+            engine.Convert(s, o, TextEncoding.Utf8, abortOpt, detail: null);
+        });
+        var exSlow = Assert.Throws<ConversionException>(() =>
+        {
+            using var s = new MemoryStream(utf8);
+            using var o = new MemoryStream();
+            engine.Convert(s, o, TextEncoding.Utf8, abortOpt, detail: _ => { });
+        });
+        Assert.Equal(5, exFast.Code);
+        Assert.Equal(exSlow.Position, exFast.Position);
+        Assert.Equal(exSlow.Message, exFast.Message);
+    }
+
+    [Fact]
+    public void ConversionLogTailCacheAndEdgeNumbers()
+    {
+        var map = DegradationMap.Builtin;
+        var engine = new DegradationEngine(map);
+        var opt = new DegradationOptions { TargetCharacterSet = CharacterSet.JisX0213, OutputEncoding = TextEncoding.Utf8 };
+        using var stream = new MemoryStream();
+        using (var log = new ConversionLog(stream, csv: true, excelSafe: true))
+        {
+            // Repeated detail events exercise csvTailCache hits.
+            var res = engine.Convert("髙𠮷😀髙𠮷😀", opt, e => log.Detail("in.txt", e));
+            log.Summary("rt", "0.2.1", "cond", map, "in.txt", "out.txt", long.MinValue, TimeSpan.Zero, "OK", res.Statistics);
+        }
+        string csvText = Encoding.UTF8.GetString(stream.ToArray());
+        Assert.Contains("\"'-9223372036854775808\",\"0\",\"OK\"", csvText);
+        string[] lines = csvText.Split(new[] { "\r\n" }, StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(8, lines.Length); // header + 6 details + 1 summary
+        Assert.Contains("\"1\",\"1\",\"0\",\"'-1\",\"髙\",\"U+9AD9\",\"高\",\"U+9AD8\",\"高\",\"U+9AD8\",\"Converted\",\"マップ\",\"1\"", lines[1]);
+        Assert.Contains("\"1\",\"4\",\"5\",\"'-1\",\"髙\",\"U+9AD9\",\"高\",\"U+9AD8\",\"高\",\"U+9AD8\",\"Converted\",\"マップ\",\"1\"", lines[4]);
+    }
 }

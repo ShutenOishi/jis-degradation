@@ -7,7 +7,7 @@ Unicode の異体字などを指定の対応表で一度だけ変換し、出力
 |目的|v0.2.1 の選び方|
 |---|---|
 |画面で試す・互換 CLI を使う|windows.zip または JisDegradation.exe。Windows x64 と .NET Framework 4.8 以降が必要。ダブルクリックで GUI|
-|大量ファイルの処理を自動化する|cli-win-x64.zip または JisDegradation.Cli.exe。Windows x64、.NET 10 同梱。引数なしでヘルプ|
+|大量ファイルの処理を自動化する|cli-win-x64.zip または JisDegradation.Cli.exe。Windows x64、Native AOT（ランタイム導入不要）。引数なしでヘルプ|
 |C# に組み込む|sdk.zip の Core DLL（net48、netstandard2.0、net10.0）、または Core の nupkg。PDF は別の Reporting DLL|
 |対応を調べる|character-sets.zip の16一覧と manifest。サンプル CSV は sample-mappings.zip|
 

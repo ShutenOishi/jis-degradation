@@ -2,10 +2,8 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <OutputType>Exe</OutputType>
-    <TieredCompilation>true</TieredCompilation>
-    <TieredPGO>false</TieredPGO>
-    <PublishTrimmed>true</PublishTrimmed>
-    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <PublishAot>true</PublishAot>
+    <StripSymbols>true</StripSymbols>
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="../../licenses/*.TXT" LogicalName="Dotnet.%(Filename)%(Extension)" />

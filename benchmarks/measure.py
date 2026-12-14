@@ -27,17 +27,20 @@ def build(folder):
     sp.run(["dotnet", "build", "src/JisDegradation.App", "-c", "Release"], check=True)
     app = Path("src/JisDegradation.App/bin/Release/net48/JisDegradation.exe")
     yield "framework", app, {}
+    project = ET.parse("src/JisDegradation.Cli/JisDegradation.Cli.csproj")
+    is_aot = project.findtext(".//PublishAot") == "true"
     for name in ("default", "r2r", "compressed"):
         target = folder / name
-        sp.run(["dotnet", "publish", "src/JisDegradation.Cli", "-c", "Release",
-                "-r", "win-x64", "-f", "net10.0", "--self-contained", "true",
-                "-p:PublishSingleFile=true", f"-p:PublishReadyToRun={name == 'r2r'}",
-                f"-p:EnableCompressionInSingleFile={name == 'compressed'}",
-                "-o", str(target)], check=True)
+        cmd = ["dotnet", "publish", "src/JisDegradation.Cli", "-c", "Release",
+               "-r", "win-x64", "-f", "net10.0", "-o", str(target)]
+        if name != "default" or not is_aot:
+            cmd += ["-p:PublishAot=false", "--self-contained", "true",
+                    "-p:PublishSingleFile=true", f"-p:PublishReadyToRun={name == 'r2r'}",
+                    f"-p:EnableCompressionInSingleFile={name == 'compressed'}"]
+        sp.run(cmd, check=True)
         exe = target / "JisDegradation.Cli.exe"
         yield name, exe, {}
-        if name == "default":
-            project = ET.parse("src/JisDegradation.Cli/JisDegradation.Cli.csproj")
+        if name == "default" and not is_aot:
             if project.findtext(".//TieredPGO") == "true":
                 yield "no-pgo", exe, {"DOTNET_TieredPGO": "0"}
             else:

@@ -51,7 +51,7 @@ def test(exe, work):
         return p.stdout
 
     version = run("version").decode()
-    assert "0.1.2" in version and "サンプル" in version
+    assert "0.2.0" in version and "サンプル" in version
     help_text = run("help")
     if exe.name == CLI:
         assert "10.0.16" in version and run() == help_text

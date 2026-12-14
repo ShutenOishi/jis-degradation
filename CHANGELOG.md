@@ -1,6 +1,6 @@
 # 変更履歴
 
-## Unreleased
+## 0.2.2 (2026-12-15)
 
 - CLI の Native AOT 化（`docs/SPEED2_DESIGN.md` S1）: `JisDegradation.Cli` に `PublishAot=true`・`StripSymbols=true` を適用し、AOT / トリム警告 0 件のまま起動時間を大幅に短縮するとともに、単一ネイティブ EXE のファイルサイズをさらに削減（`%TEMP%` への単一ファイル展開も不要化）。PDF 生成を含む全コマンド互換を維持。
 - 変換ホットパスおよび詳細 CSV の高速化（`docs/SPEED2_DESIGN.md` C1・C2）: `DegradationEngine` にバッファ直接ファストパス（ASCII バルク通過、UTF-8 2/3/4 バイト・CP932 1/2 バイト直接処理、ローカル統計積算）を、`ConversionLog` にゼロ割当数値展開と CSV 明細テールキャッシュ（上限 4,096 件）を実装。`net48`（GUI 版）と `net10.0` の共通実装として両ランタイムの完全一致を維持。

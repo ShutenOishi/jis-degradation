@@ -8,7 +8,7 @@ Host ─────┴─ CommandLine ─┬─ Core
 
 ## ADR 1　同じ処理を二つのホストで使う
 
-GUI と両 CLI は共通の引数列を Runner に渡す。検査、実行、終了コードは一か所で管理し、シェルへの引用は ShellCommand に限定する。日本語 UI のリソースは UiText.resx。CLI 診断と帳票は現状日本語固定。利便性と同期実行を両立するため Framework ホストは Console サブシステム、引数なしでは FreeConsole 後に Forms を開く。アプリ固有の DLL 解決を不要にするため、共通ソースを同じ EXE へコンパイルする。.NET 10 はプロジェクト参照を使い SDK で単一ファイル化する。
+GUI と両 CLI は共通の引数列を Runner に渡す。検査、実行、終了コードは一か所で管理し、シェルへの引用は ShellCommand に限定する。日本語 UI のリソースは UiText.resx。CLI 診断と帳票は現状日本語固定。利便性と同期実行を両立するため Framework ホストは Console サブシステム、引数なしでは FreeConsole 後に Forms を開く。アプリ固有の DLL 解決を不要にするため、共通ソースを同じ EXE へコンパイルする。.NET 10 はプロジェクト参照を使い Native AOT で単一ネイティブ EXE 化する。
 
 ## ADR 2　所属と符号化の根拠を固定する
 

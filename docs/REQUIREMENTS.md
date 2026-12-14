@@ -3,7 +3,7 @@
 |利用形態|必要な環境|
 |---|---|
 |GUI / 互換 CLI|Windows x64、.NET Framework 4.8 または互換更新版。GUI には対話デスクトップ|
-|自己完結 CLI|.NET 10 がサポートする Windows x64、ユーザー固有の一時領域。追加の .NET インストール不要|
+|自己完結 CLI|.NET 10 Native AOT がサポートする Windows x64。追加の .NET インストールおよび展開用一時領域不要|
 |Core|net48 / netstandard2.0 / net10.0 対応のホスト。Reporting は net48 / net10.0 のみ|
 |開発|[ビルド手順](BUILD.md) の SDK、Windows 開発環境、Python|
 

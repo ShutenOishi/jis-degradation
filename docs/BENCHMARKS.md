@@ -70,6 +70,6 @@ Windows で SDK と .NET Framework 4.8、64 ビット CPython 3.11 以降を用�
 - 同じランナー内で比較すると、.NET 10 の標準設定は動的 PGO 有効時よりも起動と縮退多発の両方で有利だった。ReadyToRun は小規模入力で有利だが容量増加を伴う。圧縮は起動時間とピークメモリの負担が大きい。このため配布設定は階層型コンパイル有効、動的 PGO・ReadyToRun・圧縮無効とした。
 - 約1 GiB の混在入力では両者とも約106 MB/s。縮退多発は .NET 10 が速く、CP932 は Framework が速かった。3バイト UTF-8 の処理短縮は CP932 では働かない。CP932 の差の内訳は未特定。今後は特に2バイト文字の読み書きと詳細 CSV 生成時の割当を調査する。
 
-## 軽量化・高速化後の状況（Unreleased）
+## 軽量化・高速化後の状況（v0.2.1）
 
 `docs/SIZE_AND_SPEED_DESIGN.md` に基づき、CLI の `PublishTrimmed=true`、埋め込みリソース（文字集合 3 表・`Report.ttf`）の決定的 Deflate 圧縮、未使用 BCL 整理、CP932 2 バイト入出力経路の最適化、詳細 CSV（`ConversionLog`）の割当削減、`CharacterData` の表示用データ遅延初期化、および単一スカラーマップ用ファストパス／`Decision` 出力バイトのインライン化を実装済み。Windows 実機での `benchmarks/measure.py` 再計測はリリース前検証で実施する。

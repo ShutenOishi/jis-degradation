@@ -1,6 +1,6 @@
 # 変更履歴
 
-## Unreleased
+## 0.2.1 (2026-12-14)
 
 - 無劣化軽量化（`docs/SIZE_AND_SPEED_DESIGN.md` 第 1 段階）: CLI の `PublishTrimmed=true` 有効化、文字集合バイナリ（`jis.bin` / `cp932.bin` / `ucd.bin`）および PDF 用フォント（`Report.ttf`）のビルド時決定的 Deflate 圧縮、未使用 BCL 依存（`CodePagesEncodingProvider`・`Regex`）の整理により、全機能（PDF 含む）を維持したまま両 EXE のファイルサイズを大幅に削減。
 - 変換・起動の高速化: CP932 2 バイト入出力経路の最適化、`ConversionLog` の詳細 CSV 生成時割当削減、`CharacterData` の照会専用メタデータ（面区点文字列・復号位置辞書）の遅延初期化、単一スカラーマップ用ファストパスおよび `Decision` 出力バイトのインライン化を実装。

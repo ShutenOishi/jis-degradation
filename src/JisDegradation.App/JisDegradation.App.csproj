@@ -13,7 +13,7 @@
     <Reference Include="System.Drawing" />
     <Reference Include="System.IO.Compression" />
     <Compile Include="../JisDegradation.Core/*.cs;../JisDegradation.Reporting/*.cs;../JisDegradation.CommandLine/*.cs;../Host.cs" />
-    <EmbeddedResource Include="../../fonts/Report.ttf" LogicalName="Report.ttf" />
+    <CompressedEmbeddedResource Include="../../fonts/Report.ttf" LogicalName="Report.ttf.deflate" />
     <EmbeddedResource Include="../../fonts/OFL.txt" LogicalName="Report.OFL.txt" />
   </ItemGroup>
 </Project>

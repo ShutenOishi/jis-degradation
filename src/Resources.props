@@ -1,6 +1,10 @@
 <Project>
+  <Import Project="CompressResources.targets" />
   <ItemGroup>
-    <EmbeddedResource Include="../../data/charsets/*" LogicalName="Data.%(Filename)%(Extension)" />
+    <CompressedEmbeddedResource Include="../../data/charsets/jis.bin" LogicalName="Data.jis.bin.deflate" />
+    <CompressedEmbeddedResource Include="../../data/charsets/cp932.bin" LogicalName="Data.cp932.bin.deflate" />
+    <CompressedEmbeddedResource Include="../../data/charsets/ucd.bin" LogicalName="Data.ucd.bin.deflate" />
+    <EmbeddedResource Include="../../data/charsets/manifest.json;../../data/charsets/README.md;../../data/charsets/NOTICES.md" LogicalName="Data.%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../LICENSE;../../THIRD-PARTY-NOTICES.md" LogicalName="Legal.%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../data/mappings/builtin.csv" LogicalName="builtin.csv" />
   </ItemGroup>

@@ -47,7 +47,7 @@ namespace JisDegradation.Core
             string status = Status(first, category);
             int canonical = Encode932(first);
             string encode = canonical < 0 ? "" : Hex932(canonical);
-            string decode = DecodeCodes.TryGetValue(first, out var codes) ? codes : "";
+            string decode = DecodeCodeMap.Table.TryGetValue(first, out var codes) ? codes : "";
             if (Composite(token))
             {
                 int second = char.ConvertToUtf32(token, first > 0xFFFF ? 2 : 1);
@@ -66,7 +66,7 @@ namespace JisDegradation.Core
                 else
                 {
                     encode += " " + Hex932(tail);
-                    decode += " " + DecodeCodes[second];
+                    decode += " " + DecodeCodeMap.Table[second];
                 }
             }
 
@@ -130,7 +130,7 @@ namespace JisDegradation.Core
 
         private static IEnumerable<string> Comparison()
         {
-            return Jis.Keys.Concat(CommonTokens()).Concat(DecodeCodes.Keys.Select(char.ConvertFromUtf32))
+            return Jis.Keys.Concat(CommonTokens()).Concat(DecodeCodeMap.Table.Keys.Select(char.ConvertFromUtf32))
                 .Distinct(StringComparer.Ordinal)
                 .OrderBy(t => char.ConvertToUtf32(t, 0)).ThenBy(t => t, StringComparer.Ordinal);
         }
@@ -183,7 +183,7 @@ namespace JisDegradation.Core
                     foreach (string table in Tables.Where(t => t != name))
                     {
                         int count = Count(table);
-                        int unique = table == "cp932" ? DecodeCodes.Count : count;
+                        int unique = table == "cp932" ? DecodeCodeMap.Table.Count : count;
                         writer.WriteLine(table + "," + count.ToString(Invariant) + "," + unique.ToString(Invariant));
                     }
                     return;

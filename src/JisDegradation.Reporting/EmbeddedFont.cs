@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.IO.Compression;
 using System.Text;
 
 namespace JisDegradation.Reporting
@@ -30,11 +31,24 @@ namespace JisDegradation.Reporting
 
         private EmbeddedFont()
         {
-            using (var input = typeof(EmbeddedFont).Assembly.GetManifestResourceStream("Report.ttf"))
+            var asm = typeof(EmbeddedFont).Assembly;
+            var compressed = asm.GetManifestResourceStream("Report.ttf.deflate");
             using (var buffer = new MemoryStream())
             {
-                if (input == null) throw new InvalidDataException("日本語フォントがありません");
-                input.CopyTo(buffer);
+                if (compressed != null)
+                {
+                    using (compressed)
+                    using (var deflate = new DeflateStream(compressed, CompressionMode.Decompress))
+                        deflate.CopyTo(buffer);
+                }
+                else
+                {
+                    using (var input = asm.GetManifestResourceStream("Report.ttf"))
+                    {
+                        if (input == null) throw new InvalidDataException("日本語フォントがありません");
+                        input.CopyTo(buffer);
+                    }
+                }
                 Bytes = buffer.ToArray();
             }
 

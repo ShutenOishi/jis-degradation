@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Text.RegularExpressions;
 using System.Threading;
 
 namespace JisDegradation.Core;
@@ -98,7 +97,7 @@ public static class BatchPlanner
         string full=Path.GetFullPath(path);
         if(Path.DirectorySeparatorChar=='\\' && (full.StartsWith(@"\\?\") || full.StartsWith(@"\\.\") ||
             full.Substring(Path.GetPathRoot(full).Length).Split('\\').Any(x=>x.EndsWith(" ")||x.EndsWith(".")||x.Contains(":") ||
-            Regex.IsMatch(x,@"^(CON|NUL|PRN|AUX|COM[0-9]|LPT[0-9])(\.|$)",RegexOptions.IgnoreCase))))
+            IsReservedDeviceName(x))))
             throw new ArgumentException("特殊パスは指定できません");
         for(string p=full;p!=null;p=Path.GetDirectoryName(p))
         {
@@ -111,6 +110,20 @@ public static class BatchPlanner
             catch(DirectoryNotFoundException){}
         }
         return full;
+    }
+    static bool IsReservedDeviceName(string segment)
+    {
+        int dot = segment.IndexOf('.');
+        int len = dot < 0 ? segment.Length : dot;
+        if (len == 3)
+            return segment.StartsWith("CON", StringComparison.OrdinalIgnoreCase)
+                || segment.StartsWith("NUL", StringComparison.OrdinalIgnoreCase)
+                || segment.StartsWith("PRN", StringComparison.OrdinalIgnoreCase)
+                || segment.StartsWith("AUX", StringComparison.OrdinalIgnoreCase);
+        if (len == 4 && segment[3] >= '0' && segment[3] <= '9')
+            return segment.StartsWith("COM", StringComparison.OrdinalIgnoreCase)
+                || segment.StartsWith("LPT", StringComparison.OrdinalIgnoreCase);
+        return false;
     }
     static string Root(string path)=>Safe(path).TrimEnd(Path.DirectorySeparatorChar)+Path.DirectorySeparatorChar;
 

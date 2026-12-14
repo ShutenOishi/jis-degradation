@@ -1,6 +1,6 @@
 # 変更履歴
 
-## Unreleased
+## 0.1.1
 
 - `filter-map` サブコマンド、Core API（`CharacterData.CanDecode932` / `CanReachFrom`、`DegradationMap.Filter` / `WriteCsv`）、および GUI マップタブ・CLI コマンド生成への統合を追加。UTF-8 用縮退マップ CSV から SJIS（Windows-31J / CP932）入力時に到達可能な縮退元（9,402 スカラー）だけを抽出したマップ CSV と除去レポート CSV を生成可能。
 

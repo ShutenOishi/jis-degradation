@@ -75,6 +75,11 @@ internal sealed class ScalarReader : IDisposable
     int index,count;
     bool rejectBom;
     internal long Position { get; private set; }
+    internal byte[] Buffer => bytes;
+    internal int Index => index;
+    internal int Count => count;
+    internal bool IsCp932 => cp932;
+    internal bool RejectBom => rejectBom;
 
     internal ScalarReader(Stream input,TextEncoding encoding,int size,bool text=false)
     {
@@ -101,6 +106,12 @@ internal sealed class ScalarReader : IDisposable
 #endif
     }
     // Keep the exception handler out of the per-byte path so Take can be inlined.
+    internal bool EnsureBuffer() => index < count || Refill();
+    internal void CommitFast(int newIndex)
+    {
+        Position += newIndex - index;
+        index = newIndex;
+    }
     bool Refill()
     {
         try { count=input.Read(bytes,0,size); }

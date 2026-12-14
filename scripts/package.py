@@ -84,8 +84,8 @@ def sbom():
         deps.append({"ref": ref, "dependsOn": list(needs)})
 
     add("framework", ".NET Framework (OS prerequisite)", "framework", "4.8")
-    add("runtime", "Microsoft.NETCore.App.Runtime.win-x64", "framework", RUNTIME, license_id="MIT")
-    components[-1]["purl"] = "pkg:nuget/Microsoft.NETCore.App.Runtime.win-x64@" + RUNTIME
+    add("runtime", "Microsoft.NETCore.App.Runtime.NativeAOT.win-x64", "framework", RUNTIME, license_id="MIT")
+    components[-1]["purl"] = "pkg:nuget/Microsoft.NETCore.App.Runtime.NativeAOT.win-x64@" + RUNTIME
     add("font", "BIZ UDGothic Regular", "file", "1.05", file=ROOT / "fonts/Report.ttf", license_id="OFL-1.1")
     add("map", "Builtin sample", "file", "1", file=ROOT / "data/mappings/builtin.csv", license_id="MIT")
     sources = json.loads((ROOT / "data/charsets/manifest.json").read_text("utf8"))["sources"]
@@ -113,7 +113,7 @@ def package():
             common[f.relative_to(ROOT).as_posix()] = f
     runtime = Path(os.environ.get("NUGET_PACKAGES", Path.home() / ".nuget/packages"))
     for f in (ROOT / "licenses").glob("*.TXT"):
-        assert digest(f) == digest(runtime / "microsoft.netcore.app.runtime.win-x64" / RUNTIME / f.name)
+        assert digest(f) == digest(runtime / "microsoft.netcore.app.runtime.nativeaot.win-x64" / RUNTIME / f.name)
     for f in (STAGE / "character-sets").iterdir():
         common["character-sets/" + f.name] = f
     samples = {p: ROOT / p for p in ("samples/input.txt", "samples/convert.ps1")}

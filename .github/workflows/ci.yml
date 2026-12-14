@@ -54,7 +54,7 @@ jobs:
       - name: Both test runtimes
         run: dotnet test tests -c Release --no-build --logger "trx;LogFilePrefix=tests" --collect:"XPlat Code Coverage" --results-directory artifacts
       - name: Publish standalone CLI
-        run: dotnet publish src/JisDegradation.Cli -c Release -f net10.0 -r win-x64 --self-contained true -p:PublishSingleFile=true -p:PublishReadyToRun=false -o stage/cli
+        run: dotnet publish src/JisDegradation.Cli -c Release -f net10.0 -r win-x64 -warnaserror -o stage/cli
       - name: Stage versioned binaries and package
         run: ./scripts/stage.ps1
       - name: Isolated EXEs, byte parity and reference data

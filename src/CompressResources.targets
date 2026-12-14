@@ -14,7 +14,8 @@
       <Using Namespace="Microsoft.Build.Utilities" />
       <Code Type="Fragment" Language="cs">
 <![CDATA[
-        Directory.CreateDirectory(OutputDirectory);
+        string outDir = Path.GetFullPath(OutputDirectory);
+        Directory.CreateDirectory(outDir);
         var result = new List<ITaskItem>();
         foreach (var item in Inputs)
         {
@@ -22,7 +23,7 @@
             string logical = item.GetMetadata("LogicalName");
             if (string.IsNullOrEmpty(logical))
                 logical = Path.GetFileName(source) + ".deflate";
-            string dest = Path.Combine(OutputDirectory, logical);
+            string dest = Path.Combine(outDir, logical);
             bool needWrite = !File.Exists(dest) || File.GetLastWriteTimeUtc(dest) < File.GetLastWriteTimeUtc(source);
             if (needWrite)
             {
@@ -36,6 +37,7 @@
             }
             var outItem = new TaskItem(dest);
             outItem.SetMetadata("LogicalName", logical);
+            outItem.SetMetadata("WithCulture", "false");
             result.Add(outItem);
         }
         Outputs = result.ToArray();
@@ -45,11 +47,11 @@
   </UsingTask>
 
   <Target Name="CompressEmbeddedResources" BeforeTargets="AssignTargetPaths" Condition="'@(CompressedEmbeddedResource)' != ''">
-    <CompressResourceFiles Inputs="@(CompressedEmbeddedResource)" OutputDirectory="$(IntermediateOutputPath)compressed">
+    <CompressResourceFiles Inputs="@(CompressedEmbeddedResource)" OutputDirectory="$(MSBuildProjectDirectory)/$(IntermediateOutputPath)compressed">
       <Output TaskParameter="Outputs" ItemName="_CompressedResources" />
     </CompressResourceFiles>
     <ItemGroup>
-      <EmbeddedResource Include="@(_CompressedResources)" LogicalName="%(_CompressedResources.LogicalName)" />
+      <EmbeddedResource Include="@(_CompressedResources)" LogicalName="%(_CompressedResources.LogicalName)" WithCulture="false" />
     </ItemGroup>
   </Target>
 </Project>

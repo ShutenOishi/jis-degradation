@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -49,17 +50,20 @@ public sealed class DegradationEngine
         internal string Source, Target, Actual, Reason;
         internal byte[] Bytes;
         internal bool Prefix;
+        internal bool NeedsLookahead;
     }
     Decision Decide(int scalar,string token,DegradationOptions o,bool stringOutput)
     {
         map.Entries.TryGetValue(token,out var mapped);
         string candidate=mapped??token;
         string reason=null;
-        if(!CharacterData.Common(candidate)&&!CharacterData.Contains(o.TargetCharacterSet,candidate))reason="文字集合外";
-        else if(o.OutputEncoding==TextEncoding.Cp932&&!TextCodec.CanEncode932(candidate))reason="CP932不可";
+        if(o.TargetCharacterSet!=CharacterSet.Unicode && !CharacterData.AllTokensInSetOrCommon(candidate,o.TargetCharacterSet))reason="文字集合外";
+        else if(o.OutputEncoding==TextEncoding.Cp932 && !TextCodec.CanEncode932(candidate))reason="CP932不可";
         string actual=reason==null?candidate:o.UnmappableAction==UnmappableCharacterAction.Replace?o.ReplacementCharacter:"";
+        bool prefix=CharacterData.Prefix(token);
         return new Decision{Scalar=scalar,Source=token,Target=mapped,Actual=actual,Reason=reason,
-            Prefix=CharacterData.Prefix(token),Bytes=TextCodec.Encode(actual,stringOutput?TextEncoding.Utf8:o.OutputEncoding)};
+            Prefix=prefix,NeedsLookahead=prefix||map.IsMultiScalarPrefix(scalar),
+            Bytes=TextCodec.Encode(actual,stringOutput?TextEncoding.Utf8:o.OutputEncoding)};
     }
     static string Scalar(int scalar)
     {
@@ -81,7 +85,13 @@ public sealed class DegradationEngine
         cancel.ThrowIfCancellationRequested();
         var s=statistics??new DegradationStatistics();
         var cache=new Decision[8192];
-        var pairs=new System.Collections.Generic.Dictionary<long,Decision>();
+        var pairs=new Dictionary<long,Decision>();
+        Dictionary<string,Decision> multiCache=null;
+        int maxLookahead=Math.Max(2,map.MaxSourceScalars);
+        var lookScalars=new int[maxLookahead];
+        var lookStarts=new long[maxLookahead];
+        int head=0,count=0;
+        bool eof=false;
 #if NET10_0_OR_GREATER
         var buffer=ArrayPool<byte>.Shared.Rent(65536);
 #else
@@ -91,40 +101,104 @@ public sealed class DegradationEngine
         {
             using var reader=new ScalarReader(input,encoding,o.BufferSize,stringInput);
             if(!stringOutput && o.OutputEncoding==TextEncoding.Utf8Bom)output.Write(TextCodec.Bom,0,3);
-            int used=0,pending=-1;
-            long offset=0,line=1,column=1,pendingStart=0;
+            int used=0;
+            long offset=0,line=1,column=1;
             bool cr=false;
-            while(true)
+
+            bool Ensure(int needed)
+            {
+                while(count<needed && !eof)
+                {
+                    long pos=reader.Position;
+                    int next=reader.Next();
+                    if(next<0){eof=true;break;}
+                    int idx=head+count;
+                    if(idx>=maxLookahead)idx-=maxLookahead;
+                    lookScalars[idx]=next;
+                    lookStarts[idx]=pos;
+                    count++;
+                }
+                return count>=needed;
+            }
+
+            while(Ensure(1))
             {
                 if((s.Tokens&16383)==0)
                 {
                     cancel.ThrowIfCancellationRequested();
                     progress?.Report(reader.Position);
                 }
-                long start=pending<0?reader.Position:pendingStart;
-                int v=pending<0?reader.Next():pending;
-                pending=-1;
-                if(v<0)break;
+                long start=lookStarts[head];
+                int v=lookScalars[head];
                 int slot=v&8191;
                 var d=cache[slot];
                 if(d==null || d.Scalar!=v)d=cache[slot]=Decide(v,Scalar(v),o,stringOutput);
-                if(d.Prefix)
+                int consumed=1;
+
+                if(d.NeedsLookahead)
                 {
-                    pendingStart=reader.Position;
-                    pending=reader.Next();
-                    if(pending>=0)
+                    int bestLen=1;
+                    string bestKey=null;
+                    if(map.IsMultiScalarPrefix(v))
                     {
-                        long key=((long)v<<21)+pending;
+                        var node=map.Root;
+                        for(int depth=1;depth<=map.MaxSourceScalars;depth++)
+                        {
+                            if(!Ensure(depth))break;
+                            int idx=head+depth-1;
+                            if(idx>=maxLookahead)idx-=maxLookahead;
+                            int sv=lookScalars[idx];
+                            if(node.Children==null || !node.Children.TryGetValue(sv,out node))break;
+                            if(node.Key!=null){bestLen=depth;bestKey=node.Key;}
+                        }
+                    }
+
+                    if(bestLen==2)
+                    {
+                        int idx1=head+1;
+                        if(idx1>=maxLookahead)idx1-=maxLookahead;
+                        long key=((long)v<<21)+lookScalars[idx1];
+                        if(!pairs.TryGetValue(key,out var pair) || pair==null)
+                        {
+                            pair=Decide(v,bestKey,o,stringOutput);
+                            if(pairs.Count<1024)pairs[key]=pair;
+                        }
+                        d=pair;
+                        consumed=2;
+                    }
+                    else if(bestLen>=3)
+                    {
+                        multiCache??=new Dictionary<string,Decision>(StringComparer.Ordinal);
+                        if(!multiCache.TryGetValue(bestKey,out var multi))
+                        {
+                            multi=Decide(v,bestKey,o,stringOutput);
+                            if(multiCache.Count<1024)multiCache.Add(bestKey,multi);
+                        }
+                        d=multi;
+                        consumed=bestLen;
+                    }
+                    else if(d.Prefix && Ensure(2))
+                    {
+                        int idx1=head+1;
+                        if(idx1>=maxLookahead)idx1-=maxLookahead;
+                        int v1=lookScalars[idx1];
+                        long key=((long)v<<21)+v1;
                         if(!pairs.TryGetValue(key,out var pair))
                         {
-                            string token=d.Source+Scalar(pending);
+                            string token=d.Source+Scalar(v1);
                             if(CharacterData.Composite(token))pair=Decide(v,token,o,stringOutput);
                             if(pairs.Count<1024)pairs.Add(key,pair);
                         }
-                        if(pair!=null){ d=pair;pending=-1;s.Scalars++; }
+                        if(pair!=null){d=pair;consumed=2;}
                     }
                 }
-                s.Tokens++;s.Scalars++;
+
+                head+=consumed;
+                if(head>=maxLookahead)head-=maxLookahead;
+                count-=consumed;
+
+                s.Tokens++;
+                s.Scalars+=consumed;
                 if(d.Target!=null)s.Mapped++;
                 if(d.Reason==null&&d.Target==null)s.Unchanged++;
                 else
@@ -141,7 +215,6 @@ public sealed class DegradationEngine
                 }
                 if(used+d.Bytes.Length>buffer.Length){output.Write(buffer,0,used);used=0;}
 #if NET10_0_OR_GREATER
-                // Avoid a variable-sized memory copy for common short tokens.
                 var encoded=d.Bytes;
                 if(encoded.Length==3)
                 {
@@ -156,8 +229,8 @@ public sealed class DegradationEngine
 #endif
                 used+=d.Bytes.Length;
                 offset+=d.Source.Length;
-                if(v==13||v==10){if(v==13||!cr)line++;column=1;}else column++;
-                cr=v==13;
+                if(consumed==1 && (v==13||v==10)){if(v==13||!cr)line++;column=1;cr=v==13;}
+                else {column++;cr=false;}
             }
             cancel.ThrowIfCancellationRequested();
             if(used>0)output.Write(buffer,0,used);

@@ -29,8 +29,8 @@ convert-text --text TEXT [--output FILE]
   [--collision fail|skip|replace] [--backup|--no-backup] [--warnings-as-success]
   [--log TXT] [--csv-log CSV] [--details] [--excel-safe] [--anonymous] [--pdf PDF] [--pdf-limit 500]
 validate-map --map builtin|CSV [--map-header|--map-no-header] [--search TEXT]
-filter-map [--source-range unicode|jis0213|jis0208|cp932] [--target-range jis0213|jis0208|cp932|unicode]
-  [--include-common] [--input-encoding cp932|utf8|utf8-bom] [--map builtin|CSV] [--map-header|--map-no-header]
+filter-map [--source-range unicode|jis0213|jis0208|cp932] [--target-range unicode|jis0213|jis0208|cp932]
+  [--include-common] [--sort preserve|conversion] [--input-encoding cp932|utf8|utf8-bom] [--map builtin|CSV] [--map-header|--map-no-header]
   [--output FILE] [--output-header|--output-no-header] [--report CSV] [--excel-safe] [--dry-run]
 inspect-char (--char TEXT | --codepoint U+20BB7) [--map CSV] [--charset SET] [--output-encoding ENC]
 export-map --output FILE
@@ -98,7 +98,7 @@ version | --version | help | --help    [--quiet | --verbose]
             if(a.Command=="validate-map")
             {
                 Print(desc);
-                foreach(var pair in map.Entries)
+                foreach(var pair in map.OrderedEntries)
                 {
                     cancel.ThrowIfCancellationRequested();
                     if(!a.Has("search")||pair.Key.Contains(a.Get("search"))||pair.Value.Contains(a.Get("search")))
@@ -131,12 +131,14 @@ version | --version | help | --help    [--quiet | --verbose]
 
     private static int FilterMap(Arguments a,TextWriter error,CancellationToken cancel)
     {
-        if(!a.Has("input-encoding")&&!a.Has("source-range")&&!a.Has("target-range"))
-            throw new ArgumentException("--source-range、--target-range、または --input-encoding のいずれかが必要です");
+        if(!a.Has("input-encoding")&&!a.Has("source-range")&&!a.Has("target-range")&&!a.Has("sort"))
+            throw new ArgumentException("--source-range、--target-range、--sort、または --input-encoding のいずれかが必要です");
         var options=new MapFilterOptions
         {
-            TargetRange=a.Has("target-range") ? Arguments.RangeOf(a.Get("target-range")) : MapTokenRange.JisX0213,
-            IncludeCommonInSource=a.Has("include-common")
+            TargetRange=a.Has("target-range") ? Arguments.RangeOf(a.Get("target-range")) : MapTokenRange.Unicode,
+            IncludeCommonInSource=a.Has("include-common"),
+            IncludeCommonInTarget=a.Has("include-common"),
+            SortOrder=a.Has("sort") ? Arguments.SortOf(a.Get("sort")) : MapSortOrder.Preserve
         };
         if(a.Has("source-range")) options.SourceRange=Arguments.RangeOf(a.Get("source-range"));
         else if(a.Has("input-encoding")) options.InputEncoding=Arguments.EncodingOf(a.Get("input-encoding"));
@@ -213,8 +215,9 @@ version | --version | help | --help    [--quiet | --verbose]
                 error.WriteLine("注意: 縮退先の範囲指定により "+targetRemoved+" 件を除去しました。除去された縮退元は変換時に未登録扱いとなります。");
             var effSrc=options.EffectiveSourceRange;
             string srcLabel=RangeName(effSrc)+(options.IncludeCommonInSource&&(effSrc==MapTokenRange.JisX0208||effSrc==MapTokenRange.JisX0213)?"+common":"");
-            string tgtLabel=RangeName(options.TargetRange);
-            error.WriteLine("絞り込み 元:"+srcLabel+" 先:"+tgtLabel+" 残存 "+result.KeptCount+"件 除去 "+result.RemovedCount+
+            string tgtLabel=RangeName(options.TargetRange)+(options.IncludeCommonInTarget&&(options.TargetRange==MapTokenRange.JisX0208||options.TargetRange==MapTokenRange.JisX0213)?"+common":"");
+            string sortNote=options.SortOrder==MapSortOrder.Conversion?" 順:conversion":"";
+            error.WriteLine("絞り込み 元:"+srcLabel+" 先:"+tgtLabel+sortNote+" 残存 "+result.KeptCount+"件 除去 "+result.RemovedCount+
                 "件 (元 "+result.RemovedBySourceCount+" / 先 "+result.RemovedByTargetCount+" / 両方 "+result.RemovedByBothCount+
                 ") 出力 SHA-256 "+result.FilteredMap.Sha256+(dry?" (Dry Run)":""));
         }

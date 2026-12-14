@@ -238,8 +238,18 @@ namespace JisDegradation.Reporting
             {
                 if (string.IsNullOrEmpty(value)) return "-";
                 string points = CharacterSetValidator.Points(value);
+                bool allWhitespace = true;
+                for (int i = 0; i < value.Length; i++)
+                {
+                    int scalar = char.ConvertToUtf32(value, i);
+                    if (scalar > 65535) i++;
+                    if (!CharacterSetValidator.IsMapWhitespace(scalar)) { allWhitespace = false; break; }
+                }
+                if (allWhitespace) return "[" + points + "]";
+                var shaped = new System.Text.StringBuilder(value.Length);
                 foreach (var glyph in EmbeddedFont.Instance.Shape(value))
-                    if (glyph.Key == value) return value + "\n" + points;
+                    shaped.Append(glyph.Key);
+                if (shaped.ToString() == value) return value + "\n" + points;
                 return "[" + points + "]";
             }
         }

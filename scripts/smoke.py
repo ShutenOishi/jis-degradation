@@ -78,6 +78,22 @@ def test(exe, work):
     assert "亜" in (work / "map-0208.csv").read_text("utf-8-sig") and "A" in (work / "map-0208.csv").read_text("utf-8-sig")
     assert "髙" not in (work / "map-0208.csv").read_text("utf-8-sig") and "伊" not in (work / "map-0208.csv").read_text("utf-8-sig")
     run("filter-map", "--input-encoding", "cp932", "--source-range", "jis0208", "--dry-run", code=2)
+    # Multi-scalar source/target, whitespace-to-whitespace, and conversion-order sort.
+    multi_csv = "縮退元,縮退先\r\nｶ,カ\r\nｶﾞ,ガ\r\n㈱,(株)\r\n　, \r\nカ\u3099,ガ\r\n"
+    (work / "multi-src.csv").write_bytes(b"\xef\xbb\xbf" + multi_csv.encode("utf8"))
+    multi_valid = run("validate-map", "--map", "multi-src.csv", "--map-header").decode()
+    assert "ｶﾞ" in multi_valid and "(株)" in multi_valid
+    run("filter-map", "--source-range", "cp932", "--sort", "conversion",
+        "--map", "multi-src.csv", "--output", "multi-cp932.csv", "--report", "multi-removed.csv")
+    observed.append((work / "multi-cp932.csv").read_bytes())
+    observed.append((work / "multi-removed.csv").read_bytes())
+    multi_lines = (work / "multi-cp932.csv").read_text("utf-8-sig").splitlines()
+    assert multi_lines == ["縮退元,縮退先", "ｶﾞ,ガ", "　, ", "㈱,(株)", "ｶ,カ"], multi_lines
+    assert run("convert", "--map", "multi-cp932.csv", "--map-header", "--output-encoding", "utf8",
+               data="ｶﾞｶ㈱　".encode("utf8")) == "ガカ(株) ".encode("utf8")
+    assert run("convert", "--map", "multi-cp932.csv", "--map-header",
+               "--input-encoding", "cp932", "--output-encoding", "cp932",
+               data="ｶﾞｶ㈱　".encode("cp932")) == "ガカ(株) ".encode("cp932")
     assert b"U+304B" in run("inspect-char", "--codepoint", "U+304B U+309A")
     run("export-charset", "--charset", "all", "--output", "character-sets")
     observed.append((work / "character-sets/manifest.json").read_bytes())

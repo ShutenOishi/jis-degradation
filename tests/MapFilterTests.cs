@@ -580,4 +580,138 @@ public class MapFilterTests : IDisposable
         // Builtin with --source-range jis0208 -> 0 kept (exit code 3)
         Assert.Equal(3, Run(new[] { "filter-map", "--source-range", "jis0208", "--target-range", "jis0208", "--map", "builtin", "--dry-run" }).Code);
     }
+
+    [Fact]
+    public void MultiScalarSourceAndTargetRangeFilteringAndWhitespace()
+    {
+        string csv = string.Join("\r\n", new[]
+        {
+            "縮退元,縮退先",
+            "ｶﾞ,ガ",          // src: cp932+common(2), tgt: 0208+cp932
+            "ﾊﾟ,パ",          // src: cp932+common(2), tgt: 0208+cp932
+            "カ\u3099,ガ",    // src: unicode only(2), tgt: 0208+cp932
+            "カ゛,ガ",         // src: 0208+cp932(2), tgt: 0208+cp932
+            "㈱,(株)",        // src: cp932, tgt: cp932+common+0208(3)
+            "　, ",           // src: 0208+cp932, tgt: cp932+common (U+3000 -> U+0020)
+            "\u00A0, ",      // src: unicode only, tgt: cp932+common
+            "  , ",           // src: cp932+common(2), tgt: cp932+common
+            ""
+        });
+        byte[] raw = Utf8BomBytes(csv);
+
+        // 1. cp932 source, default target (unicode): keeps ｶﾞ, ﾊﾟ, カ゛, ㈱, 　, "  " (6); removes カ+3099, U+00A0 (2)
+        var cpRes = DegradationMap.Filter(raw, true, new MapFilterOptions { SourceRange = MapTokenRange.Cp932 });
+        Assert.Empty(cpRes.Errors);
+        Assert.Equal(6, cpRes.KeptCount);
+        Assert.Equal(2, cpRes.RemovedCount);
+        Assert.True(cpRes.FilteredMap.Entries.ContainsKey("ｶﾞ"));
+        Assert.True(cpRes.FilteredMap.Entries.ContainsKey("㈱"));
+        Assert.True(cpRes.FilteredMap.Entries.ContainsKey("　"));
+        Assert.True(cpRes.FilteredMap.Entries.ContainsKey("  "));
+        Assert.False(cpRes.FilteredMap.Entries.ContainsKey("カ\u3099"));
+        Assert.False(cpRes.FilteredMap.Entries.ContainsKey("\u00A0"));
+
+        // Verify CP932 equivalence on multi-scalar + whitespace input
+        var origMap = DegradationMap.Validate(raw, true).Map;
+        byte[] cpBytes = new byte[] { 0xB6, 0xDE, 0xCA, 0xDF, 0x81, 0x40, 0x20, 0x20, 0x87, 0x8A }; // ｶﾞﾊﾟ　  ㈱
+        var optCp = new DegradationOptions { TargetCharacterSet = CharacterSet.JisX0208, OutputEncoding = TextEncoding.Cp932 };
+        using var outOrig = new MemoryStream();
+        using var outFilt = new MemoryStream();
+        var sOrig = new DegradationEngine(origMap).Convert(new MemoryStream(cpBytes), outOrig, TextEncoding.Cp932, optCp);
+        var sFilt = new DegradationEngine(cpRes.FilteredMap).Convert(new MemoryStream(cpBytes), outFilt, TextEncoding.Cp932, optCp);
+        Assert.Equal(outOrig.ToArray(), outFilt.ToArray());
+        Assert.Equal(sOrig.Converted, sFilt.Converted);
+
+        // 2. U+3000 -> U+0020 under jis0208 source & cp932 target -> KEPT; under strict jis0208 target -> REMOVED (Target)
+        var j0208ToCp = DegradationMap.Filter(raw, true, new MapFilterOptions { SourceRange = MapTokenRange.JisX0208, TargetRange = MapTokenRange.Cp932 });
+        Assert.True(j0208ToCp.FilteredMap.Entries.ContainsKey("　"));
+        Assert.True(j0208ToCp.FilteredMap.Entries.ContainsKey("カ゛"));
+
+        var j0208Strict = DegradationMap.Filter(raw, true, new MapFilterOptions { SourceRange = MapTokenRange.JisX0208, TargetRange = MapTokenRange.JisX0208 });
+        Assert.Single(j0208Strict.FilteredMap.Entries);
+        Assert.True(j0208Strict.FilteredMap.Entries.ContainsKey("カ゛"));
+        Assert.Contains(j0208Strict.RemovedEntries, e => e.Source == "　" && e.Side == MapFilterRemovalSide.Target);
+
+        // 3. jis0208 + includeCommon on both source & target -> keeps ｶﾞ, ﾊﾟ, カ゛, 　, "  " (5)
+        var j0208Common = DegradationMap.Filter(raw, true, new MapFilterOptions
+        {
+            SourceRange = MapTokenRange.JisX0208,
+            TargetRange = MapTokenRange.JisX0208,
+            IncludeCommonInSource = true,
+            IncludeCommonInTarget = true
+        });
+        Assert.Equal(5, j0208Common.KeptCount);
+        Assert.True(j0208Common.FilteredMap.Entries.ContainsKey("ｶﾞ"));
+        Assert.True(j0208Common.FilteredMap.Entries.ContainsKey("　"));
+        Assert.True(j0208Common.FilteredMap.Entries.ContainsKey("  "));
+    }
+
+    [Fact]
+    public void FilterMapConversionSortOrderDeterministicAndEquivalent()
+    {
+        string csvA = string.Join("\r\n", new[]
+        {
+            "縮退元,縮退先",
+            "𠮷,吉",          // 1 scalar U+20BB7 (supplementary)
+            "ｶ,カ",           // 1 scalar U+FF76
+            "ABC,丙",         // 3 scalars
+            "ｶﾞ,ガ",          // 2 scalars U+FF76 U+FF9E
+            "カ\u3099,ガ",    // 2 scalars U+30AB U+3099
+            "髙,高",          // 1 scalar U+9AD9
+            ""
+        });
+        string csvB = string.Join("\r\n", new[]
+        {
+            "縮退元,縮退先",
+            "髙,高",
+            "カ\u3099,ガ",
+            "ｶ,カ",
+            "𠮷,吉",
+            "ABC,丙",
+            "ｶﾞ,ガ",
+            ""
+        });
+
+        string pathA = FileName("sort-a.csv"), pathB = FileName("sort-b.csv");
+        string outA = FileName("sorted-a.csv"), outB = FileName("sorted-b.csv");
+        File.WriteAllBytes(pathA, Utf8BomBytes(csvA));
+        File.WriteAllBytes(pathB, Utf8BomBytes(csvB));
+
+        // --sort conversion standalone (no range option) is accepted
+        var resA = Run(new[] { "filter-map", "--sort", "conversion", "--map", pathA, "--output", outA });
+        var resB = Run(new[] { "filter-map", "--sort", "conversion", "--map", pathB, "--output", outB });
+        Assert.Equal(0, resA.Code);
+        Assert.Equal(0, resB.Code);
+        Assert.Equal(File.ReadAllBytes(outA), File.ReadAllBytes(outB));
+
+        var sortedMap = DegradationMap.LoadCsv(outA, true);
+        // Expected conversion order: ABC(3), カ+3099(2, U+30AB), ｶﾞ(2, U+FF76), 髙(1, U+9AD9), ｶ(1, U+FF76), 𠮷(1, U+20BB7)
+        Assert.Equal(new[] { "ABC", "カ\u3099", "ｶﾞ", "髙", "ｶ", "𠮷" }, sortedMap.OrderedEntries.Select(e => e.Key).ToArray());
+
+        // validate-map outputs in OrderedEntries order
+        var vm = Run(new[] { "validate-map", "--map", outA, "--map-header" });
+        Assert.Equal(0, vm.Code);
+        string vmOut = Encoding.UTF8.GetString(vm.Output);
+        Assert.True(vmOut.IndexOf("ABC", StringComparison.Ordinal) < vmOut.IndexOf("ｶﾞ", StringComparison.Ordinal));
+        Assert.True(vmOut.IndexOf("ｶﾞ", StringComparison.Ordinal) < vmOut.IndexOf("𠮷", StringComparison.Ordinal));
+
+        // Conversion equivalence before and after --sort conversion
+        var origMap = DegradationMap.LoadCsv(pathA, true);
+        string sample = "ABCｶﾞカ\u3099ｶ髙𠮷";
+        var opt = new DegradationOptions { TargetCharacterSet = CharacterSet.JisX0213 };
+        Assert.Equal(new DegradationEngine(origMap).Convert(sample, opt).OutputText,
+                     new DegradationEngine(sortedMap).Convert(sample, opt).OutputText);
+
+        // --report preserves SourceLine ascending order even with --sort conversion
+        string repPath = FileName("sorted-report.csv");
+        var cpSorted = Run(new[] { "filter-map", "--source-range", "cp932", "--sort", "conversion", "--map", pathA, "--dry-run", "--report", repPath });
+        Assert.Equal(0, cpSorted.Code);
+        string[] repLines = File.ReadAllText(repPath, Utf8Bom).Split(new[] { "\r\n" }, StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(3, repLines.Length); // header + line 2 (𠮷) + line 6 (カ+3099)
+        Assert.StartsWith("2,", repLines[1]);
+        Assert.StartsWith("6,", repLines[2]);
+
+        // Invalid --sort value -> exit code 2
+        Assert.Equal(2, Run(new[] { "filter-map", "--sort", "invalid", "--dry-run" }).Code);
+    }
 }

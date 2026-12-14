@@ -23,6 +23,16 @@ public enum MapTokenRange
     Cp932
 }
 
+/// <summary>絞り込み後の出力 CSV の並び順。</summary>
+public enum MapSortOrder
+{
+    /// <summary>元マップ CSV の先出順を維持する。</summary>
+    Preserve,
+
+    /// <summary>変換優先順（Unicode スカラー数降順 → Unicode スカラー列の辞書式昇順）に並べ替える。</summary>
+    Conversion
+}
+
 /// <summary>絞り込みにより除去された要因の区分。</summary>
 public enum MapFilterRemovalSide
 {
@@ -45,11 +55,17 @@ public sealed class MapFilterOptions
     /// <summary>縮退元（入力側）の許容範囲。null の場合は InputEncoding から決定する。</summary>
     public MapTokenRange? SourceRange { get; set; }
 
-    /// <summary>縮退先（出力側）の許容範囲。既定は JIS X 0213:2004。</summary>
-    public MapTokenRange TargetRange { get; set; } = MapTokenRange.JisX0213;
+    /// <summary>縮退先（出力側）の許容範囲。既定は Unicode（縮退先の追加制限なし）。</summary>
+    public MapTokenRange TargetRange { get; set; } = MapTokenRange.Unicode;
 
     /// <summary>縮退元範囲が JIS 系（jis0208 / jis0213）の場合に共通許容文字（161 文字）を含めるか。</summary>
     public bool IncludeCommonInSource { get; set; }
+
+    /// <summary>縮退先範囲が JIS 系（jis0208 / jis0213）の場合に共通許容文字（161 文字）を含めるか。</summary>
+    public bool IncludeCommonInTarget { get; set; }
+
+    /// <summary>出力 CSV の並び順。既定は元順序維持（Preserve）。</summary>
+    public MapSortOrder SortOrder { get; set; } = MapSortOrder.Preserve;
 
     /// <summary>出力 CSV にヘッダー行を含めるか。</summary>
     public bool IncludeHeader { get; set; } = true;
@@ -176,6 +192,8 @@ public sealed partial class DegradationMap
         }
         if (!Enum.IsDefined(typeof(MapTokenRange), options.TargetRange))
             throw new ArgumentOutOfRangeException(nameof(options), "縮退先範囲が不正です");
+        if (!Enum.IsDefined(typeof(MapSortOrder), options.SortOrder))
+            throw new ArgumentOutOfRangeException(nameof(options), "並び順が不正です");
         cancel.ThrowIfCancellationRequested();
 
         var sourceRange = options.EffectiveSourceRange;
@@ -199,7 +217,7 @@ public sealed partial class DegradationMap
         {
             cancel.ThrowIfCancellationRequested();
             bool sourceOk = CharacterData.MatchesSourceRange(sourceRange, pair.Key, options.IncludeCommonInSource);
-            bool targetOk = CharacterData.MatchesTargetRange(targetRange, pair.Value);
+            bool targetOk = CharacterData.MatchesTargetRange(targetRange, pair.Value, options.IncludeCommonInTarget);
             if (sourceOk && targetOk)
             {
                 kept.Add(pair);
@@ -261,6 +279,9 @@ public sealed partial class DegradationMap
             result.Errors.Add("絞り込み後の有効なデータ行がありません");
             return result;
         }
+
+        if (options.SortOrder == MapSortOrder.Conversion)
+            kept.Sort((a, b) => CompareConversionOrder(a.Key, b.Key));
 
         byte[] outputBytes;
         using (var ms = new MemoryStream())

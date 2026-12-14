@@ -1,6 +1,6 @@
 # 変更履歴
 
-## Unreleased
+## 0.1.2 (2026-12-14)
 
 - `filter-map` に縮退元（`--source-range`）・縮退先（`--target-range`）それぞれの範囲指定（`unicode` / `jis0213` / `jis0208` / `cp932`）と `--include-common`（JIS 系縮退元への共通許容 161 文字追加）、3 区分除去統計（元／先／両方）および 7 列目 `Side` を含む除去レポート CSV、出力側絞り込み時の `stderr` 注意通知を追加。Core API（`MapTokenRange`、`MapFilterRemovalSide`、`CharacterData.MatchesSourceRange` / `MatchesTargetRange`、`MapFilterOptions` 拡張）は v0.1.1 と完全互換。GUI マップタブの 2 軸範囲セレクタと CLI コマンド生成にも反映。
 

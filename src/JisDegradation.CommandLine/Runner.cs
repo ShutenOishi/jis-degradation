@@ -29,7 +29,8 @@ convert-text --text TEXT [--output FILE]
   [--collision fail|skip|replace] [--backup|--no-backup] [--warnings-as-success]
   [--log TXT] [--csv-log CSV] [--details] [--excel-safe] [--anonymous] [--pdf PDF] [--pdf-limit 500]
 validate-map --map builtin|CSV [--map-header|--map-no-header] [--search TEXT]
-filter-map --input-encoding cp932|utf8|utf8-bom [--map builtin|CSV] [--map-header|--map-no-header]
+filter-map [--source-range unicode|jis0213|jis0208|cp932] [--target-range jis0213|jis0208|cp932|unicode]
+  [--include-common] [--input-encoding cp932|utf8|utf8-bom] [--map builtin|CSV] [--map-header|--map-no-header]
   [--output FILE] [--output-header|--output-no-header] [--report CSV] [--excel-safe] [--dry-run]
 inspect-char (--char TEXT | --codepoint U+20BB7) [--map CSV] [--charset SET] [--output-encoding ENC]
 export-map --output FILE
@@ -130,8 +131,16 @@ version | --version | help | --help    [--quiet | --verbose]
 
     private static int FilterMap(Arguments a,TextWriter error,CancellationToken cancel)
     {
-        string encodingName=a.Need("input-encoding");
-        var inputEncoding=Arguments.EncodingOf(encodingName);
+        if(!a.Has("input-encoding")&&!a.Has("source-range")&&!a.Has("target-range"))
+            throw new ArgumentException("--source-range、--target-range、または --input-encoding のいずれかが必要です");
+        var options=new MapFilterOptions
+        {
+            TargetRange=a.Has("target-range") ? Arguments.RangeOf(a.Get("target-range")) : MapTokenRange.JisX0213,
+            IncludeCommonInSource=a.Has("include-common")
+        };
+        if(a.Has("source-range")) options.SourceRange=Arguments.RangeOf(a.Get("source-range"));
+        else if(a.Has("input-encoding")) options.InputEncoding=Arguments.EncodingOf(a.Get("input-encoding"));
+        else options.SourceRange=MapTokenRange.Unicode;
         bool dry=a.Has("dry-run");
         string outputPath=a.Get("output");
         if(!dry && outputPath==null)throw new ArgumentException("--output が必要です");
@@ -156,7 +165,7 @@ version | --version | help | --help    [--quiet | --verbose]
             {error.WriteLine("マップ読込失敗");return 3;}
         }
 
-        var options=new MapFilterOptions{InputEncoding=inputEncoding,IncludeHeader=outputHasHeader};
+        options.IncludeHeader=outputHasHeader;
         var result=DegradationMap.Filter(bytes,inputHasHeader,options,cancel);
         if(!a.Has("quiet"))foreach(string warning in result.Warnings)error.WriteLine(warning);
 
@@ -198,10 +207,28 @@ version | --version | help | --help    [--quiet | --verbose]
             save.Commit(cancel);
         }
         if(!a.Has("quiet"))
-            error.WriteLine("絞り込み "+encodingName+" 残存 "+result.KeptCount+"件 除去 "+result.RemovedCount+"件 出力 SHA-256 "+
-                result.FilteredMap.Sha256+(dry?" (Dry Run)":""));
+        {
+            int targetRemoved=result.RemovedByTargetCount+result.RemovedByBothCount;
+            if(targetRemoved>0)
+                error.WriteLine("注意: 縮退先の範囲指定により "+targetRemoved+" 件を除去しました。除去された縮退元は変換時に未登録扱いとなります。");
+            var effSrc=options.EffectiveSourceRange;
+            string srcLabel=RangeName(effSrc)+(options.IncludeCommonInSource&&(effSrc==MapTokenRange.JisX0208||effSrc==MapTokenRange.JisX0213)?"+common":"");
+            string tgtLabel=RangeName(options.TargetRange);
+            error.WriteLine("絞り込み 元:"+srcLabel+" 先:"+tgtLabel+" 残存 "+result.KeptCount+"件 除去 "+result.RemovedCount+
+                "件 (元 "+result.RemovedBySourceCount+" / 先 "+result.RemovedByTargetCount+" / 両方 "+result.RemovedByBothCount+
+                ") 出力 SHA-256 "+result.FilteredMap.Sha256+(dry?" (Dry Run)":""));
+        }
         return 0;
     }
+
+    private static string RangeName(MapTokenRange r)=>r switch
+    {
+        MapTokenRange.Unicode=>"unicode",
+        MapTokenRange.JisX0213=>"jis0213",
+        MapTokenRange.JisX0208=>"jis0208",
+        MapTokenRange.Cp932=>"cp932",
+        _=>r.ToString()
+    };
 
     internal static string Display(string token) =>
         token.Any(char.IsControl) ? "[" + Points(token) + "]" : token;

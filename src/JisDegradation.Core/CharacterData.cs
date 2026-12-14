@@ -129,6 +129,38 @@ namespace JisDegradation.Core
             return inputEncoding == TextEncoding.Cp932 ? CanDecode932(token) : true;
         }
 
+        /// <summary>1トークンが指定の縮退元（入力側）範囲に含まれるか判定する。</summary>
+        public static bool MatchesSourceRange(MapTokenRange range, string token, bool includeCommon = false)
+        {
+            if (!Enum.IsDefined(typeof(MapTokenRange), range))
+                throw new ArgumentOutOfRangeException(nameof(range));
+            if (!CharacterSetValidator.IsToken(token)) return false;
+            switch (range)
+            {
+                case MapTokenRange.Unicode: return true;
+                case MapTokenRange.JisX0213: return Contains(CharacterSet.JisX0213, token) || (includeCommon && Common(token));
+                case MapTokenRange.JisX0208: return Contains(CharacterSet.JisX0208, token) || (includeCommon && Common(token));
+                case MapTokenRange.Cp932: return CanDecode932(token);
+                default: throw new ArgumentOutOfRangeException(nameof(range));
+            }
+        }
+
+        /// <summary>1トークンが指定の縮退先（出力側）範囲に含まれるか判定する。</summary>
+        public static bool MatchesTargetRange(MapTokenRange range, string token)
+        {
+            if (!Enum.IsDefined(typeof(MapTokenRange), range))
+                throw new ArgumentOutOfRangeException(nameof(range));
+            if (!CharacterSetValidator.IsToken(token)) return false;
+            switch (range)
+            {
+                case MapTokenRange.Unicode: return true;
+                case MapTokenRange.JisX0213: return Contains(CharacterSet.JisX0213, token);
+                case MapTokenRange.JisX0208: return Contains(CharacterSet.JisX0208, token);
+                case MapTokenRange.Cp932: return TextCodec.CanEncode932(token);
+                default: throw new ArgumentOutOfRangeException(nameof(range));
+            }
+        }
+
         // Only the inspector and exporter need Unicode properties.
         private static class Properties
         {

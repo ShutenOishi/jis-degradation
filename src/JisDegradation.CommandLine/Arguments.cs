@@ -7,7 +7,7 @@ namespace JisDegradation.CommandLine;
 
 internal sealed class Arguments
 {
-    const string Flags="map-header map-no-header output-header output-no-header recursive flatten overwrite backup no-backup dry-run list quiet verbose details anonymous excel-safe continue-on-error warnings-as-success";
+    const string Flags="map-header map-no-header output-header output-no-header include-common recursive flatten overwrite backup no-backup dry-run list quiet verbose details anonymous excel-safe continue-on-error warnings-as-success";
     const string Map="map map-header map-no-header";
     const string Target="charset output-encoding";
     const string Conversion=Map+" "+Target+" output on-unmappable replacement log csv-log pdf pdf-limit details anonymous excel-safe dry-run warnings-as-success collision backup no-backup";
@@ -29,7 +29,7 @@ internal sealed class Arguments
             "convert"=>Conversion+FileOptions,
             "convert-text"=>Conversion+" text",
             "validate-map"=>Map+" search",
-            "filter-map"=>Map+" input-encoding output output-header output-no-header report excel-safe dry-run",
+            "filter-map"=>Map+" input-encoding source-range target-range include-common output output-header output-no-header report excel-safe dry-run",
             "inspect-char"=>Map+" "+Target+" char codepoint",
             "export-charset"=>"charset output",
             "export-map"=>"output",
@@ -55,7 +55,7 @@ internal sealed class Arguments
             }
         }
         if((Has("quiet")&&Has("verbose"))||(Has("map-header")&&Has("map-no-header"))||
-           (Has("output-header")&&Has("output-no-header"))||
+           (Has("output-header")&&Has("output-no-header"))||(Has("input-encoding")&&Has("source-range"))||
            (Has("backup")&&Has("no-backup"))||(Has("overwrite")&&(Has("output")||Has("output-dir")||Has("collision"))))
             throw new ArgumentException("競合する指定です");
     }
@@ -63,6 +63,11 @@ internal sealed class Arguments
     {
         "utf8"=>TextEncoding.Utf8, "utf8-bom"=>TextEncoding.Utf8Bom, "cp932"=>TextEncoding.Cp932,
         _=>throw new ArgumentException("文字コードが不正です")
+    };
+    public static MapTokenRange RangeOf(string s)=>s switch
+    {
+        "unicode"=>MapTokenRange.Unicode, "jis0213"=>MapTokenRange.JisX0213, "jis0208"=>MapTokenRange.JisX0208, "cp932"=>MapTokenRange.Cp932,
+        _=>throw new ArgumentException("範囲の指定が不正です")
     };
     public DegradationOptions Options()=>new DegradationOptions
     {

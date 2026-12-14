@@ -2,7 +2,7 @@
 
 [ビルド手順](BUILD.md) の順で行う。Windows で `dotnet test -c Release`、Linux の補助試験で `dotnet test tests -c Release -f net10.0`。CI の verification に TFM ごとの TRX と Cobertura がある。集計対象は Core、Reporting、CommandLine の3アセンブリ。別プロセスの GUI・シェル検査はカバレッジに含めない。
 
-- xUnit は CSV 構文・競合・連鎖、最長一致、候補検査、入出力境界、サロゲート、BOM、不正バイト、全 CP932 符号と全スカラー、`filter-map` の全 9,800 CP932 符号位置に対する等価性差分検証・境界・安全性、ログ、PDF、ロック、競合、バックアップ、障害注入、キャンセル、リンクや特殊パス等を検査する。ディスク不足は書込例外で模擬する。
+- xUnit は CSV 構文・競合・連鎖、最長一致、候補検査、入出力境界、サロゲート、BOM、不正バイト、全 CP932 符号と全スカラー、`filter-map` の全 9,800 CP932 符号位置・全 6,879 JIS X 0208 文字に対する等価性差分検証、入出力範囲（`unicode`/`jis0213`/`jis0208`/`cp932` + `--include-common`）の境界・3区分統計・非等価性・v0.1.1 互換・安全性、ログ、PDF、ロック、競合、バックアップ、障害注入、キャンセル、リンクや特殊パス等を検査する。ディスク不足は書込例外で模擬する。
 - scripts/smoke.py は別々の空ディレクトリへ各 EXE だけをコピーする。GUI の実ウィンドウと正常終了、全コマンド（`filter-map` の出力 CSV・除去レポート・変換一致を含む）、入出力、専用テストフォルダーへのファイル作成を ACL で拒否した場合の終了値、既知の終了値、マップ、集計と明細、6ページ PDF を確認。CSV 比較は時刻・実行時間・ランタイムを除く。PDF は内容・構造を検査する。全スカラーと全 CP932 符号の変換バイト列、一覧 manifest の一致を確認し、verify.py が一覧を内蔵表と突き合わせる。PATH と DOTNET_ROOT を制限するが、.NET 10 がインストール済みのホストである。
 - scripts/gui-test.ps1 は STA 上でフォームを開き、テキスト、マップ（絞り込みプレビュー・書き出し・CLI コマンド往復を含む）、検索、文字サイズ、操作復帰・キャンセルと設定の反映を確認。cmd、Windows PowerShell 5.1、PowerShell 7 を介した両 EXE の出力を比較する。破断パイプも検査する。
 - scripts/package.py は ZIP・nupkg 内容と各ハッシュを検査し、SDK のサンプルを別の一時ディレクトリでビルド・実行する。net48 と net10.0 で直接参照とローカル NuGet、net10.0 でさらに netstandard2.0 を試す。

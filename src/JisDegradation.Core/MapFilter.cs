@@ -7,14 +7,56 @@ using System.Threading;
 
 namespace JisDegradation.Core;
 
+/// <summary>縮退マップ絞り込みで指定するトークン範囲。</summary>
+public enum MapTokenRange
+{
+    /// <summary>すべての有効トークン（1,112,064 スカラー + 複合文字 25 件）。</summary>
+    Unicode,
+
+    /// <summary>JIS X 0213:2004 厳密所属（11,233 トークン）。</summary>
+    JisX0213,
+
+    /// <summary>JIS X 0208:1997 厳密所属（6,879 トークン）。</summary>
+    JisX0208,
+
+    /// <summary>Windows-31J (CP932) 対応スカラー（9,402 スカラー）。</summary>
+    Cp932
+}
+
+/// <summary>絞り込みにより除去された要因の区分。</summary>
+public enum MapFilterRemovalSide
+{
+    /// <summary>縮退元（入力側）のみ範囲外。</summary>
+    Source,
+
+    /// <summary>縮退先（出力側）のみ範囲外。</summary>
+    Target,
+
+    /// <summary>縮退元・縮退先ともに範囲外。</summary>
+    Both
+}
+
 /// <summary>縮退マップの絞り込み条件。</summary>
 public sealed class MapFilterOptions
 {
-    /// <summary>想定する入力ファイルの符号化。</summary>
+    /// <summary>想定する入力ファイルの符号化（SourceRange 未指定時の互換フォールバック）。</summary>
     public TextEncoding InputEncoding { get; set; } = TextEncoding.Cp932;
+
+    /// <summary>縮退元（入力側）の許容範囲。null の場合は InputEncoding から決定する。</summary>
+    public MapTokenRange? SourceRange { get; set; }
+
+    /// <summary>縮退先（出力側）の許容範囲。既定は JIS X 0213:2004。</summary>
+    public MapTokenRange TargetRange { get; set; } = MapTokenRange.JisX0213;
+
+    /// <summary>縮退元範囲が JIS 系（jis0208 / jis0213）の場合に共通許容文字（161 文字）を含めるか。</summary>
+    public bool IncludeCommonInSource { get; set; }
 
     /// <summary>出力 CSV にヘッダー行を含めるか。</summary>
     public bool IncludeHeader { get; set; } = true;
+
+    /// <summary>実際に適用される縮退元範囲。</summary>
+    public MapTokenRange EffectiveSourceRange =>
+        SourceRange ?? (InputEncoding == TextEncoding.Cp932 ? MapTokenRange.Cp932 : MapTokenRange.Unicode);
 }
 
 /// <summary>絞り込みにより除去された 1 エントリ。</summary>
@@ -31,6 +73,9 @@ public sealed class RemovedMapEntry
 
     /// <summary>除去理由。</summary>
     public string Reason { get; internal set; }
+
+    /// <summary>除去要因の区分（縮退元のみ／縮退先のみ／両方）。</summary>
+    public MapFilterRemovalSide Side { get; internal set; }
 }
 
 /// <summary>縮退マップ絞り込みの結果と統計。</summary>
@@ -57,6 +102,15 @@ public sealed class DegradationMapFilterResult
     /// <summary>除去されたエントリ数。</summary>
     public int RemovedCount { get; internal set; }
 
+    /// <summary>縮退元（入力側）のみ範囲外として除去されたエントリ数。</summary>
+    public int RemovedBySourceCount { get; internal set; }
+
+    /// <summary>縮退先（出力側）のみ範囲外として除去されたエントリ数。</summary>
+    public int RemovedByTargetCount { get; internal set; }
+
+    /// <summary>縮退元・縮退先ともに範囲外として除去されたエントリ数。</summary>
+    public int RemovedByBothCount { get; internal set; }
+
     /// <summary>除去されたエントリ一覧（元順序）。</summary>
     public IReadOnlyList<RemovedMapEntry> RemovedEntries { get; internal set; } = Array.Empty<RemovedMapEntry>();
 
@@ -72,7 +126,7 @@ public sealed class DegradationMapFilterResult
         if (output == null) throw new ArgumentNullException(nameof(output));
         using var writer = new StreamWriter(output, new UTF8Encoding(true, true), 65536, true);
         writer.NewLine = "\r\n";
-        writer.WriteLine("SourceLine,Source,SourceCode,Target,TargetCode,Reason");
+        writer.WriteLine("SourceLine,Source,SourceCode,Target,TargetCode,Reason,Side");
         foreach (var entry in RemovedEntries)
         {
             writer.WriteLine(string.Join(",",
@@ -81,9 +135,18 @@ public sealed class DegradationMapFilterResult
                 FormatReportCell(CharacterSetValidator.Points(entry.Source), excelSafe),
                 FormatReportCell(entry.Target, excelSafe),
                 FormatReportCell(CharacterSetValidator.Points(entry.Target), excelSafe),
-                FormatReportCell(entry.Reason, excelSafe)));
+                FormatReportCell(entry.Reason, excelSafe),
+                SideName(entry.Side)));
         }
     }
+
+    private static string SideName(MapFilterRemovalSide side) => side switch
+    {
+        MapFilterRemovalSide.Source => "source",
+        MapFilterRemovalSide.Target => "target",
+        MapFilterRemovalSide.Both => "both",
+        _ => "source"
+    };
 
     private static string FormatReportCell(string value, bool excelSafe)
     {
@@ -96,15 +159,27 @@ public sealed class DegradationMapFilterResult
 
 public sealed partial class DegradationMap
 {
-    /// <summary>縮退マップ CSV を検証し、指定の入力符号化で到達可能な縮退元だけに絞り込む。</summary>
+    /// <summary>縮退マップ CSV を検証し、指定の縮退元・縮退先範囲（または入力符号化）に収まるエントリだけに絞り込む。</summary>
     public static DegradationMapFilterResult Filter(
         byte[] data, bool hasHeader, MapFilterOptions options, CancellationToken cancel = default)
     {
         if (data == null) throw new ArgumentNullException(nameof(data));
         if (options == null) throw new ArgumentNullException(nameof(options));
-        if (!Enum.IsDefined(typeof(TextEncoding), options.InputEncoding))
+        if (options.SourceRange.HasValue)
+        {
+            if (!Enum.IsDefined(typeof(MapTokenRange), options.SourceRange.Value))
+                throw new ArgumentOutOfRangeException(nameof(options), "縮退元範囲が不正です");
+        }
+        else if (!Enum.IsDefined(typeof(TextEncoding), options.InputEncoding))
+        {
             throw new ArgumentOutOfRangeException(nameof(options), "入力符号化が不正です");
+        }
+        if (!Enum.IsDefined(typeof(MapTokenRange), options.TargetRange))
+            throw new ArgumentOutOfRangeException(nameof(options), "縮退先範囲が不正です");
         cancel.ThrowIfCancellationRequested();
+
+        var sourceRange = options.EffectiveSourceRange;
+        var targetRange = options.TargetRange;
 
         var result = new DegradationMapFilterResult();
         var validated = Validate(data, hasHeader);
@@ -119,30 +194,66 @@ public sealed partial class DegradationMap
 
         var kept = new List<KeyValuePair<string, string>>(source.OrderedEntries.Count);
         var removed = new List<RemovedMapEntry>();
+        int bySource = 0, byTarget = 0, byBoth = 0;
         foreach (var pair in source.OrderedEntries)
         {
             cancel.ThrowIfCancellationRequested();
-            if (CharacterData.CanReachFrom(options.InputEncoding, pair.Key))
+            bool sourceOk = CharacterData.MatchesSourceRange(sourceRange, pair.Key, options.IncludeCommonInSource);
+            bool targetOk = CharacterData.MatchesTargetRange(targetRange, pair.Value);
+            if (sourceOk && targetOk)
             {
                 kept.Add(pair);
             }
             else
             {
-                string reason = CharacterData.Composite(pair.Key)
-                    ? "CP932到達不可(複合文字)"
-                    : "CP932到達不可";
+                MapFilterRemovalSide side;
+                string reason;
+                if (!sourceOk && !targetOk)
+                {
+                    side = MapFilterRemovalSide.Both;
+                    byBoth++;
+                    reason = "縮退元・縮退先ともに範囲外(元:" + RangeLabel(sourceRange) + ", 先:" + RangeLabel(targetRange) + ")";
+                }
+                else if (!sourceOk)
+                {
+                    side = MapFilterRemovalSide.Source;
+                    bySource++;
+                    if (sourceRange == MapTokenRange.Cp932)
+                    {
+                        reason = CharacterData.Composite(pair.Key)
+                            ? "CP932到達不可(複合文字)"
+                            : "CP932到達不可";
+                    }
+                    else
+                    {
+                        reason = "縮退元が範囲外(" + RangeLabel(sourceRange) + ")";
+                    }
+                }
+                else
+                {
+                    side = MapFilterRemovalSide.Target;
+                    byTarget++;
+                    reason = targetRange == MapTokenRange.Cp932
+                        ? "縮退先がCP932符号化不可"
+                        : "縮退先が範囲外(" + RangeLabel(targetRange) + ")";
+                }
+
                 removed.Add(new RemovedMapEntry
                 {
                     SourceLine = source.SourceLines[pair.Key],
                     Source = pair.Key,
                     Target = pair.Value,
-                    Reason = reason
+                    Reason = reason,
+                    Side = side
                 });
             }
         }
 
         result.KeptCount = kept.Count;
         result.RemovedCount = removed.Count;
+        result.RemovedBySourceCount = bySource;
+        result.RemovedByTargetCount = byTarget;
+        result.RemovedByBothCount = byBoth;
         result.RemovedEntries = removed.AsReadOnly();
 
         if (kept.Count == 0)
@@ -170,4 +281,13 @@ public sealed partial class DegradationMap
         result.FilteredMap = revalidated.Map;
         return result;
     }
+
+    private static string RangeLabel(MapTokenRange range) => range switch
+    {
+        MapTokenRange.Unicode => "unicode",
+        MapTokenRange.JisX0213 => "jis0213",
+        MapTokenRange.JisX0208 => "jis0208",
+        MapTokenRange.Cp932 => "cp932",
+        _ => range.ToString()
+    };
 }

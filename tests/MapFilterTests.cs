@@ -295,7 +295,7 @@ public class MapFilterTests : IDisposable
         string zeroOut = FileName("zero-out.csv");
         var allKept = Run(new[] { "filter-map", "--input-encoding", "cp932", "--map", outPath, "--output", zeroOut, "--report", zeroRep });
         Assert.Equal(0, allKept.Code);
-        Assert.Equal("SourceLine,Source,SourceCode,Target,TargetCode,Reason\r\n", File.ReadAllText(zeroRep, Utf8Bom));
+        Assert.Equal("SourceLine,Source,SourceCode,Target,TargetCode,Reason,Side\r\n", File.ReadAllText(zeroRep, Utf8Bom));
 
         // Bad argument combinations (exit code 2)
         Assert.Equal(2, Run(new[] { "filter-map" }).Code);
@@ -330,5 +330,254 @@ public class MapFilterTests : IDisposable
         Assert.Equal(0, cpRes.Code);
         string text = File.ReadAllText(repPath, Utf8Bom);
         Assert.Contains("'－", text);
+    }
+
+    [Fact]
+    public void RangeMatchingExactCountsAndBoundaries()
+    {
+        int src0208 = 0, src0208Common = 0, src0213 = 0, src0213Common = 0, srcCp932 = 0, srcUnicode = 0;
+        int tgt0208 = 0, tgt0213 = 0, tgtCp932 = 0, tgt0213AndCp932 = 0, tgt0208AndCp932 = 0;
+        for (int cp = 0; cp <= 0x10FFFF; cp++)
+        {
+            if (cp >= 0xD800 && cp <= 0xDFFF) continue;
+            string tok = char.ConvertFromUtf32(cp);
+            if (CharacterData.MatchesSourceRange(MapTokenRange.JisX0208, tok, false)) src0208++;
+            if (CharacterData.MatchesSourceRange(MapTokenRange.JisX0208, tok, true)) src0208Common++;
+            if (CharacterData.MatchesSourceRange(MapTokenRange.JisX0213, tok, false)) src0213++;
+            if (CharacterData.MatchesSourceRange(MapTokenRange.JisX0213, tok, true)) src0213Common++;
+            if (CharacterData.MatchesSourceRange(MapTokenRange.Cp932, tok, false)) srcCp932++;
+            if (CharacterData.MatchesSourceRange(MapTokenRange.Unicode, tok, false)) srcUnicode++;
+
+            bool isTgt0208 = CharacterData.MatchesTargetRange(MapTokenRange.JisX0208, tok);
+            bool isTgt0213 = CharacterData.MatchesTargetRange(MapTokenRange.JisX0213, tok);
+            bool isTgtCp932 = CharacterData.MatchesTargetRange(MapTokenRange.Cp932, tok);
+            if (isTgt0208) tgt0208++;
+            if (isTgt0213) tgt0213++;
+            if (isTgtCp932) tgtCp932++;
+            if (isTgt0213 && isTgtCp932) tgt0213AndCp932++;
+            if (isTgt0208 && isTgtCp932) tgt0208AndCp932++;
+        }
+
+        // Exact scalar counts (excluding the 25 JIS X 0213 composites counted separately below)
+        Assert.Equal(6879, src0208);
+        Assert.Equal(7040, src0208Common);
+        Assert.Equal(11208, src0213);
+        Assert.Equal(11369, src0213Common);
+        Assert.Equal(9402, srcCp932);
+        Assert.Equal(1112064, srcUnicode);
+        Assert.Equal(6879, tgt0208);
+        Assert.Equal(11208, tgt0213);
+        Assert.Equal(9402, tgtCp932);
+        Assert.Equal(7234, tgt0213AndCp932);
+        Assert.Equal(6870, tgt0208AndCp932);
+
+        // Composite boundary
+        Assert.True(CharacterData.MatchesSourceRange(MapTokenRange.Unicode, "か\u309A"));
+        Assert.True(CharacterData.MatchesSourceRange(MapTokenRange.JisX0213, "か\u309A"));
+        Assert.False(CharacterData.MatchesSourceRange(MapTokenRange.JisX0208, "か\u309A", true));
+        Assert.False(CharacterData.MatchesSourceRange(MapTokenRange.Cp932, "か\u309A"));
+        Assert.True(CharacterData.MatchesTargetRange(MapTokenRange.JisX0213, "か\u309A"));
+        Assert.False(CharacterData.MatchesTargetRange(MapTokenRange.JisX0208, "か\u309A"));
+        Assert.False(CharacterData.MatchesTargetRange(MapTokenRange.Cp932, "か\u309A"));
+
+        // 9 JIS X 0208 non-CP932 characters: in jis0208, NOT in cp932
+        foreach (string c in new[] { "¢", "£", "¥", "¬", "—", "‖", "‾", "−", "〜" })
+        {
+            Assert.True(CharacterData.MatchesSourceRange(MapTokenRange.JisX0208, c));
+            Assert.False(CharacterData.MatchesSourceRange(MapTokenRange.Cp932, c));
+            Assert.True(CharacterData.MatchesTargetRange(MapTokenRange.JisX0208, c));
+            Assert.False(CharacterData.MatchesTargetRange(MapTokenRange.Cp932, c));
+        }
+
+        // Common allowed (ASCII, halfwidth kana, TAB)
+        foreach (string c in new[] { "A", "ｱ", "\t" })
+        {
+            Assert.False(CharacterData.MatchesSourceRange(MapTokenRange.JisX0208, c, false));
+            Assert.True(CharacterData.MatchesSourceRange(MapTokenRange.JisX0208, c, true));
+            Assert.False(CharacterData.MatchesTargetRange(MapTokenRange.JisX0208, c));
+            Assert.False(CharacterData.MatchesTargetRange(MapTokenRange.JisX0213, c));
+        }
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => CharacterData.MatchesSourceRange((MapTokenRange)99, "あ"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => CharacterData.MatchesTargetRange((MapTokenRange)99, "あ"));
+    }
+
+    [Fact]
+    public void SourceAndTargetRangeCombinationsAndThreeWayRemovalReport()
+    {
+        string csv = string.Join("\r\n", new[]
+        {
+            "縮退元,縮退先",
+            "亜,阿",          // src: 0208+cp932, tgt: 0208+cp932 -> always kept
+            "髙,高",          // src: cp932 only, tgt: 0208+cp932
+            "𠮷,吉",          // src: unicode only, tgt: 0208+cp932
+            "伊,𠂉",          // src: 0208+cp932, tgt: 0213 only (level 4)
+            "𠮷,𠂉",          // invalid duplicate? no, distinct key: use 𠀋
+            "A,Ａ",           // src: common+cp932, tgt: 0208+cp932
+            "〜,～",          // src: 0208 non-cp932, tgt: 0213+cp932 (1-02-18)
+            "以,〜",          // src: 0208+cp932, tgt: 0208 non-cp932
+            ""
+        }).Replace("𠮷,𠂉", "𠀋,𠂉");
+        byte[] raw = Utf8BomBytes(csv);
+
+        // 1. jis0208 x jis0208 (strict, no common)
+        var r0208 = DegradationMap.Filter(raw, true, new MapFilterOptions
+        {
+            SourceRange = MapTokenRange.JisX0208,
+            TargetRange = MapTokenRange.JisX0208,
+            IncludeCommonInSource = false,
+            IncludeHeader = true
+        });
+        Assert.Empty(r0208.Errors);
+        // Kept: 亜->阿, 以->〜 (2)
+        // Source only removed: 髙->高, 𠮷->吉, A->Ａ (3)
+        // Target only removed: 伊->𠂉, 〜->～ (2: ～ U+FF5E is 0213 1-02-18, NOT 0208!)
+        // Both removed: 𠀋->𠂉 (1)
+        Assert.Equal(2, r0208.KeptCount);
+        Assert.Equal(6, r0208.RemovedCount);
+        Assert.Equal(3, r0208.RemovedBySourceCount);
+        Assert.Equal(2, r0208.RemovedByTargetCount);
+        Assert.Equal(1, r0208.RemovedByBothCount);
+        Assert.Equal(r0208.RemovedCount, r0208.RemovedBySourceCount + r0208.RemovedByTargetCount + r0208.RemovedByBothCount);
+
+        using var repMs = new MemoryStream();
+        r0208.WriteRemovedReportCsv(repMs);
+        string repCsv = Utf8Bom.GetString(repMs.ToArray());
+        Assert.StartsWith("\uFEFFSourceLine,Source,SourceCode,Target,TargetCode,Reason,Side\r\n", repCsv);
+        Assert.Contains(",source\r\n", repCsv);
+        Assert.Contains(",target\r\n", repCsv);
+        Assert.Contains(",both\r\n", repCsv);
+
+        // 2. jis0208 x jis0208 WITH includeCommon -> A->Ａ is now kept (3 kept, 2 source-only removed)
+        var r0208Common = DegradationMap.Filter(raw, true, new MapFilterOptions
+        {
+            SourceRange = MapTokenRange.JisX0208,
+            TargetRange = MapTokenRange.JisX0208,
+            IncludeCommonInSource = true,
+            IncludeHeader = true
+        });
+        Assert.Equal(3, r0208Common.KeptCount);
+        Assert.True(r0208Common.FilteredMap.Entries.ContainsKey("A"));
+        Assert.Equal(2, r0208Common.RemovedBySourceCount);
+
+        // 3. cp932 x cp932 -> 以->〜 removed as target CP932-unencodable; 〜->～ removed as source CP932-unreachable
+        var rCp932 = DegradationMap.Filter(raw, true, new MapFilterOptions
+        {
+            SourceRange = MapTokenRange.Cp932,
+            TargetRange = MapTokenRange.Cp932,
+            IncludeHeader = true
+        });
+        Assert.Empty(rCp932.Errors);
+        Assert.Contains(rCp932.RemovedEntries, e => e.Source == "以" && e.Side == MapFilterRemovalSide.Target && e.Reason == "縮退先がCP932符号化不可");
+        Assert.Contains(rCp932.RemovedEntries, e => e.Source == "〜" && e.Side == MapFilterRemovalSide.Source && e.Reason == "CP932到達不可");
+        Assert.Contains(rCp932.RemovedEntries, e => e.Source == "𠀋" && e.Side == MapFilterRemovalSide.Both);
+
+        // 4. unicode x jis0208 -> keeps 亜, 髙, 𠮷, A, 以 (5); removes 伊, 𠀋, 〜->～ (3 target-only)
+        var rUni0208 = DegradationMap.Filter(raw, true, new MapFilterOptions
+        {
+            SourceRange = MapTokenRange.Unicode,
+            TargetRange = MapTokenRange.JisX0208,
+            IncludeHeader = true
+        });
+        Assert.Equal(5, rUni0208.KeptCount);
+        Assert.Equal(0, rUni0208.RemovedBySourceCount);
+        Assert.Equal(3, rUni0208.RemovedByTargetCount);
+        Assert.Equal(0, rUni0208.RemovedByBothCount);
+    }
+
+    [Fact]
+    public void Jis0208SourceRangeEquivalenceAcrossAll6879Jis0208Characters()
+    {
+        var sb = new StringBuilder(7000);
+        int count = 0;
+        for (int cp = 0; cp <= 0xFFFF; cp++)
+        {
+            if (cp >= 0xD800 && cp <= 0xDFFF) continue;
+            string tok = char.ConvertFromUtf32(cp);
+            if (CharacterData.Contains(CharacterSet.JisX0208, tok))
+            {
+                sb.Append(tok);
+                count++;
+            }
+        }
+        Assert.Equal(6879, count);
+        string all0208Text = sb.ToString();
+
+        string csv = "縮退元,縮退先\r\n亜,阿\r\n髙,高\r\n𠮷,吉\r\n〜,～\r\nか\u309A,か\r\n";
+        byte[] raw = Utf8BomBytes(csv);
+        var original = DegradationMap.Validate(raw, true).Map;
+        var filtered = DegradationMap.Filter(raw, true, new MapFilterOptions
+        {
+            SourceRange = MapTokenRange.JisX0208,
+            TargetRange = MapTokenRange.JisX0213
+        }).FilteredMap;
+        Assert.Equal(2, filtered.Entries.Count); // 亜->阿, 〜->～
+
+        foreach (var charset in new[] { CharacterSet.JisX0208, CharacterSet.JisX0213, CharacterSet.Unicode })
+        {
+            var opt = new DegradationOptions { TargetCharacterSet = charset, OutputEncoding = TextEncoding.Utf8 };
+            var resOrig = new DegradationEngine(original).Convert(all0208Text, opt);
+            var resFilt = new DegradationEngine(filtered).Convert(all0208Text, opt);
+            Assert.Equal(resOrig.OutputText, resFilt.OutputText);
+            Assert.Equal(resOrig.Statistics.Tokens, resFilt.Statistics.Tokens);
+            Assert.Equal(resOrig.Statistics.Mapped, resFilt.Statistics.Mapped);
+            Assert.Equal(resOrig.Statistics.Converted, resFilt.Statistics.Converted);
+            Assert.Equal(resOrig.Statistics.Replaced, resFilt.Statistics.Replaced);
+            Assert.Equal(resOrig.Statistics.Unchanged, resFilt.Statistics.Unchanged);
+        }
+    }
+
+    [Fact]
+    public void TargetRangeFilteringNonEquivalenceAndStderrNotice()
+    {
+        string mapPath = FileName("target-range.csv");
+        string outPath = FileName("target-0208.csv");
+        // 亜 (0208) -> 𠂉 (0213 level 4, NOT 0208); 髙 -> 高 (0208)
+        File.WriteAllBytes(mapPath, Utf8BomBytes("縮退元,縮退先\r\n亜,𠂉\r\n髙,高\r\n"));
+
+        var cli = Run(new[] { "filter-map", "--target-range", "jis0208", "--map", mapPath, "--output", outPath });
+        Assert.Equal(0, cli.Code);
+        Assert.Contains("注意: 縮退先の範囲指定により 1 件を除去しました", cli.Error);
+        Assert.Contains("絞り込み 元:unicode 先:jis0208 残存 1件 除去 1件 (元 0 / 先 1 / 両方 0)", cli.Error);
+
+        // Quiet suppresses notice
+        var quiet = Run(new[] { "filter-map", "--target-range", "jis0208", "--map", mapPath, "--dry-run", "--quiet" });
+        Assert.Equal(0, quiet.Code);
+        Assert.Equal("", quiet.Error);
+
+        // Demonstrate non-equivalence: converting "亜" with --charset jis0208
+        var origMap = DegradationMap.LoadCsv(mapPath, true);
+        var filtMap = DegradationMap.LoadCsv(outPath, true);
+        var opt = new DegradationOptions { TargetCharacterSet = CharacterSet.JisX0208 };
+        Assert.Equal("〓", new DegradationEngine(origMap).Convert("亜", opt).OutputText);
+        Assert.Equal("亜", new DegradationEngine(filtMap).Convert("亜", opt).OutputText);
+    }
+
+    [Fact]
+    public void CliRangeOptionsCompatibilityAndConflicts()
+    {
+        string mapPath = FileName("compat.csv");
+        File.WriteAllBytes(mapPath, Utf8BomBytes("縮退元,縮退先\r\n髙,高\r\n亜,𠂉\r\n𠮷,吉\r\n"));
+
+        // --input-encoding + --target-range is allowed
+        string out1 = FileName("out-cp932-0208.csv");
+        var res1 = Run(new[] { "filter-map", "--input-encoding", "cp932", "--target-range", "jis0208", "--map", mapPath, "--output", out1 });
+        Assert.Equal(0, res1.Code);
+        var loaded1 = DegradationMap.LoadCsv(out1, true);
+        Assert.Single(loaded1.Entries);
+        Assert.Equal("高", loaded1.Entries["髙"]);
+
+        // --input-encoding + --source-range is a conflict (exit code 2, U1)
+        Assert.Equal(2, Run(new[] { "filter-map", "--input-encoding", "cp932", "--source-range", "jis0208", "--dry-run" }).Code);
+
+        // No range/encoding option at all -> exit code 2
+        Assert.Equal(2, Run(new[] { "filter-map", "--dry-run" }).Code);
+
+        // Invalid range name -> exit code 2
+        Assert.Equal(2, Run(new[] { "filter-map", "--source-range", "sjis", "--dry-run" }).Code);
+        Assert.Equal(2, Run(new[] { "filter-map", "--target-range", "utf8", "--dry-run" }).Code);
+
+        // Builtin with --source-range jis0208 -> 0 kept (exit code 3)
+        Assert.Equal(3, Run(new[] { "filter-map", "--source-range", "jis0208", "--target-range", "jis0208", "--map", "builtin", "--dry-run" }).Code);
     }
 }

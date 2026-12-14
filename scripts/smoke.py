@@ -70,6 +70,14 @@ def test(exe, work):
     assert run("convert", "--input-encoding", "cp932", "--output-encoding", "cp932",
                "--map", "map-cp932.csv", data=bytes.fromhex("EEE0FBFC")) == "高高".encode("cp932")
     run("filter-map", "--input-encoding", "cp932", "--output", "map-cp932.csv", code=6)
+    (work / "range-src.csv").write_bytes(b"\xef\xbb\xbf" + "縮退元,縮退先\r\n亜,阿\r\nA,Ａ\r\n髙,高\r\n伊,𠂉\r\n".encode("utf8"))
+    run("filter-map", "--source-range", "jis0208", "--target-range", "jis0208", "--include-common",
+        "--map", "range-src.csv", "--output", "map-0208.csv", "--report", "removed-0208.csv")
+    observed.append((work / "map-0208.csv").read_bytes())
+    observed.append((work / "removed-0208.csv").read_bytes())
+    assert "亜" in (work / "map-0208.csv").read_text("utf-8-sig") and "A" in (work / "map-0208.csv").read_text("utf-8-sig")
+    assert "髙" not in (work / "map-0208.csv").read_text("utf-8-sig") and "伊" not in (work / "map-0208.csv").read_text("utf-8-sig")
+    run("filter-map", "--input-encoding", "cp932", "--source-range", "jis0208", "--dry-run", code=2)
     assert b"U+304B" in run("inspect-char", "--codepoint", "U+304B U+309A")
     run("export-charset", "--charset", "all", "--output", "character-sets")
     observed.append((work / "character-sets/manifest.json").read_bytes())

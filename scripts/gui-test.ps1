@@ -126,6 +126,8 @@ try {
     (Find-Widget 'Validate').PerformClick()
     Wait-Widget
     if ((Find-Widget 'MapInfo').Text -notmatch '[0-9A-Fa-f]{64}') { throw 'No map hash' }
+    (Find-Widget 'MapFilterSourceRange').SelectedIndex = 0
+    (Find-Widget 'MapFilterTargetRange').SelectedIndex = 1
     (Find-Widget 'FilterPreview').PerformClick()
     Wait-Widget
     $filterInfo = (Find-Widget 'MapInfo').Text
@@ -241,7 +243,7 @@ try {
     foreach ($exe in @($App, $Cli)) {
         (Find-Widget 'Executable').Text = $exe
         $preview = (Find-Widget 'Command').Text
-        if (!$preview.Contains('filter-map') -or !$preview.Contains('--input-encoding')) {
+        if (!$preview.Contains('filter-map') -or !$preview.Contains('--source-range') -or !$preview.Contains('--target-range')) {
             throw "filter-map preview missing expected arguments: $preview"
         }
         $script = $preview + "`r`nexit `$LASTEXITCODE`r`n"

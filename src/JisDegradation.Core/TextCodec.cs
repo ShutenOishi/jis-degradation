@@ -120,10 +120,23 @@ internal sealed class ScalarReader : IDisposable
         long start=Position;
         int b=Take();
         if(b<128)return b;
+        if(cp932)
+        {
+            if((b>=0x81&&b<=0x9f)||(b>=0xe0&&b<=0xfc))
+            {
+                int low;
+                if(index<count){low=bytes[index++];Position++;}
+                else{low=Take();if(low<0)throw Invalid(start);}
+                b=(b<<8)|low;
+            }
+            int scalar=CharacterData.Decode932(b);
+            if(scalar<0)throw Invalid(start);
+            return scalar;
+        }
 #if NET10_0_OR_GREATER
         // Most Japanese UTF-8 input is three bytes. Leave BOM, overlong and
         // surrogate checks and any split sequence to the general decoder.
-        if(!cp932 && b>=0xe1 && b<=0xef && b!=0xed && start!=0 && count-index>=2)
+        if(b>=0xe1 && b<=0xef && b!=0xed && start!=0 && count-index>=2)
         {
             int mid=bytes[index], last=bytes[index+1];
             if((mid&0xc0)!=0x80 || (last&0xc0)!=0x80)throw Invalid(start);
@@ -132,18 +145,6 @@ internal sealed class ScalarReader : IDisposable
             return ((b&15)<<12)|((mid&63)<<6)|(last&63);
         }
 #endif
-        if(cp932)
-        {
-            if((b>=0x81&&b<=0x9f)||(b>=0xe0&&b<=0xfc))
-            {
-                int low=Take();
-                if(low<0)throw Invalid(start);
-                b=b*256+low;
-            }
-            int scalar=CharacterData.Decode932(b);
-            if(scalar<0)throw Invalid(start);
-            return scalar;
-        }
         if(b<194 || b>244)throw Invalid(start);
         int length=b<224?2:b<240?3:4;
         int value=b & (127>>length);

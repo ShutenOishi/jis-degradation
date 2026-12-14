@@ -241,7 +241,6 @@ version | --version | help | --help    [--quiet | --verbose]
         ConversionException c=>c.Code,
         OperationCanceledException=>9,
         FormatException or OverflowException or ArgumentException or NotSupportedException=>2,
-        System.Text.RegularExpressions.RegexMatchTimeoutException=>2,
         IOException or UnauthorizedAccessException=>6,
         _=>99
     };

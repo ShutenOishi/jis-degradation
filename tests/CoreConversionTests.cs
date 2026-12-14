@@ -415,4 +415,63 @@ public sealed class CoreConversionTests
         })).ToArray();
         await Task.WhenAll(tasks);
     }
+
+    [Fact]
+    public void SingleScalarFastPathMatchesMultiScalarPath()
+    {
+        var single = DegradationMap.Builtin;
+        Assert.Equal(1, single.MaxSourceScalars);
+        var multi = Map("髙,高\n﨑,崎\n𠮷,吉\nZZ,Z\n");
+        Assert.Equal(2, multi.MaxSourceScalars);
+
+        string sample = "あいう髙﨑𠮷😀か゚か\r\nA\nB\rC";
+        foreach (var enc in new[] { TextEncoding.Utf8, TextEncoding.Cp932 })
+        {
+            var opt = new DegradationOptions { TargetCharacterSet = CharacterSet.JisX0213, OutputEncoding = enc };
+            var ev1 = new List<string>();
+            var ev2 = new List<string>();
+            using var s1 = new MemoryStream(Encoding.UTF8.GetBytes(sample));
+            using var o1 = new MemoryStream();
+            var st1 = new DegradationEngine(single).Convert(s1, o1, TextEncoding.Utf8, opt,
+                e => ev1.Add($"{e.Line}:{e.Column}:{e.Offset}:{e.ByteOffset}:{e.Source}:{e.MappedTo}:{e.Output}:{e.Type}:{e.Reason}"));
+            using var s2 = new MemoryStream(Encoding.UTF8.GetBytes(sample));
+            using var o2 = new MemoryStream();
+            var st2 = new DegradationEngine(multi).Convert(s2, o2, TextEncoding.Utf8, opt,
+                e => ev2.Add($"{e.Line}:{e.Column}:{e.Offset}:{e.ByteOffset}:{e.Source}:{e.MappedTo}:{e.Output}:{e.Type}:{e.Reason}"));
+            Assert.Equal(o1.ToArray(), o2.ToArray());
+            Assert.Equal(st1.Tokens, st2.Tokens);
+            Assert.Equal(st1.Scalars, st2.Scalars);
+            Assert.Equal(st1.Unchanged, st2.Unchanged);
+            Assert.Equal(st1.Mapped, st2.Mapped);
+            Assert.Equal(st1.Converted, st2.Converted);
+            Assert.Equal(st1.Replaced, st2.Replaced);
+            Assert.Equal(ev1, ev2);
+        }
+    }
+
+    [Fact]
+    public void ConversionLogOptimizedOutputMatchesExactFormat()
+    {
+        var map = Map("\"=\"\"\",高\n");
+        var engine = new DegradationEngine(map);
+        var opt = new DegradationOptions { TargetCharacterSet = CharacterSet.JisX0213, OutputEncoding = TextEncoding.Utf8 };
+        using var csvStream = new MemoryStream();
+        using (var log = new ConversionLog(csvStream, true, excelSafe: true))
+        {
+            var res = engine.Convert("=\"😀", opt, e => log.Detail("=in.txt", e));
+            log.Summary("rt", "0.2.0", "cond", map, "=in.txt", "out.txt", -1, TimeSpan.FromMilliseconds(12), "OK", res.Statistics);
+        }
+        string csvText = Encoding.UTF8.GetString(csvStream.ToArray());
+        Assert.Contains("\"Detail\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"'=in.txt\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"1\",\"1\",\"0\",\"'-1\",\"'=\"\"\",\"U+003D U+0022\",\"高\",\"U+9AD8\",\"高\",\"U+9AD8\",\"Converted\",\"マップ\",\"1\"", csvText);
+        Assert.Contains("\"Summary\"", csvText);
+        Assert.Contains("\"'-1\",\"12\",\"OK\"", csvText);
+
+        using var txtStream = new MemoryStream();
+        using (var log = new ConversionLog(txtStream, false, excelSafe: false))
+        {
+            engine.Convert("😀", opt, e => log.Detail("a\tb", e));
+        }
+        string txtText = Encoding.UTF8.GetString(txtStream.ToArray());
+        Assert.Contains("Kind=Detail  Input=a\\tb  Line=1  Column=1  Offset=0  ByteOffset=-1  Source=😀  SourceCode=U+1F600  MappedCode=  Actual=〓  ActualCode=U+3013  Type=Replaced  Reason=文字集合外  Count=1", txtText);
+    }
 }

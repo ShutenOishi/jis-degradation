@@ -70,8 +70,6 @@ internal static class Host
             Application.Run(new JisDegradation.App.MainForm());
             return 0;
         }
-#else
-        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 #endif
         using var stop = new CancellationTokenSource();
         var stdin = Pipe(-10);

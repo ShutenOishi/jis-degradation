@@ -8,6 +8,9 @@
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <Description>Streaming Unicode to JIS degradation and strict Windows-31J validation.</Description>
   </PropertyGroup>
+  <ItemGroup Condition="'$(TargetFramework)'=='net48'">
+    <Reference Include="System.IO.Compression" />
+  </ItemGroup>
   <ItemGroup>
     <None Include="../../LICENSE;../../README.md;../../THIRD-PARTY-NOTICES.md;../../data/NOTICES.md;../../docs/DATA_PROVENANCE.md" Pack="true" PackagePath="/" />
     <None Include="../../data/charsets/*manifest*" Pack="true" PackagePath="data/" />

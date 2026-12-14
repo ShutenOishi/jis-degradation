@@ -1,11 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../CompressResources.targets" />
   <PropertyGroup>
     <TargetFrameworks>net48;net10.0</TargetFrameworks>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
+  <ItemGroup Condition="'$(TargetFramework)'=='net48'">
+    <Reference Include="System.IO.Compression" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../JisDegradation.Core/JisDegradation.Core.csproj" />
-    <EmbeddedResource Include="../../fonts/Report.ttf" LogicalName="Report.ttf" />
+    <CompressedEmbeddedResource Include="../../fonts/Report.ttf" LogicalName="Report.ttf.deflate" />
     <EmbeddedResource Include="../../fonts/OFL.txt" LogicalName="Report.OFL.txt" />
   </ItemGroup>
 </Project>

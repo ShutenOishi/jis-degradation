@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.IO.Compression;
 using System.Text;
 
 namespace JisDegradation.Core
@@ -19,27 +20,60 @@ namespace JisDegradation.Core
         // Store code + 1 to distinguish NUL from an unmapped entry.
         private static readonly int[] Decode = new int[65536];
         private static readonly int[] Encode = new int[65536];
-        private static readonly Dictionary<int, string> DecodeCodes = new Dictionary<int, string>();
+        private static readonly bool[] CanDecode932Bmp = new bool[65536];
 
-        private sealed class Position
+        private readonly struct Position
         {
-            internal readonly byte Plane, Level;
+            internal readonly byte Plane, Row, Cell, Level;
             internal readonly bool Legacy;
-            internal readonly string Location;
+            internal string Location => string.Format(Invariant, "{0}-{1:00}-{2:00}", Plane, Row, Cell);
 
             internal Position(BinaryReader input)
             {
                 Plane = input.ReadByte();
-                int row = input.ReadByte(), cell = input.ReadByte();
+                Row = input.ReadByte();
+                Cell = input.ReadByte();
                 Level = input.ReadByte();
                 Legacy = input.ReadBoolean();
-                Location = string.Format(Invariant, "{0}-{1:00}-{2:00}", Plane, row, cell);
+            }
+        }
+
+        private static class DecodeCodeMap
+        {
+            internal static readonly Dictionary<int, string> Table = Load();
+            private static Dictionary<int, string> Load()
+            {
+                var map = new Dictionary<int, string>(9800);
+                using (var input = new BinaryReader(Resource("cp932.bin")))
+                {
+                    while (input.BaseStream.Position < input.BaseStream.Length)
+                    {
+                        int code = input.ReadUInt16(), scalar = input.ReadUInt16();
+                        input.ReadBoolean();
+                        string hex = Hex932(code);
+                        map[scalar] = map.TryGetValue(scalar, out var previous) ? previous + "/" + hex : hex;
+                    }
+                }
+                return map;
             }
         }
 
         private static Stream Resource(string name)
         {
-            return typeof(CharacterData).Assembly.GetManifestResourceStream("Data." + name)
+            var asm = typeof(CharacterData).Assembly;
+            var compressed = asm.GetManifestResourceStream("Data." + name + ".deflate");
+            if (compressed != null)
+            {
+                using (compressed)
+                using (var deflate = new DeflateStream(compressed, CompressionMode.Decompress))
+                {
+                    var buffer = new MemoryStream();
+                    deflate.CopyTo(buffer);
+                    buffer.Position = 0;
+                    return buffer;
+                }
+            }
+            return asm.GetManifestResourceStream("Data." + name)
                 ?? throw new InvalidDataException("内蔵文字集合データがありません " + name);
         }
 
@@ -67,9 +101,8 @@ namespace JisDegradation.Core
                 {
                     int code = input.ReadUInt16(), scalar = input.ReadUInt16();
                     Decode[code] = scalar + 1;
+                    CanDecode932Bmp[scalar] = true;
                     if (input.ReadBoolean()) Encode[scalar] = code + 1;
-                    string hex = Hex932(code);
-                    DecodeCodes[scalar] = DecodeCodes.TryGetValue(scalar, out var previous) ? previous + "/" + hex : hex;
                 }
             }
         }
@@ -117,7 +150,7 @@ namespace JisDegradation.Core
         {
             if (string.IsNullOrEmpty(token) || token.Length != 1) return false;
             char c = token[0];
-            return !char.IsSurrogate(c) && DecodeCodes.ContainsKey(c);
+            return !char.IsSurrogate(c) && CanDecode932Bmp[c];
         }
 
         /// <summary>1トークンが指定の入力符号化の復号・トークン化で到達可能か。</summary>
@@ -167,7 +200,7 @@ namespace JisDegradation.Core
             for (int i = 0; i < text.Length; i++)
             {
                 char c = text[i];
-                if (char.IsSurrogate(c) || !DecodeCodes.ContainsKey(c)) return false;
+                if (char.IsSurrogate(c) || !CanDecode932Bmp[c]) return false;
             }
             return true;
         }

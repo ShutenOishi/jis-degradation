@@ -1,0 +1,57 @@
+<Project>
+  <UsingTask TaskName="CompressResourceFiles" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Inputs ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
+      <OutputDirectory ParameterType="System.String" Required="true" />
+      <Outputs ParameterType="Microsoft.Build.Framework.ITaskItem[]" Output="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System" />
+      <Using Namespace="System.Collections.Generic" />
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.IO.Compression" />
+      <Using Namespace="Microsoft.Build.Framework" />
+      <Using Namespace="Microsoft.Build.Utilities" />
+      <Code Type="Fragment" Language="cs">
+<![CDATA[
+        string outDir = Path.GetFullPath(OutputDirectory);
+        Directory.CreateDirectory(outDir);
+        var result = new List<ITaskItem>();
+        foreach (var item in Inputs)
+        {
+            string source = item.GetMetadata("FullPath");
+            string logical = item.GetMetadata("LogicalName");
+            if (string.IsNullOrEmpty(logical))
+                logical = Path.GetFileName(source) + ".deflate";
+            string dest = Path.Combine(outDir, logical);
+            bool needWrite = !File.Exists(dest) || File.GetLastWriteTimeUtc(dest) < File.GetLastWriteTimeUtc(source);
+            if (needWrite)
+            {
+                using (var raw = File.OpenRead(source))
+                using (var buffer = new MemoryStream())
+                {
+                    using (var deflate = new DeflateStream(buffer, CompressionLevel.Optimal, true))
+                        raw.CopyTo(deflate);
+                    File.WriteAllBytes(dest, buffer.ToArray());
+                }
+            }
+            var outItem = new TaskItem(dest);
+            outItem.SetMetadata("LogicalName", logical);
+            outItem.SetMetadata("WithCulture", "false");
+            result.Add(outItem);
+        }
+        Outputs = result.ToArray();
+]]>
+      </Code>
+    </Task>
+  </UsingTask>
+
+  <Target Name="CompressEmbeddedResources" BeforeTargets="AssignTargetPaths" Condition="'@(CompressedEmbeddedResource)' != ''">
+    <CompressResourceFiles Inputs="@(CompressedEmbeddedResource)" OutputDirectory="$(MSBuildProjectDirectory)/$(IntermediateOutputPath)compressed">
+      <Output TaskParameter="Outputs" ItemName="_CompressedResources" />
+    </CompressResourceFiles>
+    <ItemGroup>
+      <EmbeddedResource Include="@(_CompressedResources)" LogicalName="%(_CompressedResources.LogicalName)" WithCulture="false" />
+    </ItemGroup>
+  </Target>
+</Project>

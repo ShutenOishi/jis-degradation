@@ -90,6 +90,21 @@ namespace JisDegradation.App
             return a.ToArray();
         }
 
+        private string[] FilterMapArgs(bool test, bool forceVerbose = false)
+        {
+            var a = new List<string> { "filter-map", "--input-encoding", mapFilterEncoding.Text };
+            AddMap(a);
+            if (!test) a.AddRange(new[] { "--output", RequiredPath(mapFilterOutput) });
+            else if (mapFilterOutput.Text.Length != 0) a.AddRange(new[] { "--output", RequiredPath(mapFilterOutput) });
+            if (test) a.Add("--dry-run");
+            if (forceVerbose || diagnostics.SelectedIndex == 0) a.Add("--verbose");
+            else if (diagnostics.SelectedIndex == 2) a.Add("--quiet");
+            return a.ToArray();
+        }
+
+        private string[] CommandArgs(int target, bool test) =>
+            target == 3 ? FilterMapArgs(test) : ConversionArgs(target, test);
+
         private void ConvertTarget(int target, bool test = false, bool list = false)
         {
             mode.SelectedIndex = target;
@@ -119,6 +134,22 @@ namespace JisDegradation.App
         {
             string path = SaveAs(".csv");
             if (path != null) Run(new[] { "export-map", "--output", path }, mapInfo);
+        }
+
+        private void FilterMapPreview()
+        {
+            Run(FilterMapArgs(true, forceVerbose: true), mapInfo);
+        }
+
+        private void FilterMapExport()
+        {
+            if (string.IsNullOrWhiteSpace(mapFilterOutput.Text))
+            {
+                string path = SaveAs(".csv");
+                if (path == null) return;
+                mapFilterOutput.Text = path;
+            }
+            Run(FilterMapArgs(false, forceVerbose: true), mapInfo);
         }
 
         private void Inspect()
@@ -240,7 +271,7 @@ namespace JisDegradation.App
             guide.Text = S("Guide");
             try
             {
-                string[] args = ConversionArgs(mode.SelectedIndex, dry.Checked);
+                string[] args = CommandArgs(mode.SelectedIndex, dry.Checked);
                 command = ShortCommand(args, shell.SelectedIndex == 0, false);
                 preview.Text = command ?? S("TooLong");
             }
@@ -265,7 +296,7 @@ namespace JisDegradation.App
 
         private void SaveCommand(string extension)
         {
-            string[] args = ConversionArgs(mode.SelectedIndex, dry.Checked);
+            string[] args = CommandArgs(mode.SelectedIndex, dry.Checked);
             bool ps = extension == ".ps1" || (extension == ".txt" && shell.SelectedIndex == 0);
             bool script = extension != ".txt";
             string value = ShortCommand(args, ps, script);

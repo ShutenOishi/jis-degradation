@@ -52,7 +52,7 @@ public sealed class DegradationMapValidationResult
 }
 
 /// <summary>共有可能な不変マップ。</summary>
-public sealed class DegradationMap
+public sealed partial class DegradationMap
 {
     private static readonly Lazy<DegradationMap> Sample=new Lazy<DegradationMap>(() =>
     {
@@ -77,9 +77,17 @@ public sealed class DegradationMap
     public string Sha256 { get; }
     /// <summary>元から先への一段階の対応。</summary>
     public IReadOnlyDictionary<string,string> Entries { get; }
-    private DegradationMap(Dictionary<string,string> entries,byte[] data)
+    /// <summary>元マップの先出順を保持した対応一覧。</summary>
+    public IReadOnlyList<KeyValuePair<string,string>> OrderedEntries { get; }
+    internal IReadOnlyDictionary<string,int> SourceLines { get; }
+    internal int DuplicateCount { get; }
+    private DegradationMap(Dictionary<string,string> entries,List<KeyValuePair<string,string>> ordered,
+        Dictionary<string,int> lines,int duplicates,byte[] data)
     {
         Entries=new ReadOnlyDictionary<string,string>(entries);
+        OrderedEntries=Array.AsReadOnly(ordered.ToArray());
+        SourceLines=new ReadOnlyDictionary<string,int>(lines);
+        DuplicateCount=duplicates;
         using var sha=SHA256.Create();
         Sha256=BitConverter.ToString(sha.ComputeHash(data)).Replace("-","").ToLowerInvariant();
     }
@@ -89,12 +97,35 @@ public sealed class DegradationMap
         var result=Validate(File.ReadAllBytes(path),hasHeader);
         return result.Map ?? throw new InvalidDataException(string.Join("\n",result.Errors));
     }
+    /// <summary>UTF-8 BOM 付き CRLF CSV として書き出す。ストリームは閉じない。</summary>
+    public void WriteCsv(Stream output,bool includeHeader)
+    {
+        if(output==null)throw new ArgumentNullException(nameof(output));
+        WriteCsvRows(output,OrderedEntries,includeHeader);
+    }
+    internal static void WriteCsvRows(Stream output,IEnumerable<KeyValuePair<string,string>> rows,bool includeHeader)
+    {
+        using var writer=new StreamWriter(output,new UTF8Encoding(true,true),65536,true);
+        writer.NewLine="\r\n";
+        if(includeHeader)writer.WriteLine("縮退元,縮退先");
+        foreach(var pair in rows)
+            writer.WriteLine(EscapeCsvField(pair.Key)+","+EscapeCsvField(pair.Value));
+    }
+    internal static string EscapeCsvField(string value)
+    {
+        if(value==null)return "";
+        return value.IndexOfAny(new[]{',','"','\r','\n'})>=0
+            ? "\""+value.Replace("\"","\"\"")+"\""
+            : value;
+    }
     /// <summary>厳密 UTF-8 BOM と CSV 構造、対応関係を検証。</summary>
     public static DegradationMapValidationResult Validate(byte[] data,bool hasHeader)
     {
         var result=new DegradationMapValidationResult();
         var entries=new Dictionary<string,string>(StringComparer.Ordinal);
-        var lines=new Dictionary<string,int>();
+        var ordered=new List<KeyValuePair<string,string>>();
+        var lines=new Dictionary<string,int>(StringComparer.Ordinal);
+        int duplicates=0;
         try
         {
             string csv=TextCodec.Read(new MemoryStream(data),TextEncoding.Utf8Bom);
@@ -118,10 +149,15 @@ public sealed class DegradationMap
                 else if(!CharacterData.Contains(CharacterSet.JisX0213,b))result.Errors.Add(at+"縮退先が JIS X 0213 外");
                 else if(entries.TryGetValue(a,out var old))
                 {
-                    if(old==b)result.Warnings.Add(at+"重複");
+                    if(old==b){result.Warnings.Add(at+"重複");duplicates++;}
                     else result.Errors.Add(at+"縮退先の競合");
                 }
-                else { entries.Add(a,b); lines.Add(a,row.Key); }
+                else
+                {
+                    entries.Add(a,b);
+                    ordered.Add(new KeyValuePair<string,string>(a,b));
+                    lines.Add(a,row.Key);
+                }
             }
             if(entries.Count==0)result.Errors.Add("有効なデータ行がありません");
         }
@@ -153,7 +189,7 @@ public sealed class DegradationMap
             }
             done.UnionWith(chain);
         }
-        if(result.Errors.Count==0)result.Map=new DegradationMap(entries,data);
+        if(result.Errors.Count==0)result.Map=new DegradationMap(entries,ordered,lines,duplicates,data);
         return result;
     }
 

@@ -61,6 +61,15 @@ def test(exe, work):
     run("export-map", "--output", "map.csv")
     assert (work / "map.csv").read_bytes() == (ROOT / "data/mappings/builtin.csv").read_bytes()
     assert "髙" in run("validate-map", "--map", "map.csv", "--map-header").decode()
+    run("filter-map", "--input-encoding", "cp932", "--map", "map.csv",
+        "--output", "map-cp932.csv", "--report", "removed.csv", "--verbose")
+    observed.append((work / "map-cp932.csv").read_bytes())
+    observed.append((work / "removed.csv").read_bytes())
+    filtered_listing = run("validate-map", "--map", "map-cp932.csv", "--map-header").decode()
+    assert "髙" in filtered_listing and "﨑" in filtered_listing and "𠮷" not in filtered_listing
+    assert run("convert", "--input-encoding", "cp932", "--output-encoding", "cp932",
+               "--map", "map-cp932.csv", data=bytes.fromhex("EEE0FBFC")) == "高高".encode("cp932")
+    run("filter-map", "--input-encoding", "cp932", "--output", "map-cp932.csv", code=6)
     assert b"U+304B" in run("inspect-char", "--codepoint", "U+304B U+309A")
     run("export-charset", "--charset", "all", "--output", "character-sets")
     observed.append((work / "character-sets/manifest.json").read_bytes())

@@ -29,6 +29,8 @@ convert-text --text TEXT [--output FILE]
   [--collision fail|skip|replace] [--backup|--no-backup] [--warnings-as-success]
   [--log TXT] [--csv-log CSV] [--details] [--excel-safe] [--anonymous] [--pdf PDF] [--pdf-limit 500]
 validate-map --map builtin|CSV [--map-header|--map-no-header] [--search TEXT]
+filter-map --input-encoding cp932|utf8|utf8-bom [--map builtin|CSV] [--map-header|--map-no-header]
+  [--output FILE] [--output-header|--output-no-header] [--report CSV] [--excel-safe] [--dry-run]
 inspect-char (--char TEXT | --codepoint U+20BB7) [--map CSV] [--charset SET] [--output-encoding ENC]
 export-map --output FILE
 export-charset --charset jis0208|jis0213|unicode|一覧名|all --output FILE_OR_DIR
@@ -73,6 +75,8 @@ version | --version | help | --help    [--quiet | --verbose]
                         save.Commit(cancel);
                     }
                     return 0;
+                case "filter-map":
+                    return FilterMap(a,error,cancel);
             }
             string mapping=a.Get("map","builtin");
             DegradationMap map;
@@ -122,6 +126,81 @@ version | --version | help | --help    [--quiet | --verbose]
             error.WriteLine(code+" "+(a?.Has("anonymous")==true && !(e is ConversionException)?e.GetType().Name:e.Message));
             return code;
         }
+    }
+
+    private static int FilterMap(Arguments a,TextWriter error,CancellationToken cancel)
+    {
+        string encodingName=a.Need("input-encoding");
+        var inputEncoding=Arguments.EncodingOf(encodingName);
+        bool dry=a.Has("dry-run");
+        string outputPath=a.Get("output");
+        if(!dry && outputPath==null)throw new ArgumentException("--output が必要です");
+        string reportPath=a.Get("report");
+        string mapping=a.Get("map","builtin");
+        bool isBuiltin=mapping=="builtin";
+        bool inputHasHeader=isBuiltin || !a.Has("map-no-header");
+        bool outputHasHeader=a.Has("output-header") ? true : a.Has("output-no-header") ? false : inputHasHeader;
+
+        var outputs=new[]{outputPath,reportPath}.Where(x=>x!=null).ToArray();
+        var reserved=new[]{a.ArgumentFile,isBuiltin?null:mapping}.Where(x=>x!=null).ToArray();
+        BatchPlanner.ValidateOutputPaths(outputs,reserved);
+        if(!dry && File.Exists(BatchPlanner.Safe(outputPath)))throw new IOException("出力先が既に存在します");
+        if(reportPath!=null && File.Exists(BatchPlanner.Safe(reportPath)))throw new IOException("出力先が既に存在します");
+
+        byte[] bytes;
+        if(isBuiltin)bytes=DegradationMap.BuiltinBytes();
+        else
+        {
+            try {bytes=File.ReadAllBytes(BatchPlanner.Safe(mapping));}
+            catch(Exception e) when(e is IOException||e is UnauthorizedAccessException)
+            {error.WriteLine("マップ読込失敗");return 3;}
+        }
+
+        var options=new MapFilterOptions{InputEncoding=inputEncoding,IncludeHeader=outputHasHeader};
+        var result=DegradationMap.Filter(bytes,inputHasHeader,options,cancel);
+        if(!a.Has("quiet"))foreach(string warning in result.Warnings)error.WriteLine(warning);
+
+        if(result.SourceMap!=null)
+        {
+            if(!a.Has("quiet"))
+            {
+                string srcVersion=isBuiltin ? DegradationMap.Builtin.Version : result.SourceMap.Version;
+                string dupNote=result.DuplicateCount>0 ? " (重複集約 "+result.DuplicateCount+"件)" : "";
+                error.WriteLine("入力 "+srcVersion+" "+result.SourceEntryCount+"件"+dupNote+" SHA-256 "+result.SourceMap.Sha256);
+            }
+            if(a.Has("verbose"))
+            {
+                int shown=0;
+                foreach(var rem in result.RemovedEntries)
+                {
+                    if(shown>=500)break;
+                    error.WriteLine("除去 "+Display(rem.Source)+" "+Points(rem.Source)+" → "+Display(rem.Target)+" "+Points(rem.Target)+" "+rem.Reason);
+                    shown++;
+                }
+                if(result.RemovedEntries.Count>500)
+                    error.WriteLine("... 他 "+(result.RemovedEntries.Count-500)+" 件省略（全件は --report を指定）");
+            }
+            if(reportPath!=null)
+            {
+                using var rep=new AtomicFile(reportPath);
+                result.WriteRemovedReportCsv(rep.Stream,a.Has("excel-safe"));
+                rep.Commit(cancel);
+            }
+        }
+
+        foreach(string fault in result.Errors)error.WriteLine(fault);
+        if(result.Errors.Count>0 || result.FilteredMap==null)return 3;
+
+        if(!dry)
+        {
+            using var save=new AtomicFile(outputPath);
+            save.Stream.Write(result.OutputBytes,0,result.OutputBytes.Length);
+            save.Commit(cancel);
+        }
+        if(!a.Has("quiet"))
+            error.WriteLine("絞り込み "+encodingName+" 残存 "+result.KeptCount+"件 除去 "+result.RemovedCount+"件 出力 SHA-256 "+
+                result.FilteredMap.Sha256+(dry?" (Dry Run)":""));
+        return 0;
     }
 
     internal static string Display(string token) =>

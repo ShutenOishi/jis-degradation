@@ -7,7 +7,7 @@ namespace JisDegradation.CommandLine;
 
 internal sealed class Arguments
 {
-    const string Flags="map-header map-no-header recursive flatten overwrite backup no-backup dry-run list quiet verbose details anonymous excel-safe continue-on-error warnings-as-success";
+    const string Flags="map-header map-no-header output-header output-no-header recursive flatten overwrite backup no-backup dry-run list quiet verbose details anonymous excel-safe continue-on-error warnings-as-success";
     const string Map="map map-header map-no-header";
     const string Target="charset output-encoding";
     const string Conversion=Map+" "+Target+" output on-unmappable replacement log csv-log pdf pdf-limit details anonymous excel-safe dry-run warnings-as-success collision backup no-backup";
@@ -29,6 +29,7 @@ internal sealed class Arguments
             "convert"=>Conversion+FileOptions,
             "convert-text"=>Conversion+" text",
             "validate-map"=>Map+" search",
+            "filter-map"=>Map+" input-encoding output output-header output-no-header report excel-safe dry-run",
             "inspect-char"=>Map+" "+Target+" char codepoint",
             "export-charset"=>"charset output",
             "export-map"=>"output",
@@ -54,6 +55,7 @@ internal sealed class Arguments
             }
         }
         if((Has("quiet")&&Has("verbose"))||(Has("map-header")&&Has("map-no-header"))||
+           (Has("output-header")&&Has("output-no-header"))||
            (Has("backup")&&Has("no-backup"))||(Has("overwrite")&&(Has("output")||Has("output-dir")||Has("collision"))))
             throw new ArgumentException("競合する指定です");
     }

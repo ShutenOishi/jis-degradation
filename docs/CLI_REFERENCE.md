@@ -9,6 +9,7 @@ $exe = '.\JisDegradation.Cli.exe'
 & $exe convert-text --text '髙﨑𠮷' --output hello.txt
 & $exe export-map --output map.csv
 & $exe validate-map --map map.csv --map-header --search '髙'
+& $exe filter-map --input-encoding cp932 --map map.csv --output map-cp932.csv --report removed.csv --verbose
 & $exe inspect-char --codepoint 'U+304B U+309A' --charset jis0213 --output-encoding cp932
 & $exe export-charset --charset all --output tables
 & $exe convert --input '日本 語.txt' --input-encoding utf8 --output new.txt --charset jis0208 --output-encoding utf8-bom --map map.csv --log job.log --csv-log job.csv --details --pdf job.pdf
@@ -27,6 +28,7 @@ $exe = '.\JisDegradation.Cli.exe'
 
 - `--charset jis0213|jis0208|unicode`、`--output-encoding utf8-bom|utf8|cp932`、`--on-unmappable replace|abort|remove` はそれぞれ先頭が既定。`--replacement 〓` は replace の代替。remove は情報を失う。
 - `--map builtin`（既定のサンプル）または CSV パス。外部は `--map-header` が既定、省略形式には `--map-no-header`。`validate-map` は検証結果と対応を出力し `--search` で絞れる。`inspect-char` は `--char` か `--codepoint` の一方で1トークンを照会し、元の所属とマップ後の出力可否を表示。
+- `filter-map --input-encoding cp932|utf8|utf8-bom [--map builtin|CSV] [--map-header|--map-no-header] [--output FILE] [--output-header|--output-no-header] [--report CSV] [--excel-safe] [--dry-run]` は、指定した入力符号化で到達可能な縮退元（`cp932` では Windows-31J 復号到達の 9,402 スカラー）だけを残した UTF-8 BOM 付き CRLF CSV を新規作成する。出力のヘッダー有無は省略時に入力へ追従し、`--output-header` / `--output-no-header` で明示切替できる。同一重複は先出1件に集約し、元順序と自己参照は維持する。`--report` で除去エントリ全件の CSV を出力でき（`--dry-run` 時も保存、`--excel-safe` 対応）、`--verbose` で最大 500 件を stderr に表示する。既存ファイルの置換や入出力の同一パスは拒否し、絞り込み後に0件になった場合は出力を作らず終了コード 3 を返す。
 - `export-map --output FILE` は内蔵 CSV 原本。`export-charset --charset NAME --output FILE` は [一覧名](CHARACTER_SETS.md)、jis0208、jis0213、unicode または all（全一覧、新規フォルダ）。既存ファイルは置換しない。
 - `--log` TXT、`--csv-log` CSV、`--pdf` PDF の各出力パス。`--details` で TXT/CSV に明細を追加。`--excel-safe`、`--anonymous`、`--pdf-limit 500` は [記録仕様](REPORT_FORMAT.md) を参照。`--quiet` で通常診断を抑制または `--verbose` で最大500件の明細を stderr に表示。照会結果とヘルプは stdout。`--version` と `--help` も利用可能。`--packed` と `--args-file` は [GUI 生成用](GUI_MANUAL.md)。
 - 標準診断と照会出力は UTF-8。変換データは指定バイト列。PowerShell の版によってパイプやリダイレクトで再符号化されるため、ファイル指定または cmd で `JisDegradation.exe convert --input - --output - --input-encoding cp932 < in.txt > out.txt`。stdout は一旦 TEMP に保存して変換成功後に送る。シェルは実行前に出力を切り詰め得る。送信開始後の切断や Ctrl+C では既送信部分を取り消せない。
@@ -38,7 +40,7 @@ $exe = '.\JisDegradation.Cli.exe'
 |0|成功、検証警告のみ、またはスキップ|
 |1|代替・削除あり（--warnings-as-success で 0）|
 |2|引数・設定|
-|3|マップ|
+|3|マップ（`filter-map` で絞り込み後0件を含む）|
 |4|入力・復号|
 |5|縮退不能で中断|
 |6|出力・保存|

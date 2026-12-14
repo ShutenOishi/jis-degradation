@@ -112,6 +112,23 @@ namespace JisDegradation.Core
         /// <summary>Windows-31J の符号を上位バイト先頭の整数として受け取る。未定義なら -1。</summary>
         public static int Decode932(int code) => (uint)code < 65536 ? Decode[code] - 1 : -1;
 
+        /// <summary>1トークンが Windows-31J (CP932) の復号で到達可能か。</summary>
+        public static bool CanDecode932(string token)
+        {
+            if (string.IsNullOrEmpty(token) || token.Length != 1) return false;
+            char c = token[0];
+            return !char.IsSurrogate(c) && DecodeCodes.ContainsKey(c);
+        }
+
+        /// <summary>1トークンが指定の入力符号化の復号・トークン化で到達可能か。</summary>
+        public static bool CanReachFrom(TextEncoding inputEncoding, string token)
+        {
+            if (!Enum.IsDefined(typeof(TextEncoding), inputEncoding))
+                throw new ArgumentOutOfRangeException(nameof(inputEncoding));
+            if (!CharacterSetValidator.IsToken(token)) return false;
+            return inputEncoding == TextEncoding.Cp932 ? CanDecode932(token) : true;
+        }
+
         // Only the inspector and exporter need Unicode properties.
         private static class Properties
         {

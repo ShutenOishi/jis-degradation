@@ -126,6 +126,18 @@ try {
     (Find-Widget 'Validate').PerformClick()
     Wait-Widget
     if ((Find-Widget 'MapInfo').Text -notmatch '[0-9A-Fa-f]{64}') { throw 'No map hash' }
+    (Find-Widget 'FilterPreview').PerformClick()
+    Wait-Widget
+    $filterInfo = (Find-Widget 'MapInfo').Text
+    if (!$filterInfo.Contains('残存 2件') -or !$filterInfo.Contains('除去 1件') -or !$filterInfo.Contains('U+20BB7')) {
+        throw ('Filter preview failed ' + $filterInfo)
+    }
+    $guiFiltered = Join-Path $root 'gui-filtered.csv'
+    (Find-Widget 'MapFilterOutput').Text = $guiFiltered
+    (Find-Widget 'FilterExport').PerformClick()
+    Wait-Widget
+    if (!(Test-Path -LiteralPath $guiFiltered)) { throw 'GUI filter export did not create file' }
+    $guiFilteredBytes = [Convert]::ToBase64String([IO.File]::ReadAllBytes($guiFiltered))
     $tabs.SelectedIndex = 5
     (Find-Widget 'Query').Text = '髙'
     (Find-Widget 'Inspect').PerformClick()
@@ -217,6 +229,28 @@ try {
             throw "GUI preview and form differ for $exe"
         }
         [IO.File]::Delete($outFile)
+    }
+
+    # Round-trip the GUI-generated filter-map command on both EXEs.
+    $cmdFiltered = Join-Path $root 'cmd-filtered.csv'
+    (Find-Widget 'External').Checked = $false
+    (Find-Widget 'MapFilterOutput').Text = $cmdFiltered
+    $tabs.SelectedIndex = 7
+    (Find-Widget 'Target').SelectedIndex = 3
+    (Find-Widget 'Dry').Checked = $false
+    foreach ($exe in @($App, $Cli)) {
+        (Find-Widget 'Executable').Text = $exe
+        $preview = (Find-Widget 'Command').Text
+        if (!$preview.Contains('filter-map') -or !$preview.Contains('--input-encoding')) {
+            throw "filter-map preview missing expected arguments: $preview"
+        }
+        $script = $preview + "`r`nexit `$LASTEXITCODE`r`n"
+        [IO.File]::WriteAllText((Join-Path $root 'filter-preview.ps1'), $script, [Text.Encoding]::UTF8)
+        Invoke-Generated 'powershell.exe' '-NoLogo -NoProfile -NonInteractive -File filter-preview.ps1'
+        if ([Convert]::ToBase64String([IO.File]::ReadAllBytes($cmdFiltered)) -cne $guiFilteredBytes) {
+            throw "GUI filter-map preview and form differ for $exe"
+        }
+        [IO.File]::Delete($cmdFiltered)
     }
 }
 finally {

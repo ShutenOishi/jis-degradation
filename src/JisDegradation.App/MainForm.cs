@@ -22,7 +22,8 @@ namespace JisDegradation.App
             files = Box("Inputs", 7), destination = Box("Destination"), inputFolder = Box("FromDirectory"),
             outputFolder = Box("ToDirectory"), patterns = Box("Patterns", 3), excludes = Box("Excludes", 3),
             replacement = Box("Replacement"), log = Box("Log"), csv = Box("Csv"), pdf = Box("Pdf"),
-            mapFile = Box("MapFile"), find = Box("Search"), mapInfo = Box("MapInfo", 7, true),
+            mapFile = Box("MapFile"), find = Box("Search"), mapFilterOutput = Box("MapFilterOutput"),
+            mapInfo = Box("MapInfo", 7, true),
             query = Box("Query"), character = Box("Character", 8, true), results = Box("Results", 12, true),
             executable = Box("Executable"), preview = Box("Command", 6, true);
         private readonly ComboBox input = Combo("InputEncoding", "utf8", "utf8-bom", "cp932"),
@@ -31,8 +32,9 @@ namespace JisDegradation.App
             action = Combo("Action", S("Replace"), S("Abort"), S("Remove")),
             collision = Combo("Collision", S("Fail"), S("Skip"), S("Update")),
             diagnostics = Combo("Diagnostics", S("Verbose"), S("Summary"), S("Quiet")),
+            mapFilterEncoding = Combo("MapFilterEncoding", "cp932", "utf8", "utf8-bom"),
             shell = Combo("Shell", "PowerShell", "cmd.exe"),
-            mode = Combo("Target", S("TextTab"), S("FilesTab"), S("FolderTab")),
+            mode = Combo("Target", S("TextTab"), S("FilesTab"), S("FolderTab"), S("MapFilterTarget")),
             host = Combo("Host", "JisDegradation.Cli.exe", "JisDegradation.exe");
         private readonly CheckBox overwrite = Check("Overwrite"), backup = Check("Backup", true),
             recurse = Check("Recurse"), flatten = Check("Flatten"), keepGoing = Check("Continue"),
@@ -68,6 +70,9 @@ namespace JisDegradation.App
                 Field("MapFile", mapFile, ButtonFor("Browse", () => Pick(mapFile))),
                 header, Field("Search", find),
                 Row(ButtonFor("Validate", ValidateMap), ButtonFor("Export", ExportMap)),
+                Field("MapFilterEncoding", mapFilterEncoding),
+                Field("MapFilterOutput", mapFilterOutput, ButtonFor("Browse", () => PickOutput(mapFilterOutput, ".csv"))),
+                Row(ButtonFor("FilterPreview", FilterMapPreview), ButtonFor("FilterExport", FilterMapExport)),
                 LabelFor("MapInfo"), mapInfo);
             Page("InspectTab", LabelFor("InspectHelp"), Field("Query", query), codepoint,
                 Row(ButtonFor("Inspect", Inspect)), LabelFor("Character"), character);
@@ -108,9 +113,9 @@ namespace JisDegradation.App
             };
             fontPoints.ValueChanged += (s, e) => Font = new Font(Font.FontFamily, (float)fontPoints.Value);
             foreach (var edit in new[] { files, destination, inputFolder, outputFolder, patterns,
-                        excludes, replacement, log, csv, pdf, mapFile, executable, source })
+                        excludes, replacement, log, csv, pdf, mapFile, mapFilterOutput, executable, source })
                 edit.TextChanged += (s, e) => UpdateCommand();
-            foreach (var list in new[] { input, output, set, action, collision, shell, mode, diagnostics })
+            foreach (var list in new[] { input, output, set, action, collision, mapFilterEncoding, shell, mode, diagnostics })
                 list.SelectedIndexChanged += (s, e) => UpdateCommand();
             foreach (var flag in new[] { overwrite, backup, recurse, flatten, keepGoing, external, header,
                         detailed, anonymous, excel, dry, warningsOk })

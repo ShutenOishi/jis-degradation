@@ -1,6 +1,6 @@
 # 変更履歴
 
-## Unreleased
+## 0.6.0 (2026-12-16)
 
 - **【破壊的変更】`convert` 出力先の必須化（P5）**:
   - `--input FILE` または `--input-dir DIR` 指定時は `--output` / `--output-dir` / `--overwrite` の明示を必須化（未指定は終了コード `2`）。標準入力（`--input` 省略または `--input -`）時のみ出力先省略で `stdout` を維持。

@@ -12,7 +12,7 @@ Unicode の異体字などを指定の対応表で一度だけ変換し、出力
 |対応を調べる|character-sets.zip の16一覧と manifest。サンプル CSV は sample-mappings.zip|
 |MJ マップを独自加工・監査する|mj-map.zip（処理済み CSV 21,623件、自己参照込み最小限 2列 CSV `-raw.csv` 31,677件、全 58,862 図形メタデータ CSV `-metadata.csv` 64,200行、重複除去レポート `duplicates-report.md`、検証レポート、CC BY-SA 2.1 JP ライセンス同梱）|
 
-ZIP 名の先頭は `jis-degradation-0.4.0-`。単体 EXE はそれぞれ1ファイルで動く。ダウンロード後に `Get-FileHash .\JisDegradation.Cli.exe` 等で SHA256SUMS.txt と照合する。配布対象と [制約](docs/KNOWN_LIMITATIONS.md) を確認する。
+ZIP 名の先頭は `jis-degradation-0.4.0-`。単体 EXE はそれぞれ1ファイルで動く。ダウンロード後に `scripts/verify-checksums.ps1`、または PowerShell ワンライナー（`Get-Content SHA256SUMS.txt | ForEach-Object { $h,$f=$_ -split '\s+',2; if(Test-Path $f){ (Get-FileHash $f).Hash -eq $h } }`）・Linux (`sha256sum -c SHA256SUMS.txt`) で `SHA256SUMS.txt` と照合する。配布対象と [制約](docs/KNOWN_LIMITATIONS.md) を確認する。
 
 ## 最初の変換
 

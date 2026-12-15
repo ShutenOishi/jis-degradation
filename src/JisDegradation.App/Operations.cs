@@ -322,7 +322,7 @@ namespace JisDegradation.App
                     view.Text = value;
                     if (toText && (code == 0 || code == 1)) outputBytes = data;
                     state.Text = S("Exit") + code + (code == 0 ? "  " + S("Done") : updateResults ? "  " + S("CheckResults") : "  " + S("Error"));
-                    if (view == results || (toText && code > 1)) tabs.SelectedIndex = 6;
+                    if (view == results || (toText && code > 1)) tabs.SelectedTab = resultsTab;
                 };
             });
         }
@@ -339,7 +339,7 @@ namespace JisDegradation.App
             replacement.Enabled = action.SelectedIndex == 0;
             destination.Enabled = outputFolder.Enabled = collision.Enabled = !overwrite.Checked;
             backup.Enabled = overwrite.Checked || collision.SelectedIndex == 2;
-            if (tabs.SelectedIndex != 7) return;
+            if (tabs.SelectedTab != commandTab) return;
             guide.Text = S("Guide");
             try
             {
@@ -619,7 +619,7 @@ namespace JisDegradation.App
         {
             state.Text = S("Error");
             results.Text = ex.Message;
-            tabs.SelectedIndex = 6;
+            tabs.SelectedTab = resultsTab;
         }
     }
 }

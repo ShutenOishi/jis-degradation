@@ -118,11 +118,16 @@ try {
     (Find-Widget 'Convert').PerformClick()
     Wait-Widget
     if ((Find-Widget 'Converted').Text -cne '高') { throw 'Conversion after edit failed' }
-    $tabs.SelectedIndex = 3
+    $expectedTabs = @('TextTab', 'FilesTab', 'FolderTab', 'SettingsTab', 'MapTab', 'ResultsTab', 'InspectTab', 'CommandTab', 'AboutTab')
+    $actualTabs = @($tabs.TabPages | ForEach-Object { $_.Name })
+    if (($actualTabs -join ',') -cne ($expectedTabs -join ',')) {
+        throw ('Unexpected tab order: ' + ($actualTabs -join ','))
+    }
+    $tabs.SelectedTab = $tabs.TabPages['SettingsTab']
     (Find-Widget 'Set').SelectedIndex = 2
     if ((Find-Widget 'Converted').Text.Length) { throw 'Stale result after settings change' }
     (Find-Widget 'Set').SelectedIndex = 0
-    $tabs.SelectedIndex = 4
+    $tabs.SelectedTab = $tabs.TabPages['MapTab']
     (Find-Widget 'Validate').PerformClick()
     Wait-Widget
     if ((Find-Widget 'MapInfo').Text -notmatch '[0-9A-Fa-f]{64}') { throw 'No map hash' }
@@ -141,15 +146,15 @@ try {
     Wait-Widget
     if (!(Test-Path -LiteralPath $guiFiltered)) { throw 'GUI filter export did not create file' }
     $guiFilteredBytes = [Convert]::ToBase64String([IO.File]::ReadAllBytes($guiFiltered))
-    $tabs.SelectedIndex = 5
+    $tabs.SelectedTab = $tabs.TabPages['InspectTab']
     (Find-Widget 'Query').Text = '髙'
     (Find-Widget 'Inspect').PerformClick()
     Wait-Widget
     if ((Find-Widget 'Character').Text -notmatch '9AD9') { throw 'No code point' }
-    $tabs.SelectedIndex = 8
+    $tabs.SelectedTab = $tabs.TabPages['AboutTab']
     (Find-Widget 'FontSize').Value = 14
     if ($form.Font.SizeInPoints -lt 13) { throw 'Font did not change' }
-    $tabs.SelectedIndex = 1
+    $tabs.SelectedTab = $tabs.TabPages['FilesTab']
     $sourcePath = Join-Path $root 'cancel-me.txt'
     $outDir = Join-Path $root 'out'
     [void][IO.Directory]::CreateDirectory($outDir)
@@ -162,7 +167,7 @@ try {
     Wait-Widget
     if (Test-Path -LiteralPath (Join-Path $outDir 'cancel-me.txt')) { throw 'Cancelled output committed' }
 
-    $tabs.SelectedIndex = 2
+    $tabs.SelectedTab = $tabs.TabPages['FolderTab']
     (Find-Widget 'FromDirectory').Text = $root
     (Find-Widget 'ToDirectory').Text = $outDir
     (Find-Widget 'Excludes').Text = '*.tmp'
@@ -172,7 +177,7 @@ try {
     (Find-Widget 'WarningsOk').Checked = $true
     (Find-Widget 'Anonymous').Checked = $true
     (Find-Widget 'Continue').Checked = $true
-    $tabs.SelectedIndex = 7
+    $tabs.SelectedTab = $tabs.TabPages['CommandTab']
     (Find-Widget 'Dry').Checked = $true
     $preview = (Find-Widget 'Command').Text
     foreach ($option in @('JisDegradation.Cli.exe', '--recursive', '--flatten', '--exclude', '*.tmp', '--dry-run',
@@ -181,10 +186,10 @@ try {
     }
     if ($preview.Contains('--verbose')) { throw 'Conflicting diagnostics' }
 
-    $tabs.SelectedIndex = 0
+    $tabs.SelectedTab = $tabs.TabPages['TextTab']
     $difficult = '髙 〓 & echo x >injected & %TEMP% ! ^ $ ` '' " ' + [char]0x2019 + ' $(exit 43) ' + "`r`n" + 'trail\'
     $text.Text = $difficult
-    $tabs.SelectedIndex = 7
+    $tabs.SelectedTab = $tabs.TabPages['CommandTab']
     (Find-Widget 'Dry').Checked = $false
     foreach ($exe in @($App, $Cli)) {
         Test-BrokenPipe $exe
@@ -213,16 +218,17 @@ try {
     (Find-Widget 'Header').Checked = $false
     (Find-Widget 'Replacement').Text = '？'
     (Find-Widget 'Patterns').Text = '*.dat'
-    $tabs.SelectedIndex = 2
+    $tabs.SelectedTab = $tabs.TabPages['FolderTab']
     $runButton = $tabs.SelectedTab.Controls.Find('Run', $true)[0]
     $runButton.PerformClick()
     Wait-Widget
+    if ($tabs.SelectedTab.Name -cne 'ResultsTab') { throw ('Expected auto-switch to ResultsTab, got ' + $tabs.SelectedTab.Name) }
     $reference = [Convert]::ToBase64String([IO.File]::ReadAllBytes($outFile))
     if ($reference -cne [Convert]::ToBase64String($utf8.GetBytes(([char]0xFEFF).ToString() + '山？'))) {
         throw 'Form conversion did not use all selected settings'
     }
     [IO.File]::Delete($outFile)
-    $tabs.SelectedIndex = 7
+    $tabs.SelectedTab = $tabs.TabPages['CommandTab']
     foreach ($exe in @($App, $Cli)) {
         (Find-Widget 'Executable').Text = $exe
         $script = (Find-Widget 'Command').Text + "`r`nexit `$LASTEXITCODE`r`n"
@@ -238,7 +244,7 @@ try {
     $cmdFiltered = Join-Path $root 'cmd-filtered.csv'
     (Find-Widget 'External').Checked = $false
     (Find-Widget 'MapFilterOutput').Text = $cmdFiltered
-    $tabs.SelectedIndex = 7
+    $tabs.SelectedTab = $tabs.TabPages['CommandTab']
     (Find-Widget 'Target').SelectedIndex = 3
     (Find-Widget 'Dry').Checked = $false
     foreach ($exe in @($App, $Cli)) {

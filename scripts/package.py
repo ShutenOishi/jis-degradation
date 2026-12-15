@@ -10,7 +10,8 @@ import subprocess as sp
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
-from zipfile import ZipFile, ZIP_DEFLATED
+from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
+import zlib
 
 from smoke import APP, CLI, ROOT
 
@@ -70,11 +71,28 @@ def verify_howtouse(folder=ROOT):
     )
 
 
+def write_zip_entry(z, file_path, arcname, create_system=None):
+    if arcname.isascii():
+        z.write(file_path, arcname)
+        return
+    zi = ZipInfo.from_file(file_path, arcname)
+    zi.compress_type = ZIP_DEFLATED
+    if create_system is not None:
+        zi.create_system = create_system
+    utf8_name = arcname.encode("utf-8")
+    payload = b"\x01" + struct.pack("<I", zlib.crc32(utf8_name) & 0xFFFFFFFF) + utf8_name
+    zi.extra += struct.pack("<HH", 0x7075, len(payload)) + payload
+    z.writestr(zi, file_path.read_bytes(), compress_type=ZIP_DEFLATED, compresslevel=3)
+
+
 def verify_zip_utf8_member(zip_path, z, member_name, expected_sha256=None):
     info = z.getinfo(member_name)
     if not member_name.isascii():
         assert info.flag_bits & 0x800, f"{zip_path.name}: {member_name} missing UTF-8 flag in central directory"
         expected_raw_name = member_name.encode("utf-8")
+        expected_7075 = b"\x01" + struct.pack("<I", zlib.crc32(expected_raw_name) & 0xFFFFFFFF) + expected_raw_name
+        expected_extra = struct.pack("<HH", 0x7075, len(expected_7075)) + expected_7075
+        assert expected_extra in info.extra, f"{zip_path.name}: {member_name} missing 0x7075 Unicode Path extra field"
         with zip_path.open("rb") as raw:
             raw.seek(info.header_offset)
             sig, _, flags, _, _, _, _, _, _, name_len, _ = struct.unpack("<4sHHHHHIIIHH", raw.read(30))
@@ -170,7 +188,8 @@ def verify_howtouse_zip_roundtrip(folder=ROOT):
         expected_hashes = {doc: digest(folder / doc) for doc in HOWTO}
         with ZipFile(sample_zip, "x", ZIP_DEFLATED, compresslevel=3) as z:
             for doc in sorted(HOWTO):
-                z.write(folder / doc, doc)
+                # Force create_system=0 to also exercise Windows-created ZIP extraction under Linux unzip.
+                write_zip_entry(z, folder / doc, doc, create_system=0)
         with ZipFile(sample_zip) as z:
             for doc in HOWTO:
                 verify_zip_utf8_member(sample_zip, z, doc, expected_hashes[doc])
@@ -279,7 +298,7 @@ def package():
     def archive(suffix, contents):
         with ZipFile(DIST / (PREFIX + suffix + ".zip"), "x", ZIP_DEFLATED, compresslevel=3) as z:
             for name, file in sorted(contents.items()):
-                z.write(file, name)
+                write_zip_entry(z, file, name)
 
     archive("windows", {**common, **samples, APP: DIST / APP, CLI: DIST / CLI})
     archive("cli-win-x64", {**common, **samples, CLI: DIST / CLI})

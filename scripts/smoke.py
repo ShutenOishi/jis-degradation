@@ -58,6 +58,18 @@ def test(exe, work):
     flags = set(re.findall(r"--[a-z-]+", help_text.decode()))
     manual = (ROOT / "docs/CLI_REFERENCE.md").read_text("utf8")
     assert all(flag in manual for flag in flags), flags
+    help_lines = help_text.decode().splitlines()
+    commands = set()
+    for line in help_lines:
+        m = re.match(r"^([a-z][a-z-]+)\s", line)
+        if m:
+            commands.add(m.group(1))
+            for extra in re.findall(r"\s\|\s+([a-z][a-z-]+)(?=\s|$)", line):
+                commands.add(extra)
+    assert commands, "No commands extracted from help"
+    for guide in ("HowToUse.ja.txt", "HowToUse.en.txt"):
+        body = (ROOT / guide).read_text("utf-8-sig")
+        assert all(re.search(rf"(?<![A-Za-z0-9-]){re.escape(c)}(?![A-Za-z0-9-])", body) for c in commands), (guide, commands)
     run("export-map", "--output", "map.csv")
     assert (work / "map.csv").read_bytes() == (ROOT / "data/mappings/builtin.csv").read_bytes()
     assert "髙" in run("validate-map", "--map", "map.csv", "--map-header").decode()

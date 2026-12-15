@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess as sp
 import sys
@@ -19,6 +20,54 @@ PREFIX = "jis-degradation-" + VERSION + "-"
 PACKAGE = f"JisDegradation.Core.{VERSION}.nupkg"
 TFMS = ("net48", "netstandard2.0", "net10.0")
 RUNTIME = "10.0.16"
+HOWTO_JA = "HowToUse.ja.txt"
+HOWTO_EN = "HowToUse.en.txt"
+HOWTO = (HOWTO_JA, HOWTO_EN)
+HOWTO_COMMANDS = (
+    "convert", "convert-text", "validate-map", "filter-map",
+    "inspect-char", "export-map", "export-charset", "version", "help",
+)
+
+
+def verify_howtouse(folder=ROOT):
+    if not __debug__:
+        sys.exit("Assertions required")
+    assert all(name.isascii() for name in HOWTO)
+    sections = {}
+    for name in HOWTO:
+        path = folder / name
+        assert path.is_file(), f"Missing {path}"
+        raw = path.read_bytes()
+        assert raw.startswith(b"\xef\xbb\xbf"), f"{name} must be UTF-8 with BOM"
+        assert b"\x00" not in raw, f"{name} contains NUL byte"
+        assert b"\r\n" in raw and b"\n" not in raw.replace(b"\r\n", b""), f"{name} must use CRLF line endings"
+        text = raw.decode("utf-8-sig")
+        header_label = "対象バージョン:" if name == HOWTO_JA else "Target version:"
+        assert f"{header_label} v{VERSION}\r\n" in text, f"{name} header version mismatch (expected v{VERSION})"
+        other = HOWTO_EN if name == HOWTO_JA else HOWTO_JA
+        assert other in text, f"{name} must reference {other}"
+        for pattern in (
+            r"jis-degradation-(\d+\.\d+\.\d+)-",
+            r"JisDegradation\.Core\.(\d+\.\d+\.\d+)\.nupkg",
+            r"releases/tag/v(\d+\.\d+\.\d+)",
+            r"tree/v(\d+\.\d+\.\d+)/docs",
+            r"KNOWN_LIMITATIONS\.md[^\r\n]*v(\d+\.\d+\.\d+)",
+        ):
+            found = re.findall(pattern, text)
+            assert found, f"{name} missing expected version reference for {pattern}"
+            assert set(found) == {VERSION}, f"{name} stale version in {pattern}: {found} != {VERSION}"
+        for cmd in HOWTO_COMMANDS:
+            assert re.search(rf"(?<![A-Za-z0-9-]){re.escape(cmd)}(?![A-Za-z0-9-])", text), (
+                f"{name} missing CLI command: {cmd}"
+            )
+        secs = re.findall(r"^\[(\d+)\] ", text, flags=re.MULTILINE)
+        assert secs == [str(i) for i in range(1, len(secs) + 1)] and len(secs) >= 8, (
+            f"{name} invalid section numbering: {secs}"
+        )
+        sections[name] = secs
+    assert sections[HOWTO_JA] == sections[HOWTO_EN], (
+        f"Section mismatch: {sections}"
+    )
 
 
 def digest(path):
@@ -104,8 +153,9 @@ def sbom():
 def package():
     if not __debug__:
         sys.exit("Assertions required")
+    verify_howtouse(ROOT)
     files = dict(library_paths())
-    common = {p: ROOT / p for p in ("LICENSE", "README.md", "README.en.md", "CHANGELOG.md", "THIRD-PARTY-NOTICES.md",
+    common = {p: ROOT / p for p in ("LICENSE", "README.md", "README.en.md", *HOWTO, "CHANGELOG.md", "THIRD-PARTY-NOTICES.md",
                                      "data/NOTICES.md", "data/sources.json", "data/charsets/manifest.json",
                                      "fonts/OFL.txt", "fonts/NOTICES.md")}
     for folder, mask in [("docs", "*.md"), ("benchmarks", "*.json"), ("licenses", "*.TXT"), ("data/mappings", "*.csv")]:
@@ -122,8 +172,11 @@ def package():
     def archive(suffix, contents):
         with ZipFile(DIST / (PREFIX + suffix + ".zip"), "x", ZIP_DEFLATED, compresslevel=3) as z:
             for name, file in sorted(contents.items()):
+                assert name.isascii(), f"ZIP entry name must be ASCII: {name}"
                 z.write(file, name)
 
+    for doc in HOWTO:
+        shutil.copyfile(ROOT / doc, DIST / doc)
     archive("windows", {**common, **samples, APP: DIST / APP, CLI: DIST / CLI})
     archive("cli-win-x64", {**common, **samples, CLI: DIST / CLI})
     archive("sdk", {**common, **sdk, **files})
@@ -135,20 +188,25 @@ def package():
     with (DIST / "SHA256SUMS.txt").open("x", encoding="ascii", newline="\n") as sums:
         for f in sorted(DIST.iterdir()):
             if f.name != "SHA256SUMS.txt":
+                assert f.name.isascii(), f"Release asset name must be ASCII: {f.name}"
                 print(digest(f), " " + f.name, file=sums)
     verify(DIST)
+    for doc in HOWTO:
+        assert digest(DIST / doc) == digest(ROOT / doc), doc
     sdk_check()
 
 
 def verify(folder):
     if not __debug__:
         sys.exit("Assertions required")
-    names = {APP, CLI, PACKAGE, "sample-report.pdf", "sbom.cdx.json"}
+    names = {APP, CLI, PACKAGE, *HOWTO, "sample-report.pdf", "sbom.cdx.json"}
     names.update(PREFIX + s + ".zip" for s in ("windows", "cli-win-x64", "sdk", "character-sets", "sample-mappings"))
+    assert all(n.isascii() for n in names)
     sums = (folder / "SHA256SUMS.txt").read_text("ascii").splitlines()
     expected = {s[66:]: s[:64] for s in sums}
     assert len(sums) == len(names) and names == expected.keys()
     assert {p.name for p in folder.iterdir()} == names | {"SHA256SUMS.txt"}
+    verify_howtouse(folder)
     libraries = {}
     for name in sorted(names):
         path = folder / name
@@ -163,6 +221,7 @@ def verify(folder):
             with ZipFile(path) as z:
                 assert z.testzip() is None and len(set(z.namelist())) == len(z.namelist())
                 members = set(z.namelist())
+                assert all(m.isascii() for m in members), f"{name} contains non-ASCII member"
                 if name == PACKAGE:
                     assert ET.fromstring(z.read("JisDegradation.Core.nuspec")).findtext(".//{*}version") == VERSION
                     assert {"LICENSE", "NOTICES.md", "data/manifest.json", "README.md"} <= members
@@ -181,6 +240,10 @@ def verify(folder):
                     for table, checksum in manifest["csvSha256"].items():
                         with z.open("character-sets/" + table) as csv:
                             assert hash_stream(csv) == checksum
+                if name.endswith(("windows.zip", "cli-win-x64.zip", "sdk.zip")):
+                    for doc in HOWTO:
+                        with z.open(doc) as f:
+                            assert hash_stream(f) == expected[doc], (name, doc)
                 if name.endswith(("windows.zip", "cli-win-x64.zip")):
                     for exe in ([APP, CLI] if name.endswith("windows.zip") else [CLI]):
                         with z.open(exe) as f:
@@ -192,7 +255,10 @@ def verify(folder):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) == 2:
+    if len(sys.argv) == 2 and sys.argv[1] == "--check-howtouse":
+        verify_howtouse(ROOT)
+        print(f"Verified {', '.join(HOWTO)} for v{VERSION}")
+    elif len(sys.argv) == 2:
         verify(Path(sys.argv[1]))
     else:
         package()

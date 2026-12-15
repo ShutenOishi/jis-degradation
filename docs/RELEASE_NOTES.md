@@ -17,7 +17,9 @@ Windows x64 向け。両 CLI は同じ引数で、複数ファイル、フォル
 |jis-degradation-0.2.2-character-sets.zip|全16一覧・manifest・列定義|
 |jis-degradation-0.2.2-sample-mappings.zip|ヘッダー有無のサンプルと仕様|
 |sample-report.pdf|合成入力による帳票|
+|HowToUse.ja.txt|日本語版使い方ガイド（UTF-8 BOM 付き・CRLF）。単体 EXE 利用者向け|
+|HowToUse.en.txt|英語版使い方ガイド（UTF-8 BOM 付き・CRLF）。単体 EXE 利用者向け|
 |sbom.cdx.json|CycloneDX 形式の構成情報|
-|SHA256SUMS.txt|他の添付10点のハッシュ|
+|SHA256SUMS.txt|他の添付12点のハッシュ|
 
-[使い方](https://github.com/ShutenOishi/jis-degradation/blob/v0.2.2/README.md) ・ [変更履歴](https://github.com/ShutenOishi/jis-degradation/blob/v0.2.2/CHANGELOG.md) ・ [測定結果](https://github.com/ShutenOishi/jis-degradation/blob/v0.2.2/docs/BENCHMARKS.md) ・ [制約](https://github.com/ShutenOishi/jis-degradation/blob/v0.2.2/docs/KNOWN_LIMITATIONS.md) ・ [第三者資料](https://github.com/ShutenOishi/jis-degradation/blob/v0.2.2/THIRD-PARTY-NOTICES.md)
+[HowToUse.ja.txt](https://github.com/ShutenOishi/jis-degradation/blob/v0.2.2/HowToUse.ja.txt) ・ [HowToUse.en.txt](https://github.com/ShutenOishi/jis-degradation/blob/v0.2.2/HowToUse.en.txt) ・ [概要 (README)](https://github.com/ShutenOishi/jis-degradation/blob/v0.2.2/README.md) ・ [変更履歴](https://github.com/ShutenOishi/jis-degradation/blob/v0.2.2/CHANGELOG.md) ・ [測定結果](https://github.com/ShutenOishi/jis-degradation/blob/v0.2.2/docs/BENCHMARKS.md) ・ [制約](https://github.com/ShutenOishi/jis-degradation/blob/v0.2.2/docs/KNOWN_LIMITATIONS.md) ・ [第三者資料](https://github.com/ShutenOishi/jis-degradation/blob/v0.2.2/THIRD-PARTY-NOTICES.md)

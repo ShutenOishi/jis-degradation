@@ -556,6 +556,8 @@ version | --version | help | --help    [--quiet | --summary | --verbose]
             else WriteText(output);
         }
         return 0;
+    }
+
     private static int ProfileCommand(Arguments a,Stream output,TextWriter error,CancellationToken cancel)
     {
         cancel.ThrowIfCancellationRequested();

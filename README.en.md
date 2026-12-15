@@ -7,7 +7,7 @@ Convert Unicode text with a one-pass mapping (self-references are excluded and n
 - For interactive use on x64 Windows, open JisDegradation.exe from the Windows ZIP. This Japanese Forms UI (with JSON settings profile save/load and map diagnostics kind filter) and its compatibility CLI require .NET Framework 4.8 or later.
 - For batch processing, choose JisDegradation.Cli.exe or the cli-win-x64 ZIP. It is a self-contained Native AOT executable (no .NET runtime required) supporting deterministic multi-file parallelism (`--jobs N`) and strict map validation (`validate-map --strict`). Both command lines accept the same options.
 - For C#, use the SDK ZIP with DLLs, XML documentation and a consumer sample, or install the Core nupkg from a local source. Core targets net48, netstandard2.0 and net10.0. Reporting targets net48 and net10.0.
-- The character-sets ZIP contains 16 CSV files and a manifest. The sample-mappings ZIP includes sample CSVs and the MJ degradation map CSV (`mj-degradation-1.2.0.csv`). Check downloads against SHA256SUMS.txt.
+- The character-sets ZIP contains 16 CSV files and a manifest. The sample-mappings ZIP includes sample CSVs and the MJ degradation map CSV (`mj-degradation-1.2.0.csv`). The dedicated MJ map ZIP (`jis-degradation-0.4.0-mj-map.zip`) bundles the minimal CSV (21,623 entries), raw CSV (31,677 entries including self-references), full metadata CSV (64,200 rows across all 58,862 MJ glyphs), validation/duplicate reports, and CC BY-SA 2.1 JP license texts for standalone reuse. Check downloads against SHA256SUMS.txt.
 
 ```powershell
 .\JisDegradation.Cli.exe convert --input input.txt --input-encoding utf8 --output new.txt --output-encoding utf8-bom --charset jis0213 --map builtin --on-unmappable abort

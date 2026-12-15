@@ -61,6 +61,13 @@ SOURCE_ORIGINS = (
     "対応する互換漢字",
 )
 
+ORIGIN_SHORT_LABELS = {
+    "実装したUCS": "UCS",
+    "実装したMoji_JohoコレクションIVS": "IVS",
+    "実装したSVS": "SVS",
+    "対応する互換漢字": "互換漢字",
+}
+
 U_PLUS_RE = re.compile(r"^U\+([0-9A-F]{4,6})$")
 VS_SEQ_RE = re.compile(r"^([0-9A-F]{4,6})_([0-9A-F]{4,6})$")
 COL_REF_RE = re.compile(r"^([A-Z]+)")
@@ -689,12 +696,195 @@ def generate_all(
         "conflicts_rows": len(conflicts_rows),
     }
 
+    # Step 7: Raw minimal 2-column CSV (U1=A: unique pairs including self-refs, exact duplicates collapsed)
+    raw_entries: List[Tuple[str, str]] = sorted(
+        ((src, dst) for src, (dst, _) in non_conflicting.items()),
+        key=lambda pair: (tuple(ord(c) for c in pair[0]), tuple(ord(c) for c in pair[1])),
+    )
+    raw_csv_bytes = render_csv_bytes(["縮退元", "縮退先"], raw_entries)
+    raw_csv_sha256 = sha256_bytes(raw_csv_bytes)
+
+    # Step 8: Track exact duplicate pairs and representative candidate (deterministic: sorted by mj_name, origin order)
+    origin_order = {name: idx for idx, name in enumerate(SOURCE_ORIGINS)}
+    duplicate_groups: List[dict] = []
+    duplicate_dropped_info: Dict[Tuple[str, str, str, str], Candidate] = {}
+    for (src, dst) in sorted(pair_sources.keys(), key=lambda pair: (tuple(ord(c) for c in pair[0]), tuple(ord(c) for c in pair[1]))):
+        cands = pair_sources[(src, dst)]
+        if len(cands) <= 1:
+            continue
+        ordered = sorted(cands, key=lambda c: (c.mj_name, origin_order.get(c.origin, 99)))
+        kept = ordered[0]
+        dropped = ordered[1:]
+        for d in dropped:
+            duplicate_dropped_info[(d.mj_name, d.origin, d.source, d.target)] = kept
+        duplicate_groups.append(
+            {
+                "source": src,
+                "target": dst,
+                "is_self_ref": src == dst,
+                "total_count": len(ordered),
+                "dropped_count": len(dropped),
+                "kept": kept,
+                "dropped": dropped,
+            }
+        )
+
+    # Step 9: Rich metadata CSV (U2=A / R1: all 58,862 MJ glyphs expanded by source candidate, 10 columns, U6=A)
+    metadata_rows: List[List[str]] = []
+    metadata_status_counts: Counter = Counter()
+    for mj in joined_keys:
+        m_entry = mjsu_records[mj]
+        biko = str(m_entry.get("備考") or "").strip()
+        dst_info = m_entry["変換先"]
+        dst_ucs_raw = dst_info.get("UCS")
+        dst_ucs = str(dst_ucs_raw).strip() if dst_ucs_raw is not None else ""
+        dst_jis = str(dst_info.get("JIS X 0213") or "").strip()
+
+        info = mji_records[mj]
+        mji_sources: List[Tuple[str, str]] = []
+        if info["実装したUCS"]:
+            s, _ = parse_u_plus(info["実装したUCS"], context=f"MJI {mj} 実装したUCS")
+            if s is not None:
+                mji_sources.append((s, "実装したUCS"))
+        if info["実装したMoji_JohoコレクションIVS"]:
+            ivs_list, _ = parse_vs_cell(info["実装したMoji_JohoコレクションIVS"], kind="IVS", context=f"MJI {mj} IVS")
+            for s in ivs_list:
+                mji_sources.append((s, "実装したMoji_JohoコレクションIVS"))
+        if info["実装したSVS"]:
+            svs_list, _ = parse_vs_cell(info["実装したSVS"], kind="SVS", context=f"MJI {mj} SVS")
+            for s in svs_list:
+                mji_sources.append((s, "実装したSVS"))
+        if info["対応する互換漢字"]:
+            s, _ = parse_u_plus(info["対応する互換漢字"], context=f"MJI {mj} 対応する互換漢字")
+            if s is not None:
+                mji_sources.append((s, "対応する互換漢字"))
+
+        # Determine target status
+        if not dst_ucs or biko == "候補なし" or dst_ucs == PLACEHOLDER_UCS:
+            if biko == "候補なし":
+                status = "excluded_no_candidate"
+                reason_ja = "縮退候補なし（MJSU 備考: 候補なし）"
+            elif dst_ucs == PLACEHOLDER_UCS:
+                status = "excluded_placeholder"
+                reason_ja = "単一変換先なし（MJSU 変換先 U+FF3F / 別紙参照）"
+            else:
+                status = "excluded_no_candidate"
+                reason_ja = "縮退先未定義"
+            rows_to_emit = mji_sources if mji_sources else [("", "")]
+            for src_str, orig in rows_to_emit:
+                metadata_rows.append(
+                    [
+                        mj,
+                        src_str,
+                        format_codepoints(src_str),
+                        ORIGIN_SHORT_LABELS.get(orig, ""),
+                        "",
+                        dst_ucs,
+                        dst_jis,
+                        biko,
+                        status,
+                        reason_ja,
+                    ]
+                )
+                metadata_status_counts[status] += 1
+            continue
+
+        target_str, _ = parse_u_plus(dst_ucs, context=f"MJSU {mj} target")
+        assert target_str is not None
+
+        if not mji_sources:
+            status = "excluded_no_source"
+            metadata_rows.append(
+                [
+                    mj,
+                    "",
+                    "",
+                    "",
+                    target_str,
+                    dst_ucs,
+                    dst_jis,
+                    biko,
+                    status,
+                    "縮退元の符号化表現なし（実装UCS/IVS/SVS/互換漢字がいずれも空欄）",
+                ]
+            )
+            metadata_status_counts[status] += 1
+            continue
+
+        for src_str, orig in mji_sources:
+            short_orig = ORIGIN_SHORT_LABELS.get(orig, orig)
+            dup_key = (mj, orig, src_str, target_str)
+            if dup_key in duplicate_dropped_info:
+                kept = duplicate_dropped_info[dup_key]
+                kept_orig = ORIGIN_SHORT_LABELS.get(kept.origin, kept.origin)
+                status = "excluded_duplicate"
+                kind_note = "自己参照ペアの重複" if src_str == target_str else "縮退ペアの重複"
+                reason_ja = f"完全重複のため集約（{kind_note}。代表: {kept.mj_name} [{kept_orig}]）"
+            elif src_str not in non_conflicting:
+                status = "excluded_conflict"
+                reason_ja = "未解決競合のため除外"
+            elif src_str == target_str:
+                status = "excluded_self_ref"
+                reason_ja = "自己参照（縮退元と縮退先が同一）"
+            else:
+                status = "adopted"
+                reason_ja = ""
+            metadata_rows.append(
+                [
+                    mj,
+                    src_str,
+                    format_codepoints(src_str),
+                    short_orig,
+                    target_str,
+                    dst_ucs,
+                    dst_jis,
+                    biko,
+                    status,
+                    reason_ja,
+                ]
+            )
+            metadata_status_counts[status] += 1
+
+    metadata_csv_bytes = render_csv_bytes(
+        [
+            "MJ文字図形名",
+            "縮退元",
+            "縮退元コードポイント",
+            "縮退元種別",
+            "縮退先",
+            "縮退先コードポイント",
+            "縮退先JISX0213",
+            "備考",
+            "採用状態",
+            "除外理由",
+        ],
+        metadata_rows,
+    )
+    metadata_csv_sha256 = sha256_bytes(metadata_csv_bytes)
+
+    stats["raw_csv_rows"] = len(raw_entries)
+    stats["raw_csv_size"] = len(raw_csv_bytes)
+    stats["raw_csv_sha256"] = raw_csv_sha256
+    stats["metadata_csv_rows"] = len(metadata_rows)
+    stats["metadata_csv_size"] = len(metadata_csv_bytes)
+    stats["metadata_csv_sha256"] = metadata_csv_sha256
+    stats["metadata_status_counts"] = dict(metadata_status_counts)
+    stats["duplicate_pair_groups"] = len(duplicate_groups)
+    stats["duplicate_self_ref_dropped"] = sum(g["dropped_count"] for g in duplicate_groups if g["is_self_ref"])
+    stats["duplicate_non_self_ref_dropped"] = sum(g["dropped_count"] for g in duplicate_groups if not g["is_self_ref"])
+
     report_md = render_validation_report(stats)
+    duplicates_md = render_duplicates_report(stats, duplicate_groups)
+    zip_readme_bytes = UTF8_BOM + render_mj_zip_readme(stats).replace("\n", "\r\n").encode("utf-8")
     return {
         "csv_bytes": csv_bytes,
+        "raw_csv_bytes": raw_csv_bytes,
+        "metadata_csv_bytes": metadata_csv_bytes,
         "conflicts_bytes": conflicts_bytes,
         "excluded_bytes": excluded_bytes,
         "report_md": report_md,
+        "duplicates_md": duplicates_md,
+        "zip_readme_bytes": zip_readme_bytes,
         "stats": stats,
     }
 
@@ -789,6 +979,128 @@ def render_validation_report(s: dict) -> str:
     return "\n".join(lines)
 
 
+def render_duplicates_report(s: dict, groups: Sequence[dict]) -> str:
+    total_dropped = s["duplicate_collapsed_count"]
+    self_dropped = s["duplicate_self_ref_dropped"]
+    non_self_dropped = s["duplicate_non_self_ref_dropped"]
+    pair_groups = s["duplicate_pair_groups"]
+
+    origin_pair_counts: Counter = Counter()
+    for g in groups:
+        kept_o = ORIGIN_SHORT_LABELS.get(g["kept"].origin, g["kept"].origin)
+        for d in g["dropped"]:
+            drop_o = ORIGIN_SHORT_LABELS.get(d.origin, d.origin)
+            origin_pair_counts[(kept_o, drop_o)] += 1
+
+    lines = [
+        "# MJ縮退マップ 1.2.0 重複除去レポート",
+        "",
+        "## 1. 概要",
+        "",
+        "最小限 2 列 CSV（`mj-degradation-1.2.0-raw.csv`）および内蔵マップ CSV（`mj-degradation-1.2.0.csv`）では、"
+        "公式データ（`MJSU.1.2.0.json` + `mji.00602.xlsx`）から抽出した 4 項目（`実装したUCS`、`実装したMoji_JohoコレクションIVS`、"
+        "`実装したSVS`、`対応する互換漢字`）のうち、同一 `(縮退元, 縮退先)` ペアとなる完全重複を集約し、各ペア 1 件のみを残しています。",
+        "",
+        "- **抽出候補総数**: " + f"{s['raw_candidates_total']:,} 件",
+        "- **一意 `(縮退元, 縮退先)` ペア数（`mj-degradation-1.2.0-raw.csv` 行数）**: " + f"{s['raw_csv_rows']:,} 件",
+        f"- **除去した完全重複件数（合計）**: **{total_dropped:,} 件**（{pair_groups:,} 個の `(縮退元, 縮退先)` ペアに分布）",
+        f"  - うち自己参照ペア（`縮退元 == 縮退先`）の重複: **{self_dropped:,} 件**",
+        f"  - うち非自己参照ペア（`縮退元 != 縮退先`）の重複: **{non_self_dropped:,} 件**",
+        "",
+        "## 2. メタデータ CSV との対応",
+        "",
+        "- `mj-degradation-1.2.0-metadata.csv` の `採用状態` 列で **`excluded_duplicate`** を抽出すると、"
+        f"本レポートの「除去した重複出典」と **1 対 1（計 {total_dropped:,} 行）** で完全一致します。",
+        "- 代表行（各重複ペアで 1 件残した行）は `MJ文字図形名` 昇順・取得項目優先順（`UCS` → `IVS` → `SVS` → `互換漢字`）で決定論的に選定され、"
+        "メタデータ CSV 上では非自己参照なら `adopted`、自己参照なら `excluded_self_ref` として記録されています。",
+        "- メタデータ CSV の `除外理由` 列には代表行の `MJ文字図形名` と `縮退元種別` が明記されています。",
+        "",
+        "## 3. 取得項目組み合わせ別の重複件数",
+        "",
+        "| 代表側の縮退元種別 | 除去側の縮退元種別 | 除去件数 |",
+        "| --- | --- | ---: |",
+    ]
+    for (ko, do), cnt in sorted(origin_pair_counts.items()):
+        lines.append(f"| {ko} | {do} | {cnt:,} |")
+    lines.extend(
+        [
+            "",
+            "## 4. 重複ペア全件一覧",
+            "",
+            "| # | 縮退元 | 縮退元コードポイント | 縮退先 | 縮退先コードポイント | 区分 | 総出現 | 除去数 | 代表（残存） | 除去した重複出典（`excluded_duplicate` 対応） |",
+            "| ---: | --- | --- | --- | --- | --- | ---: | ---: | --- | --- |",
+        ]
+    )
+    for idx, g in enumerate(groups, start=1):
+        src = g["source"]
+        dst = g["target"]
+        kind = "自己参照" if g["is_self_ref"] else "非自己参照"
+        kept = g["kept"]
+        kept_o = ORIGIN_SHORT_LABELS.get(kept.origin, kept.origin)
+        kept_label = f"`{kept.mj_name}` ({kept_o})"
+        dropped_labels = "<br>".join(
+            f"`{d.mj_name}` ({ORIGIN_SHORT_LABELS.get(d.origin, d.origin)} / {d.biko})"
+            for d in g["dropped"]
+        )
+        lines.append(
+            f"| {idx} | {src} | `{format_codepoints(src)}` | {dst} | `{format_codepoints(dst)}` | "
+            f"{kind} | {g['total_count']} | {g['dropped_count']} | {kept_label} | {dropped_labels} |"
+        )
+    lines.append("")
+    return "\n".join(lines)
+
+
+def render_mj_zip_readme(s: dict) -> str:
+    return f"""==============================================================================
+MJ 縮退マップ 1.2.0 専用データパック (jis-degradation-mj-map)
+==============================================================================
+
+本 ZIP には、公式「MJ 縮退マップ 一意な変換表 Ver.1.2.0」（MJSU.1.2.0.json）および
+「MJ 文字情報一覧表 Ver.006.02」（mji.00602.xlsx）から決定論的に生成した
+用途別 3 種類の CSV と検証・重複レポート一式を収録しています。
+
+[1] 収録 CSV 3 点の使い分け（取り違えにご注意ください）
+------------------------------------------------------------------------------
+1. mj-degradation-1.2.0.csv  ({s['final_rows']:,} 行 / 2 列: 縮退元,縮退先)
+   - 用途: 変換実行向けの処理済み内蔵マップ CSV（builtin と完全同一バイト列）。
+   - --map / validate-map / filter-map へそのまま指定可能（validate-map --strict で 0 警告）。
+   - 自己参照（{s['self_mapping_count']:,} 件）および完全重複（{s['duplicate_collapsed_count']:,} 件）は除外済み。
+
+2. mj-degradation-1.2.0-raw.csv  ({s['raw_csv_rows']:,} 行 / 2 列: 縮退元,縮退先)
+   - 用途: 自己参照（{s['self_mapping_count']:,} 件）を含む「素の最小限 2 列 CSV」。
+   - --map / validate-map / filter-map へそのまま指定して独自加工が可能。
+   - 既定の validate-map / filter-map は自己参照を自動除外します。
+     * 自己参照を残したまま絞り込む場合:
+         JisDegradation.Cli.exe filter-map --map mj-degradation-1.2.0-raw.csv --keep-self-ref --source-range cp932 --output custom.csv
+     * 自己参照を除外しつつ厳格検証（終了コード 0）する場合:
+         JisDegradation.Cli.exe validate-map --map mj-degradation-1.2.0-raw.csv --hide-excluded-self-ref --strict
+   - 完全重複 {s['duplicate_collapsed_count']:,} 件は集約済み。内訳は duplicates-report.md を参照。
+
+3. mj-degradation-1.2.0-metadata.csv  ({s['metadata_csv_rows']:,} 行 / 10 列)
+   - 用途: 全 {s['joined_total']:,} MJ 文字図形（候補なし・別紙参照・自己参照・重複を含む）の
+     監査・調査・独自抽出用メタデータ CSV。
+   - 列構成: MJ文字図形名, 縮退元, 縮退元コードポイント, 縮退元種別, 縮退先,
+     縮退先コードポイント, 縮退先JISX0213, 備考, 採用状態, 除外理由
+   - ※ 10 列形式のため --map へ直接指定できません（指定時は終了コード 3 で拒否）。
+   - 採用状態 == adopted ({s['metadata_status_counts'].get('adopted', 0):,} 行) は mj-degradation-1.2.0.csv と 1 対 1 一致。
+   - 採用状態 == excluded_duplicate ({s['metadata_status_counts'].get('excluded_duplicate', 0):,} 行) は duplicates-report.md と 1 対 1 一致。
+
+[2] 検証・監査ドキュメント
+------------------------------------------------------------------------------
+- validation-report.md : 公式入力 SHA-256・結合・抽出・除外・JIS 範囲検証レポート
+- duplicates-report.md : 最小限 CSV で集約した完全重複 {s['duplicate_collapsed_count']:,} 件の全件一覧・出典追跡
+- conflicts.csv        : 競合一覧（{s['conflicts_rows']:,} 行）
+- excluded.csv         : 除外候補一覧（{s['excluded_rows']:,} 行）
+
+[3] ライセンス・出典
+------------------------------------------------------------------------------
+- MJ 縮退マップ CSV および検証・重複・除外データ: CC BY-SA 2.1 JP（licenses/CC-BY-SA-2.1-JP.txt）
+- 出典: 独立行政法人情報処理推進機構（IPA） / 一般社団法人文字情報技術促進協議会
+  （詳細は THIRD-PARTY-NOTICES.md を参照）
+- プログラム・再生成スクリプト本体: MIT License（LICENSE）
+"""
+
+
 def download_official_files(cache_dir: Path) -> Tuple[Path, Path]:
     """Download official MJSU and MJI files into cache_dir."""
     cache_dir.mkdir(parents=True, exist_ok=True)
@@ -851,6 +1163,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     out_csv: Path = args.out_csv
     report_dir: Path = args.report_dir
+    raw_csv_path = report_dir / "mj-degradation-1.2.0-raw.csv"
+    metadata_csv_path = report_dir / "mj-degradation-1.2.0-metadata.csv"
+    duplicates_path = report_dir / "duplicates-report.md"
+    zip_readme_path = report_dir / "README.txt"
     conflicts_path = report_dir / "conflicts.csv"
     excluded_path = report_dir / "excluded.csv"
     report_path = report_dir / "validation-report.md"
@@ -859,6 +1175,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         mismatches = []
         for path, expected in (
             (out_csv, result["csv_bytes"]),
+            (raw_csv_path, result["raw_csv_bytes"]),
+            (metadata_csv_path, result["metadata_csv_bytes"]),
+            (duplicates_path, result["duplicates_md"].encode("utf-8")),
+            (zip_readme_path, result["zip_readme_bytes"]),
             (conflicts_path, result["conflicts_bytes"]),
             (excluded_path, result["excluded_bytes"]),
             (report_path, result["report_md"].encode("utf-8")),
@@ -880,12 +1200,20 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     out_csv.parent.mkdir(parents=True, exist_ok=True)
     report_dir.mkdir(parents=True, exist_ok=True)
     out_csv.write_bytes(result["csv_bytes"])
+    raw_csv_path.write_bytes(result["raw_csv_bytes"])
+    metadata_csv_path.write_bytes(result["metadata_csv_bytes"])
+    duplicates_path.write_text(result["duplicates_md"], encoding="utf-8", newline="\n")
+    zip_readme_path.write_bytes(result["zip_readme_bytes"])
     conflicts_path.write_bytes(result["conflicts_bytes"])
     excluded_path.write_bytes(result["excluded_bytes"])
     report_path.write_text(result["report_md"], encoding="utf-8", newline="\n")
 
     st = result["stats"]
     print(f"Generated {out_csv} ({st['final_rows']} rows, {st['csv_size']} bytes, sha256={st['csv_sha256']})")
+    print(f"Generated {raw_csv_path} ({st['raw_csv_rows']} rows, {st['raw_csv_size']} bytes, sha256={st['raw_csv_sha256']})")
+    print(f"Generated {metadata_csv_path} ({st['metadata_csv_rows']} rows, {st['metadata_csv_size']} bytes, sha256={st['metadata_csv_sha256']})")
+    print(f"Generated {duplicates_path} ({st['duplicate_collapsed_count']} duplicates across {st['duplicate_pair_groups']} pairs)")
+    print(f"Generated {zip_readme_path}")
     print(f"Generated {conflicts_path} ({st['conflicts_rows']} rows)")
     print(f"Generated {excluded_path} ({st['excluded_rows']} rows)")
     print(f"Generated {report_path}")

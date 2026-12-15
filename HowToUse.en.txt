@@ -125,6 +125,11 @@ Release Packages (GitHub Releases / ZIP prefix: jis-degradation-0.4.0-)
       All 16 character-set reference CSVs and manifest.json.
   - jis-degradation-0.4.0-sample-mappings.zip
       Sample mapping CSVs (with and without header) and format docs.
+  - jis-degradation-0.4.0-mj-map.zip
+      Standalone MJ Degradation Map 1.2.0 pack (minimal CSV: 21,623 rows,
+      raw CSV including self-references: 31,677 rows, full metadata CSV:
+      64,200 rows covering all 58,862 MJ glyphs, duplicate audit report,
+      validation reports, and CC BY-SA 2.1 JP license texts).
   - SHA256SUMS.txt
       SHA-256 checksums for all other Release assets. Verify downloads in
       PowerShell with:

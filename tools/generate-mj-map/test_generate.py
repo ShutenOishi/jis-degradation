@@ -178,6 +178,39 @@ class GeneratorUnitTests(unittest.TestCase):
                     ],
                 )
 
+                # Verify raw CSV (4 non-self + 1 self-ref = 5 rows; duplicate collapsed)
+                raw_csv = res["raw_csv_bytes"]
+                self.assertTrue(raw_csv.startswith(mjgen.UTF8_BOM))
+                self.assertNotIn(b"\n", raw_csv.replace(b"\r\n", b""))
+                raw_rows = list(csv.reader(io.StringIO(raw_csv.decode("utf-8-sig"), newline="")))
+                self.assertEqual(raw_rows[0], ["縮退元", "縮退先"])
+                self.assertEqual(len(raw_rows) - 1, 5)
+                self.assertIn(["\u9ad8", "\u9ad8"], raw_rows[1:])
+
+                # Verify metadata CSV (10 columns, covers all 7 MJ glyphs, 1 excluded_duplicate)
+                meta_csv = res["metadata_csv_bytes"]
+                self.assertTrue(meta_csv.startswith(mjgen.UTF8_BOM))
+                meta_rows = list(csv.reader(io.StringIO(meta_csv.decode("utf-8-sig"), newline="")))
+                self.assertEqual(len(meta_rows[0]), 10)
+                meta_statuses = [r[8] for r in meta_rows[1:]]
+                self.assertEqual(meta_statuses.count("adopted"), 4)
+                self.assertEqual(meta_statuses.count("excluded_self_ref"), 1)
+                self.assertEqual(meta_statuses.count("excluded_duplicate"), 1)
+                self.assertEqual(meta_statuses.count("excluded_no_candidate"), 1)
+                self.assertEqual(meta_statuses.count("excluded_placeholder"), 1)
+                self.assertEqual(meta_statuses.count("excluded_no_source"), 1)
+
+                # Verify duplicates-report.md mentions MJ000001 and 1 removed duplicate
+                dup_md = res["duplicates_md"]
+                self.assertIn("MJ000001", dup_md)
+                self.assertIn("U+9AD9", dup_md)
+
+                # Verify README.txt is UTF-8 BOM + CRLF
+                readme_bytes = res["zip_readme_bytes"]
+                self.assertTrue(readme_bytes.startswith(mjgen.UTF8_BOM))
+                self.assertIn(b"\r\n", readme_bytes)
+                self.assertNotIn(b"\n", readme_bytes.replace(b"\r\n", b""))
+
     def test_conflict_detected_before_self_mapping_removal(self) -> None:
         """If source A maps to both A (self) and B (other), it MUST be detected as a conflict and excluded."""
         header = list(mjgen.REQUIRED_MJI_COLUMNS)
@@ -372,6 +405,77 @@ class CommittedMjMapIntegrityTests(unittest.TestCase):
         # Verify excluded.csv row count
         excluded_rows = list(csv.reader(io.StringIO(excluded_path.read_text(encoding="utf-8-sig"), newline="")))
         self.assertEqual(len(excluded_rows) - 1, 41427)
+
+    def test_committed_mj_dedicated_pack_artifacts(self) -> None:
+        report_dir = REPO_ROOT / "data" / "mappings" / "mj-1.2.0"
+        csv_path = REPO_ROOT / "data" / "mappings" / "mj-degradation-1.2.0.csv"
+        raw_path = report_dir / "mj-degradation-1.2.0-raw.csv"
+        meta_path = report_dir / "mj-degradation-1.2.0-metadata.csv"
+        dup_path = report_dir / "duplicates-report.md"
+        readme_path = report_dir / "README.txt"
+
+        for p in (raw_path, meta_path, dup_path, readme_path):
+            self.assertTrue(p.is_file(), f"Missing dedicated pack file: {p}")
+
+        # 1. Raw CSV: UTF-8 BOM + CRLF, 31,677 rows (21,623 non-self + 10,054 self-ref), unique sources
+        raw_bytes = raw_path.read_bytes()
+        self.assertTrue(raw_bytes.startswith(mjgen.UTF8_BOM))
+        self.assertNotIn(b"\n", raw_bytes.replace(b"\r\n", b""))
+        raw_rows = list(csv.reader(io.StringIO(raw_bytes.decode("utf-8-sig"), newline="")))
+        self.assertEqual(raw_rows[0], ["縮退元", "縮退先"])
+        self.assertEqual(len(raw_rows) - 1, 31677)
+        raw_sources = [r[0] for r in raw_rows[1:]]
+        self.assertEqual(len(raw_sources), len(set(raw_sources)))
+        non_self = [(r[0], r[1]) for r in raw_rows[1:] if r[0] != r[1]]
+        self_refs = [(r[0], r[1]) for r in raw_rows[1:] if r[0] == r[1]]
+        self.assertEqual(len(non_self), 21623)
+        self.assertEqual(len(self_refs), 10054)
+
+        # Minimal CSV equals non-self rows of raw CSV
+        min_rows = list(csv.reader(io.StringIO(csv_path.read_text(encoding="utf-8-sig"), newline="")))
+        self.assertEqual([(r[0], r[1]) for r in min_rows[1:]], non_self)
+
+        # 2. Metadata CSV: UTF-8 BOM + CRLF, 10 cols, 64,200 rows, covers all 58,862 MJ glyphs
+        meta_bytes = meta_path.read_bytes()
+        self.assertTrue(meta_bytes.startswith(mjgen.UTF8_BOM))
+        self.assertNotIn(b"\n", meta_bytes.replace(b"\r\n", b""))
+        meta_rows = list(csv.reader(io.StringIO(meta_bytes.decode("utf-8-sig"), newline="")))
+        self.assertEqual(len(meta_rows[0]), 10)
+        self.assertEqual(len(meta_rows) - 1, 64200)
+        distinct_mj = {r[0] for r in meta_rows[1:]}
+        self.assertEqual(len(distinct_mj), 58862)
+        adopted_rows = [(r[1], r[4]) for r in meta_rows[1:] if r[8] == "adopted"]
+        self.assertEqual(len(adopted_rows), 21623)
+        self.assertEqual(set(adopted_rows), set(non_self))
+        self_ref_meta = [r for r in meta_rows[1:] if r[8] == "excluded_self_ref"]
+        self.assertEqual(len(self_ref_meta), 10054)
+        dup_meta = [r for r in meta_rows[1:] if r[8] == "excluded_duplicate"]
+        self.assertEqual(len(dup_meta), 101)
+
+        # 3. duplicates-report.md matches excluded_duplicate rows 1-to-1 (101 items across 89 pairs)
+        dup_text = dup_path.read_text(encoding="utf-8")
+        self.assertIn("101 件", dup_text)
+        self.assertIn("89 個", dup_text)
+        table_lines = [ln for ln in dup_text.splitlines() if re.match(r"^\|\s*\d+\s*\|", ln)]
+        self.assertEqual(len(table_lines), 89)
+        for row in dup_meta:
+            mj_id, _, _, origin_type = row[0], row[1], row[2], row[3]
+            self.assertIn(f"`{mj_id}` ({origin_type}", dup_text)
+
+        # 4. README.txt: UTF-8 BOM + CRLF, documents all 3 CSVs and duplicates-report.md
+        readme_bytes = readme_path.read_bytes()
+        self.assertTrue(readme_bytes.startswith(mjgen.UTF8_BOM))
+        self.assertIn(b"\r\n", readme_bytes)
+        self.assertNotIn(b"\n", readme_bytes.replace(b"\r\n", b""))
+        readme_text = readme_bytes.decode("utf-8-sig")
+        for token in (
+            "mj-degradation-1.2.0.csv",
+            "mj-degradation-1.2.0-raw.csv",
+            "mj-degradation-1.2.0-metadata.csv",
+            "duplicates-report.md",
+            "CC BY-SA 2.1 JP",
+        ):
+            self.assertIn(token, readme_text)
 
 
 if __name__ == "__main__":

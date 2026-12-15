@@ -119,6 +119,10 @@ English guide : HowToUse.en.txt
       全 16 種類の文字集合 CSV と manifest.json。
   - jis-degradation-0.4.0-sample-mappings.zip
       ヘッダーあり／なしのサンプルマップ CSV と書式解説。
+  - jis-degradation-0.4.0-mj-map.zip
+      MJ縮退マップ 1.2.0 単体配布パック（最小限 CSV 21,623 件・自己変換含む
+      Raw CSV 31,677 件・全 58,862 字形網羅のメタデータ CSV 64,200 行・重複
+      除去一覧・検証レポート・CC BY-SA 2.1 JP ライセンス同梱）。
   - SHA256SUMS.txt
       他の配布ファイルのハッシュ一覧。ダウンロード後に PowerShell で次の
       ように照合することを推奨します。

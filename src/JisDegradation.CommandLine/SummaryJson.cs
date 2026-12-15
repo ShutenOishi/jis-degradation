@@ -128,7 +128,7 @@ internal static class SummaryJson
     public static string[] ReadFailedPaths(string jsonPath)
     {
         string safe = BatchPlanner.Safe(jsonPath);
-        if (!File.Exists(safe)) throw new FileNotFoundException("サマリー JSON が見つかりません: " + jsonPath, jsonPath);
+        if (!File.Exists(safe)) throw new ConversionException(4, "サマリー JSON が見つかりません: " + jsonPath);
         string json = File.ReadAllText(safe, new UTF8Encoding(false, true));
         return ParseFailedPaths(json);
     }

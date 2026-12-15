@@ -9,7 +9,7 @@
 - **`scan --text-base64` 追加・ShellCommand 退避対応**:
   - `scan` でも `--text-base64` を受理し、`ShellCommand.Format` の安全退避対象に `scan --text` を追加。
 - **失敗ファイルのみ再実行 `--rerun-failed` と GUI 再試行導線（P1）**:
-  - `convert` / `scan` に `--rerun-failed JSON` を追加し、`--summary-json` の失敗ファイル一覧のみを再実行可能に（0 件時は正常終了、匿名化サマリーは拒否）。GUI「処理結果」タブにも「失敗分を再試行」ボタンを追加。
+  - `convert` / `scan` に `--rerun-failed JSON` を追加し、`--summary-json` の失敗ファイル一覧のみを再実行可能に（0 件時は正常終了し `--log` / `--csv-log` の空ヘッダーや `--pdf` / `--summary-json` / `--suggest-map-csv` も出力、存在しない JSON 指定は終了コード `4`、匿名化サマリーは拒否）。GUI「処理結果」タブにも「失敗分を再試行」ボタンを追加。
 - **`scan --fail-on-changes` 向け GitHub Actions テンプレート同梱（P2）**:
   - `docs/ci/jis-degradation-scan.yml` を追加し、ドキュメントへ使い方を追記。
 - **シェル補完スクリプト生成 `completion powershell|bash|zsh`（P3）**:

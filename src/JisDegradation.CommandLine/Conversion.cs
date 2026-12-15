@@ -107,6 +107,13 @@ internal sealed class Conversion : IProgress<long>
         if(hasRerun && files.Length==0)
         {
             if(!a.IsQuiet)error.WriteLine("再実行対象の失敗ファイルはありません（0件）。");
+            using(var earlyTxt=a.Has("log")?new AtomicFile(a.Get("log")):null)
+            using(var earlyCsv=a.Has("csv-log")?new AtomicFile(a.Get("csv-log")):null)
+            {
+                using(var earlyLog=earlyTxt==null?null:new ConversionLog(earlyTxt.Stream,false))
+                using(var earlyTable=earlyCsv==null?null:new ConversionLog(earlyCsv.Stream,true,a.IsExcelSafe)) { }
+                earlyTxt?.Commit(cancel);earlyCsv?.Commit(cancel);
+            }
             int earlyCode=0;
             WriteSideOutputs(ref earlyCode);
             return earlyCode;

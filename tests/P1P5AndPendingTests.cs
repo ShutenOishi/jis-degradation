@@ -130,6 +130,19 @@ public sealed class P1P5AndPendingTests : IDisposable
         Assert.Equal(5, RunCli("scan", "--no-profile", "--input", bad, "--on-unmappable", "abort", "--anonymous", "--summary-json", anonSummary).Code);
         Assert.Equal(2, RunCli("convert", "--no-profile", "--rerun-failed", anonSummary, "--output-dir", PathOf("out4")).Code);
 
+        // Missing --rerun-failed file returns exit code 4
+        string missingSummary = PathOf("nonexistent-summary.json");
+        Assert.Equal(4, RunCli("scan", "--no-profile", "--rerun-failed", missingSummary).Code);
+        Assert.Equal(4, RunCli("convert", "--no-profile", "--rerun-failed", missingSummary, "--output-dir", PathOf("out_missing")).Code);
+
+        // Zero-failed --rerun-failed emits empty --log and header-only --csv-log
+        string emptyLog = PathOf("empty.log");
+        string emptyCsvLog = PathOf("empty.csv");
+        Assert.Equal(0, RunCli("scan", "--no-profile", "--rerun-failed", rerunSummary, "--log", emptyLog, "--csv-log", emptyCsvLog).Code);
+        Assert.True(File.Exists(emptyLog));
+        string csvHeader = File.ReadAllText(emptyCsvLog, Encoding.UTF8);
+        Assert.Contains("Kind,Time,Runtime,", csvHeader);
+
         // Conflict with --input
         Assert.Equal(2, RunCli("convert", "--no-profile", "--rerun-failed", summaryPath, "--input", good, "--output-dir", PathOf("out5")).Code);
     }

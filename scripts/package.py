@@ -104,15 +104,27 @@ def verify_zip_extraction(zip_path, expected_hashes, test_shell=False):
         check_dir(py_out, "python zipfile")
 
         if os.name == "nt":
-            ps_out = base / "ps51"
+            ps51_env = {k: v for k, v in os.environ.items() if k.upper() != "PSMODULEPATH"}
+            ps51_env.update(JIS_ZIP=str(zip_path), JIS_OUT=str(base / "ps51"))
             sp.run(
                 ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
                  "$ErrorActionPreference='Stop'; Expand-Archive -LiteralPath $env:JIS_ZIP -DestinationPath $env:JIS_OUT -Force"],
-                env=dict(os.environ, JIS_ZIP=str(zip_path), JIS_OUT=str(ps_out)),
+                env=ps51_env,
                 check=True,
                 timeout=60,
             )
-            check_dir(ps_out, "Windows PowerShell Expand-Archive")
+            check_dir(base / "ps51", "Windows PowerShell 5.1 Expand-Archive")
+
+            if shutil.which("pwsh"):
+                pwsh_out = base / "pwsh"
+                sp.run(
+                    ["pwsh", "-NoProfile", "-NonInteractive", "-Command",
+                     "$ErrorActionPreference='Stop'; Expand-Archive -LiteralPath $env:JIS_ZIP -DestinationPath $env:JIS_OUT -Force"],
+                    env=dict(os.environ, JIS_ZIP=str(zip_path), JIS_OUT=str(pwsh_out)),
+                    check=True,
+                    timeout=60,
+                )
+                check_dir(pwsh_out, "PowerShell 7 Expand-Archive")
 
             tar_exe = Path(os.environ["SystemRoot"]) / "System32" / "tar.exe"
             if tar_exe.is_file():
@@ -124,6 +136,8 @@ def verify_zip_extraction(zip_path, expected_hashes, test_shell=False):
             if test_shell:
                 shell_out = base / "shell"
                 shell_out.mkdir()
+                shell_env = {k: v for k, v in os.environ.items() if k.upper() != "PSMODULEPATH"}
+                shell_env.update(JIS_ZIP=str(zip_path), JIS_OUT=str(shell_out))
                 sp.run(
                     ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", """
                         $ErrorActionPreference = 'Stop'
@@ -144,7 +158,7 @@ def verify_zip_extraction(zip_path, expected_hashes, test_shell=False):
                             Start-Sleep -Milliseconds 100
                         }
                     """],
-                    env=dict(os.environ, JIS_ZIP=str(zip_path), JIS_OUT=str(shell_out)),
+                    env=shell_env,
                     check=True,
                     timeout=60,
                 )

@@ -1,41 +1,35 @@
 # 変更履歴
 
-## Unreleased
+## 0.5.0 (2026-12-16)
 
+- **GUI / CLI 統一プロファイル（`version: 2`、破壊的変更）と `--profile` / 既定プロファイル自動読込**:
+  - **破壊的変更**: `ConversionProfile` JSON を `version: 2` へ最適化。従来の `useExternalMap` + `mapFile` の 2 項目を CLI と同じ単一 `map` 項目（`"builtin"` または CSV パス、相対パスはプロファイル配置ディレクトリ基準で解決）へ統合し、省略キーは組み込み既定値を継承（部分記述可）。既定 `diagnosticsLevel` を `"summary"`、`mapFilterSourceRange` を `"unicode"` に統一し、`replacement` の 1 文字トークン検証を厳格化。旧 `version: 1` JSON は黙って無視せず移行案内付きでエラー終了します。
+  - **CLI `--profile <path>` / `--no-profile` と既定プロファイル**: `convert` / `convert-text` / `validate-map` / `filter-map` / `inspect-char` / `scan` / `merge-map` / `diff-map` / `profile show` で JSON 設定ファイルを利用可能に。EXE と同階層の `JisDegradation.profile.json` を自動読込（カレントディレクトリは探索しない）。優先順位は **組み込み既定値 < EXE 同階層 `JisDegradation.profile.json` < `--profile <path>` < コマンドライン明示指定**。壊れた既定プロファイルは CLI では終了コード 2（`--no-profile` 回避案内付き）、GUI では起動を妨げずステータスと処理結果欄に警告表示。
+  - **真偽値の両方向上書き**: `--no-overwrite` / `--no-continue-on-error` / `--no-details` / `--no-anonymous` / `--no-excel-safe` / `--no-warnings-as-success` / `--no-strict` / `--no-include-common` / `--summary` を追加し、プロファイルで ON にした設定を CLI で OFF へ上書き可能に。
+  - **GUI 短いコマンド生成**: 「CLI コマンド」タブに「プロファイル指定で短いコマンドを生成 (`--profile`)」・プロファイルパス欄・上書き差分表示を追加し、プロファイルと異なる項目のみを出力。
 - **プロファイル CLI 補助・最小差分保存・読込プレビュー改善（U2 / U3 / U6）**:
   - **CLI `profile` サブコマンド（U2）**: `profile init [--output FILE] [--minimal] [--overwrite]`（雛形生成）、`profile validate FILE`（JSON・項目値・バージョン検証）、`profile show [--profile JSON | --no-profile] [--minimal]`（適用結果の有効設定表示）を追加。
   - **最小差分プロファイル保存（U3）**: CLI の `--minimal` 指定に加え、GUI「変換設定」タブへ「既定値との差分のみ保存」チェックボックスを追加し、`version` と既定値から変更した項目のみを保存可能に。
   - **GUI プロファイル読込プレビュー改善（U6）**: `ConversionProfile.FormatGroupedChanges` により、プロファイル読込時の確認ダイアログと処理結果欄で変更件数／維持件数および「[変換設定]」「[マップ設定]」のグループ別差分を表示。
+- **事前チェック専用コマンド `scan` と機械可読サマリー `--summary-json`（A1 / A4）**:
+  - **事前チェック `scan`（A1）**: 出力ファイルを一切作成せず、テキスト・ファイル・フォルダー・標準入力の縮退対象・代替対象・エラー件数を走査・集計する `scan` サブコマンドを追加（`--fail-on-changes` 指定時は 1 件以上の縮退・代替検出で終了コード `1`）。GUI「CLI コマンド」タブの対象選択にも「事前チェック (scan)」を追加。
+  - **JSON サマリー `--summary-json`（A4）**: `convert` / `convert-text` / `scan` に `--summary-json JSON` を追加し、総計・ファイル別集計・マップハッシュ・終了コードを UTF-8 JSON（`version: 1`、既存ファイル上書き禁止・予約パス重複検査・`--anonymous` 対応）で出力可能に。
+- **標準入力・標準出力の真のストリーミング対応と `--packed` 廃止（A3 / U7）**:
+  - **ストリーミング出力（A3）**: `convert` / `convert-text` の標準出力出力（`--output -` または省略時）に `--stream` / `--no-stream` を追加。既定では不正入力・`abort` 時の部分出力抑止（一時スプール）を維持し、`--stream` 指定時は一時ファイルを介さず直接 `stdout` へ逐次ストリーミング出力。
+  - **【破壊的変更】`--packed` 廃止と `--args-file` 整理（U7）**: `--packed` を廃止（指定時は移行案内付きで終了コード `2`）。GUI「CLI コマンド」タブでは特殊文字を含む引数のみを PowerShell `FromBase64String`（`convert-text` では `--text-base64`）で安全に退避し、可読なコマンドを生成。7,800 文字超過時の `--args-file` は維持。
 - **カスタムマップの統合・差分比較コマンド追加（A5）**:
-  - `merge-map`: ベースマップ（既定 `builtin`、または `--base CSV`）へ 1 つ以上の `--override CSV` を統合して検証済み CSV を出力。`--on-conflict override|error`（既定 `override`、異なる縮退先の競合時にエラー化可）、`--sort preserve|conversion`、`--dry-run`、および統合後の自己参照除外・非循環連鎖解決に対応。
-  - `diff-map`: 2 つのマップ（`--old builtin|CSV` と `--new builtin|CSV`）を比較し、追加・削除・変更エントリをテキスト（`--format txt`）または CSV（`--format csv`、`--excel-safe` 対応）で標準出力または `--output FILE` へ出力。
+  - `merge-map`: ベースマップ（既定 `builtin`、または `--base CSV`）へ 1 つ以上の `--override CSV` を統合して検証済み CSV を出力（`--on-conflict override|error`、`--sort preserve|conversion`、`--dry-run`、自己参照除外・非循環連鎖解決に対応）。
+  - `diff-map`: 2 つのマップ（`--old builtin|CSV` と `--new builtin|CSV`）を比較し、追加・削除・変更エントリをテキスト（`--format txt`）または CSV（`--format csv`、`--excel-safe` 対応）で出力。
   - Core API に `DegradationMap.Merge` / `DegradationMap.Diff`（`MapMergeOptions`、`DegradationMapMergeResult`、`DegradationMapDiffResult` 等）を追加。
-- **【破壊的変更】`--packed` の廃止と `--args-file` への役割整理（U7）**:
-  - 統一プロファイル（`--profile`）と標準入力ストリーミング（`convert --input -` / `--stream`）の整備に伴い、コマンド全体を不透明な Base64 に変換していた `--packed` を廃止（指定時は移行案内付きで終了コード `2` を返す）。
-  - GUI「CLI コマンド」タブのコマンド生成では、特殊文字を含む引数のみを PowerShell の `FromBase64String` で安全に退避し、サブコマンド名やオプション名がそのまま読める可読コマンドを生成するよう最適化。7,800 文字超過時の `.args` 保存用 `--args-file` は維持。
-  - **移行方法**: 設定共有は `--profile JSON`、長文テキスト処理は `convert --input -`（標準入力パイプ）、7,800 文字超コマンドの退避は `--args-file PATH` へ移行してください。
-- **標準入力・標準出力の真のストリーミング対応（A3）**:
-  - `convert` / `convert-text` の標準出力出力（`--output -` または省略時）に `--stream` / `--no-stream` を追加。既定では不正入力・`abort` 時の部分出力抑止（一時スプール）を維持し、`--stream` 指定時は一時ファイルを介さず直接 `stdout` へ逐次ストリーミング出力する。
-- **機械可読 JSON サマリー出力 `--summary-json` の追加（A4）**:
-  - `convert` / `convert-text` / `scan` に `--summary-json JSON` を追加し、総計・ファイル別集計・マップハッシュ・終了コードを UTF-8 JSON（`version: 1`、既存ファイル上書き禁止・予約パス重複検査・`--anonymous` 対応）で出力可能に。
-- **GUI ドラッグ＆ドロップ全面対応・UI 状態／履歴記憶（U1 / U4）**:
-  - **ドラッグ＆ドロップ全面対応（U1）**: 「テキスト」欄へのファイル読込、「複数ファイル」・「フォルダー」入出力欄、「マップ」CSV 欄、プロファイル JSON（`.json`）の直接ドロップ（フォーム全体へのドロップ時は拡張子・フォルダー種別で自動振り分け）に対応。
-  - **UI 状態・最近使ったパス履歴（U4）**: フォントサイズ・ウィンドウサイズおよび最近使ったマップ・入出力フォルダー・プロファイル（最大 8 件）を `%LOCALAPPDATA%\JisDegradation\ui-state.json` へ保存し（CLI 共通プロファイル `JisDegradation.profile.json` とは分離）、各欄の「履歴」ボタンから再選択可能に。
-- **GUI 処理結果タブの表示フィルタ・件数サマリー追加（A2）**:
-  - 「処理結果」タブに「表示フィルタ」（すべて表示／変更・注意のみ／警告・エラーのみ）と件数サマリー表示を追加（`ResultsLineFilter`）。大量の明細から変更行・エラー行だけを素早く絞り込み可能に（コピーは現在表示中のフィルタ結果をコピー）。
-  - あわせて `Operations.cs` の `UpdateCommand` 内の重複ブロックを整理。
-- **事前チェック専用コマンド `scan` の追加（A1）**:
-  - 出力ファイルを一切作成せず、テキスト・ファイル・フォルダー・標準入力の縮退対象・代替対象・エラー件数を走査・集計する `scan` サブコマンドを追加（`--fail-on-changes` 指定時は 1 件以上の縮退・代替検出で終了コード `1`）。GUI「CLI コマンド」タブの対象選択にも「事前チェック (scan)」を追加.
-- **配布物 SHA-256 検証スクリプト・ワンライナー追加（U5）**:
-  - `scripts/verify-checksums.ps1` を追加し、`SHA256SUMS.txt` と同階層の配布ファイルを一括照合可能に。
-  - `README.md` / `README.en.md` / `HowToUse.ja.txt` / `HowToUse.en.txt` に PowerShell ワンライナーおよび Linux / macOS (`sha256sum -c` / `shasum -a 256 -c`) の検証手順を追記。
-- **事前チェック専用コマンド `scan` の追加（A1）**:
-  - 出力ファイルを一切作成せず、テキスト・ファイル・フォルダー・標準入力の縮退対象・代替対象・エラー件数を走査・集計する `scan` サブコマンドを追加（`--fail-on-changes` 指定時は 1 件以上の縮退・代替検出で終了コード `1`）。GUI「CLI コマンド」タブの対象選択にも「事前チェック (scan)」を追加。
-- **GUI / CLI 統一プロファイル（`version: 2`、破壊的変更）と `--profile` / 既定プロファイル自動読込**:
-  - **破壊的変更**: `ConversionProfile` JSON を `version: 2` へ最適化。従来の `useExternalMap` + `mapFile` の 2 項目を CLI と同じ単一 `map` 項目（`"builtin"` または CSV パス、相対パスはプロファイル配置ディレクトリ基準で解決）へ統合し、省略キーは組み込み既定値を継承（部分記述可）。既定 `diagnosticsLevel` を `"summary"`、`mapFilterSourceRange` を `"unicode"` に統一し、`replacement` の 1 文字トークン検証を厳格化。旧 `version: 1` JSON は黙って無視せず移行案内付きでエラー終了します。
-  - **CLI `--profile <path>` / `--no-profile` と既定プロファイル**: `convert` / `convert-text` / `validate-map` / `filter-map` / `inspect-char` で JSON 設定ファイルを利用可能に。EXE と同階層の `JisDegradation.profile.json` を自動読込（カレントディレクトリは探索しない）。優先順位は **組み込み既定値 < EXE 同階層 `JisDegradation.profile.json` < `--profile <path>` < コマンドライン明示指定**。壊れた既定プロファイルは CLI では終了コード 2（`--no-profile` 回避案内付き）、GUI では起動を妨げずステータスと処理結果欄に警告表示。
-  - **真偽値の両方向上書き**: `--no-overwrite` / `--no-continue-on-error` / `--no-details` / `--no-anonymous` / `--no-excel-safe` / `--no-warnings-as-success` / `--no-strict` / `--no-include-common` / `--summary` を追加し、プロファイルで ON にした設定を CLI で OFF へ上書き可能に。
-  - **GUI 短いコマンド生成**: 「CLI コマンド」タブに「プロファイル指定で短いコマンドを生成 (`--profile`)」・プロファイルパス欄・上書き差分表示を追加し、プロファイルと異なる項目のみを出力。`--packed` / `--args-file` は Windows シェル退避・長大コマンド対策として役割分離のうえ維持。
+- **MJ 縮退マップ専用配布 ZIP の同梱**:
+  - MJ 縮退マップのみを再利用したい利用者向けに `jis-degradation-0.5.0-mj-map.zip` をリリース配布物へ追加。最小限 CSV（21,623 件）・生 CSV（自己参照含む 31,677 件）・全件メタデータ CSV（64,200 行 / 58,862 MJ 文字図形）・検証／重複ペア追跡レポート・CC BY-SA 2.1 JP ライセンス文書を同梱（`tools/generate-mj-map` で決定論的生成）。
+- **GUI 使い勝手向上・レイアウト修正（A2 / U1 / U4 / タブ順 / コンボボックス修正）**:
+  - **処理結果タブ表示フィルタ・件数サマリー（A2）**: 「すべて表示／変更・注意のみ／警告・エラーのみ」フィルタと件数サマリーを追加（`ResultsLineFilter`）。
+  - **ドラッグ＆ドロップ全面対応・UI 状態／履歴記憶（U1 / U4）**: テキスト・複数ファイル・入出力フォルダー・マップ・プロファイル JSON・フォーム全体への D&D に対応。フォント・ウィンドウサイズと最近使ったパス履歴（最大 8 件）を `%LOCALAPPDATA%\JisDegradation\ui-state.json` へ保存し「履歴」ボタンから再選択可能に。
+  - **タブ順整理・コンボボックス見切れ修正**: GUI タブを利用頻度に合わせた順序へ整理し、Windows 11 / 高 DPI・フォント変更時にコンボボックス下端が見切れるレイアウト不具合を修正。
+- **配布物 SHA-256 検証補助・v0.4.0 不具合修正（U5）**:
+  - `scripts/verify-checksums.ps1` および `README.md` / `README.en.md` / `HowToUse.ja.txt` / `HowToUse.en.txt` へ SHA-256 検証ワンライナーを追記。
+  - v0.4.0 時点の不具合修正（並列処理・診断・CLI/GUI 整合性の修正）を反映。
 
 ## 0.4.0 (2026-12-15)
 

@@ -27,11 +27,10 @@ that every resulting character is valid in both the target character set
 
 IMPORTANT: Built-in Map (builtin)
 ------------------------------------------------------------------------------
-  The built-in map is a synthetic sample containing ONLY 3 entries for quick
-  testing:
-    髙 -> 高 / 﨑 -> 崎 / 𠮷 -> 吉
-  No official or production degradation table is bundled. For production use,
-  supply your own external mapping CSV after verifying its rights and content.
+  The built-in map embeds 21,623 entries generated from the official IPA/CITPC
+  MJ Degradation Map 1.2.0 (CC BY-SA 2.1 JP: 12,561 single-scalar, 8,973 IVS,
+  and 89 SVS; all targets within JIS X 0213).
+  Supply your own validated external CSV whenever custom rules are required.
 
 Core Rules
 ------------------------------------------------------------------------------
@@ -149,10 +148,10 @@ version.
   2. Open the Text tab ("テキスト"), paste the sample text below, and click
      Convert ("変換"):
        髙﨑𠮷😀か゚
-  3. With defaults (charset jis0213, builtin sample map, replacement 〓), the
+  3. With defaults (charset jis0213, builtin MJ map, replacement 〓), the
      output is:
-       高崎吉〓か゚
-     - 髙, 﨑, 𠮷 -> degraded to 高, 崎, 吉 by the sample map
+       高﨑吉〓か゚
+     - 髙, 𠮷 -> degraded to 高, 吉 by the builtin MJ map (﨑 is already in JIS X 0213)
      - 😀 -> outside JIS X 0213, replaced with 〓
      - か゚ -> preserved as a single JIS X 0213 2-scalar composite character
   4. Use Copy ("コピー") or Save Result ("結果を保存"). Saving writes the
@@ -185,7 +184,7 @@ Overview of GUI Tabs
       confirmation and a pre-apply diff preview.
 
   - Map ("マップ")
-      Select the built-in sample or an external CSV, check "Exclude
+      Select the built-in MJ map or an external CSV, check "Exclude
       self-references" and "Resolve non-cyclic chains" (both ON by default),
       plus optional "Suppress excluded self-ref diagnostics"
       (--hide-excluded-self-ref) and "Treat warnings as errors" (--strict),
@@ -284,7 +283,7 @@ Always specify a NEW (non-existing) path for --output, --log, --csv-log,
 
 4. Exporting and Validating Maps (export-map / validate-map)
 ------------------------------------------------------------------------------
-  [Export built-in sample CSV as a template]
+  [Export built-in MJ map CSV (for inspection or custom derivation)]
     .\JisDegradation.Cli.exe export-map --output map.csv
 
   [Validate an external map CSV, search entries, and export diagnostics CSV]
@@ -404,7 +403,7 @@ Validation & Runtime Semantics
   - Targets containing characters outside JIS X 0213 (strict + common) emit a
     warning on load and are verified strictly against --charset and
     --output-encoding at conversion time.
-  - Specifying an external map does NOT merge it with the built-in sample map.
+  - Specifying an external map does NOT merge it with the built-in MJ map.
   - Always validate custom maps with validate-map before production runs.
 
 ==============================================================================
@@ -432,9 +431,9 @@ Check the exit code via $LASTEXITCODE in PowerShell or %ERRORLEVEL% in cmd.exe.
 [7] Common Pitfalls & Important Notes
 ==============================================================================
 
-  1. Built-in Map Has Only 3 Sample Entries
-     It contains only 髙->高, 﨑->崎, and 𠮷->吉. Never treat it as a
-     production table; prepare and validate an external CSV for real workloads.
+  1. Scope of the Built-in MJ Degradation Map 1.2.0 (CC BY-SA 2.1 JP)
+     Although it embeds 21,623 official MJ entries, verify organizational
+     acceptance criteria and provide a custom external CSV when needed.
 
   2. No Auto-Detection of Encoding & Strict BOM Handling
      - utf8 requires NO BOM. Passing --input-encoding utf8 on a file starting

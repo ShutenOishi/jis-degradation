@@ -196,14 +196,14 @@ public class MapFilterTests : IDisposable
     public void FilteredMapDiffersOnUtf8InputForRemovedCharacters()
     {
         var filtered = DegradationMap.Filter(DegradationMap.BuiltinBytes(), true, new MapFilterOptions { InputEncoding = TextEncoding.Cp932 });
-        Assert.Equal(2, filtered.KeptCount);
-        Assert.Equal(1, filtered.RemovedCount);
+        Assert.Equal(30, filtered.KeptCount);
+        Assert.Equal(21593, filtered.RemovedCount);
 
         var opts = new DegradationOptions { TargetCharacterSet = CharacterSet.Unicode, OutputEncoding = TextEncoding.Utf8 };
         var origRes = new DegradationEngine(DegradationMap.Builtin).Convert("髙﨑𠮷", opts);
         var filtRes = new DegradationEngine(filtered.FilteredMap).Convert("髙﨑𠮷", opts);
-        Assert.Equal("高崎吉", origRes.OutputText);
-        Assert.Equal("高崎𠮷", filtRes.OutputText);
+        Assert.Equal("高﨑吉", origRes.OutputText);
+        Assert.Equal("高﨑𠮷", filtRes.OutputText);
     }
 
     [Fact]
@@ -266,8 +266,8 @@ public class MapFilterTests : IDisposable
         Assert.Equal(0, dry.Code);
         Assert.Empty(dry.Output);
         Assert.Contains("(Dry Run)", dry.Error);
-        Assert.Contains("残存 2件 除去 1件", dry.Error);
-        Assert.Contains("除去 𠮷 U+20BB7", dry.Error);
+        Assert.Contains("残存 30件 除去 21593件", dry.Error);
+        Assert.Contains("𠮷,U+20BB7", File.ReadAllText(repPath, Utf8Bom));
         Assert.True(File.Exists(repPath));
 
         // Real output
@@ -275,7 +275,7 @@ public class MapFilterTests : IDisposable
         Assert.Equal(0, ok.Code);
         Assert.Empty(ok.Output);
         Assert.True(File.Exists(outPath));
-        Assert.Equal(2, DegradationMap.LoadCsv(outPath, true).Entries.Count);
+        Assert.Equal(30, DegradationMap.LoadCsv(outPath, true).Entries.Count);
 
         // Existing output forbidden (exit code 6)
         var exists = Run(new[] { "filter-map", "--input-encoding", "cp932", "--map", "builtin", "--output", outPath });

@@ -12,7 +12,7 @@
     <Reference Include="System.IO.Compression" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="../../LICENSE;../../README.md;../../THIRD-PARTY-NOTICES.md;../../data/NOTICES.md;../../docs/DATA_PROVENANCE.md" Pack="true" PackagePath="/" />
+    <None Include="../../LICENSE;../../README.md;../../THIRD-PARTY-NOTICES.md;../../licenses/CC-BY-SA-2.1-JP.txt;../../data/NOTICES.md;../../docs/DATA_PROVENANCE.md" Pack="true" PackagePath="/" />
     <None Include="../../data/charsets/*manifest*" Pack="true" PackagePath="data/" />
   </ItemGroup>
 </Project>

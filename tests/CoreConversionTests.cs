@@ -200,13 +200,13 @@ public sealed class CoreConversionTests
             using var output = new MemoryStream();
             var events = new List<DegradationEvent>();
             var stats = engine.Convert(source, output, TextEncoding.Utf8Bom, new DegradationOptions { BufferSize = size }, events.Add);
-            Assert.Equal(Csv("か゚吉\r\nか高\r崎\n〓"), output.ToArray());
+            Assert.Equal(Csv("か゚吉\r\nか高\r﨑\n〓"), output.ToArray());
             Assert.Equal(10, stats.Tokens);
             Assert.Equal(11, stats.Scalars);
-            Assert.Equal(new long[] { 1, 2, 3, 4 }, events.Select(x => x.Line));
-            Assert.Equal(new long[] { 2, 2, 1, 1 }, events.Select(x => x.Column));
-            Assert.Equal(new long[] { 2, 7, 9, 11 }, events.Select(x => x.Offset));
-            Assert.Equal(new long[] { 9, 18, 22, 26 }, events.Select(x => x.ByteOffset));
+            Assert.Equal(new long[] { 1, 2, 4 }, events.Select(x => x.Line));
+            Assert.Equal(new long[] { 2, 2, 1 }, events.Select(x => x.Column));
+            Assert.Equal(new long[] { 2, 7, 11 }, events.Select(x => x.Offset));
+            Assert.Equal(new long[] { 9, 18, 26 }, events.Select(x => x.ByteOffset));
         }
     }
 
@@ -419,7 +419,7 @@ public sealed class CoreConversionTests
     [Fact]
     public void SingleScalarFastPathMatchesMultiScalarPath()
     {
-        var single = DegradationMap.Builtin;
+        var single = Map("髙,高\n﨑,崎\n𠮷,吉\n");
         Assert.Equal(1, single.MaxSourceScalars);
         var multi = Map("髙,高\n﨑,崎\n𠮷,吉\nZZ,Z\n");
         Assert.Equal(2, multi.MaxSourceScalars);

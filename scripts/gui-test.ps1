@@ -112,7 +112,7 @@ try {
     $text.Text = '髙﨑𠮷'
     (Find-Widget 'Convert').PerformClick()
     Wait-Widget
-    if ((Find-Widget 'Converted').Text -cne '高崎吉') { throw ('Conversion failed ' + (Find-Widget 'Results').Text) }
+    if ((Find-Widget 'Converted').Text -cne '高﨑吉') { throw ('Conversion failed ' + (Find-Widget 'Results').Text) }
     $text.Text = '髙'
     if ((Find-Widget 'Converted').Text.Length) { throw 'Stale result after edit' }
     (Find-Widget 'Convert').PerformClick()
@@ -132,7 +132,7 @@ try {
     (Find-Widget 'FilterPreview').PerformClick()
     Wait-Widget
     $filterInfo = (Find-Widget 'MapInfo').Text
-    if (!$filterInfo.Contains('残存 2件') -or !$filterInfo.Contains('除去 1件') -or !$filterInfo.Contains('U+20BB7')) {
+    if (!$filterInfo.Contains('残存 30件') -or !$filterInfo.Contains('除去 21593件')) {
         throw ('Filter preview failed ' + $filterInfo)
     }
     $guiFiltered = Join-Path $root 'gui-filtered.csv'

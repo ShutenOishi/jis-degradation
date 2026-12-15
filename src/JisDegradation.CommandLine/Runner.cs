@@ -26,7 +26,7 @@ convert [--input FILE ... | --input-dir DIR] [--output FILE | --output-dir DIR |
 convert-text --text TEXT [--output FILE]
 変換共通
   [--charset jis0213|jis0208|unicode] [--output-encoding utf8-bom|utf8|cp932]
-  [--map builtin|CSV] [--map-header|--map-no-header] 内蔵はサンプル、外部は既定ヘッダーあり
+  [--map builtin|CSV] [--map-header|--map-no-header] 内蔵は MJ縮退マップ 1.2.0、外部は既定ヘッダーあり
   [--exclude-self-ref|--keep-self-ref] [--show-excluded-self-ref|--hide-excluded-self-ref]
   [--resolve-chains|--no-resolve-chains] 既定は自己参照除外（診断表示）・非循環連鎖解決
   [--on-unmappable replace|abort|remove] [--replacement 〓] [--dry-run]
@@ -61,7 +61,7 @@ version | --version | help | --help    [--quiet | --verbose]
             switch(a.Command)
             {
                 case "help":Print(Help+"\r\n"+string.Join(" ",CharacterData.Names));return 0;
-                case "version":Print("JisDegradation "+Version+" / "+Runtime+" / "+CharacterData.Version+" / "+DegradationMap.Builtin.Version);return 0;
+                case "version":Print("JisDegradation "+Version+" / "+Runtime+" / "+CharacterData.Version+" / "+DegradationMap.BuiltinVersion);return 0;
                 case "export-map":
                 case "export-charset":
                     string path=a.Need("output");
@@ -174,7 +174,7 @@ version | --version | help | --help    [--quiet | --verbose]
         foreach(string fault in result.Errors)error.WriteLine(fault);
         if(result.Map==null)return 3;
         var map=result.Map;
-        string desc=FormatMapDesc(map,isBuiltin?DegradationMap.Builtin.Version:map.Version);
+        string desc=FormatMapDesc(map,isBuiltin?DegradationMap.BuiltinVersion:map.Version);
         print(desc);
         print(result.FormatDiagnosticSummary());
         string q=a.Get("search");
@@ -313,7 +313,7 @@ version | --version | help | --help    [--quiet | --verbose]
         {
             if(!a.Has("quiet"))
             {
-                string srcVersion=isBuiltin ? DegradationMap.Builtin.Version : result.SourceMap.Version;
+                string srcVersion=isBuiltin ? DegradationMap.BuiltinVersion : result.SourceMap.Version;
                 var notes=new List<string>();
                 if(result.DuplicateCount>0)notes.Add("重複集約 "+result.DuplicateCount+"件");
                 if(result.ExcludedSelfReferenceCount>0)notes.Add("自己参照除外 "+result.ExcludedSelfReferenceCount+"件");

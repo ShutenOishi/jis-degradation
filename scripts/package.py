@@ -184,7 +184,7 @@ def package():
     archive("character-sets", {n: p for n, p in common.items() if n.startswith("character-sets/") or
                                n in ("LICENSE", "docs/CHARACTER_SETS.md", "docs/DATA_PROVENANCE.md", "data/sources.json", "data/NOTICES.md")})
     archive("sample-mappings", {n: p for n, p in common.items() if n.startswith("data/mappings/") or
-                                n in ("LICENSE", "THIRD-PARTY-NOTICES.md", "data/NOTICES.md",
+                                n in ("LICENSE", "THIRD-PARTY-NOTICES.md",
                                       "licenses/CC-BY-SA-2.1-JP.txt", "docs/MAPPING_FORMAT.md")})
     (DIST / "sbom.cdx.json").write_text(json.dumps(sbom(), indent=2, ensure_ascii=False), "utf8")
     with (DIST / "SHA256SUMS.txt").open("x", encoding="ascii", newline="\n") as sums:

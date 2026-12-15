@@ -107,14 +107,9 @@ internal sealed class Conversion : IProgress<long>
         if(hasRerun && files.Length==0)
         {
             if(!a.IsQuiet)error.WriteLine("再実行対象の失敗ファイルはありません（0件）。");
-            if(a.Has("summary-json"))
-            {
-                using var js=new AtomicFile(a.Get("summary-json"));
-                SummaryJson.Write(js.Stream,a.Command,0,dry,map,report.Conditions,jsonEntries,cancel);
-                js.Commit(cancel);
-            }
-            if(suggestTokens!=null)WriteSuggestMapCsv();
-            return 0;
+            int earlyCode=0;
+            WriteSideOutputs(ref earlyCode);
+            return earlyCode;
         }
         string source=stdin?(text?"<text>":"<stdin>"):folder==null?files[0]:folder;
         if(!simple)
@@ -237,6 +232,12 @@ internal sealed class Conversion : IProgress<long>
             }
         }
         txt?.Commit(cancel);csv?.Commit(cancel);
+        WriteSideOutputs(ref code);
+        return code;
+    }
+
+    private void WriteSideOutputs(ref int code)
+    {
         if(a.Has("pdf"))
         {
             try
@@ -277,7 +278,6 @@ internal sealed class Conversion : IProgress<long>
                 if(code<=1)code=8;
             }
         }
-        return code;
     }
     private sealed class JobOutcome
     {

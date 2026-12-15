@@ -47,7 +47,7 @@ function Assert-ComboBoxesNotClipped([int]$FontSize) {
                         throw "ComboBox $($child.Name) clipped at top (${FontSize}pt): Top=$($child.Top) < Padding.Top=$($parent.Padding.Top)"
                     }
                     if ($child.Bottom -gt ($parent.ClientSize.Height - $parent.Padding.Bottom)) {
-                        throw "ComboBox $($child.Name) clipped at bottom (${FontSize}pt): Bottom=$($child.Bottom) > ParentClientHeight-PaddingBottom=$($parent.ClientSize.Height - $parent.Padding.Bottom)"
+                        throw "ComboBox $($child.Name) clipped at bottom (${FontSize}pt): Top=$($child.Top) Height=$($child.Height) PreferredHeight=$($child.PreferredHeight) Bottom=$($child.Bottom) Margin=$($child.Margin) ParentClientHeight=$($parent.ClientSize.Height) ParentPadding=$($parent.Padding) ParentMin=$($parent.MinimumSize)"
                     }
                     $requiredParentHeight = $child.Height + $child.Margin.Vertical + $parent.Padding.Vertical
                     if ($parent.Height -lt $requiredParentHeight) {

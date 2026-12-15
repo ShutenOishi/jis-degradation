@@ -220,7 +220,7 @@ namespace JisDegradation.App
             var box = new ComboBox
             {
                 Name = key, AccessibleName = S(key), DropDownStyle = ComboBoxStyle.DropDownList,
-                Anchor = AnchorStyles.Left | AnchorStyles.Right,
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
                 Margin = new Padding(3, 3, 3, 4),
                 MinimumSize = new Size(160, 0)
             };
@@ -234,7 +234,7 @@ namespace JisDegradation.App
             var box = new ComboBox
             {
                 Name = key, AccessibleName = S(key), DropDownStyle = ComboBoxStyle.DropDown,
-                Anchor = AnchorStyles.Left | AnchorStyles.Right,
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
                 Margin = new Padding(3, 3, 3, 4),
                 MinimumSize = new Size(160, 0)
             };
@@ -306,13 +306,15 @@ namespace JisDegradation.App
                     if (table.MinimumSize.Height != minHeight)
                     {
                         table.MinimumSize = new Size(0, minHeight);
-                        table.PerformLayout();
-                        table.Parent?.PerformLayout();
                     }
+                    table.PerformLayout();
+                    table.Parent?.PerformLayout();
                 }
                 combo.HandleCreated += (s, e) => SyncHeight();
                 combo.FontChanged += (s, e) => SyncHeight();
                 combo.SizeChanged += (s, e) => SyncHeight();
+                table.FontChanged += (s, e) => SyncHeight();
+                table.VisibleChanged += (s, e) => SyncHeight();
                 SyncHeight();
             }
             return table;

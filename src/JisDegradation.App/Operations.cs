@@ -590,14 +590,21 @@ namespace JisDegradation.App
         {
             using var dialog = new OpenFileDialog { RestoreDirectory = true };
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
-            if (box == mapFile) external.Checked = true;
+            if (box == mapFile)
+            {
+                external.Checked = true;
+                GuiUiState.AddRecent(uiState.RecentMaps, dialog.FileName);
+            }
             box.Text = dialog.FileName;
         }
 
         private void Folder(TextBox box)
         {
             using var dialog = new FolderBrowserDialog();
-            if (dialog.ShowDialog(this) == DialogResult.OK) box.Text = dialog.SelectedPath;
+            if (dialog.ShowDialog(this) != DialogResult.OK) return;
+            box.Text = dialog.SelectedPath;
+            if (box == inputFolder) GuiUiState.AddRecent(uiState.RecentInputFolders, dialog.SelectedPath);
+            else if (box == outputFolder || box == destination) GuiUiState.AddRecent(uiState.RecentOutputFolders, dialog.SelectedPath);
         }
 
         private void PickOutput(TextBox box, string extension)
@@ -633,7 +640,11 @@ namespace JisDegradation.App
         {
             using var dialog = new OpenFileDialog { RestoreDirectory = true };
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
-            string path = dialog.FileName;
+            LoadTextFromPath(dialog.FileName);
+        }
+
+        private void LoadTextFromPath(string path)
+        {
             var encoding = EncodingOf(input.Text);
             Work((token, progress) =>
             {
@@ -795,6 +806,7 @@ namespace JisDegradation.App
                 return () =>
                 {
                     commandProfilePath.Text = path;
+                    GuiUiState.AddRecent(uiState.RecentProfiles, path);
                     if (isDefaultTarget) loadedProfileBanner = S("DefaultProfileLoaded") + ": " + Path.GetFileName(path);
                     state.Text = S("ProfileSaved");
                     UpdateCommand();
@@ -806,7 +818,13 @@ namespace JisDegradation.App
         {
             using var dialog = new OpenFileDialog { Filter = "*.json|*.json", RestoreDirectory = true };
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
-            string fullPath = Path.GetFullPath(dialog.FileName);
+            LoadProfileFromPath(dialog.FileName);
+        }
+
+        private void LoadProfileFromPath(string path)
+        {
+            string fullPath = Path.GetFullPath(path);
+            GuiUiState.AddRecent(uiState.RecentProfiles, fullPath);
             var loaded = ConversionProfile.LoadFile(fullPath);
             var changes = ConversionProfile.DescribeChanges(CaptureProfile(), loaded);
             if (changes.Count == 0)
@@ -848,6 +866,77 @@ namespace JisDegradation.App
             };
             results.Text = ResultsLineFilter.Filter(rawResultsText, modeVal, out int total, out int changes, out int issues);
             resultsStats.Text = total == 0 ? "" : $"全 {total} 行 / 変更・注意 {changes} 件 / 警告・エラー {issues} 件";
+        }
+
+        private static void SetupDrop(Control target, Action<string[]> onDrop)
+        {
+            target.AllowDrop = true;
+            target.DragEnter += (s, e) => e.Effect = e.Data.GetDataPresent(DataFormats.FileDrop)
+                ? DragDropEffects.Copy : DragDropEffects.None;
+            target.DragDrop += (s, e) =>
+            {
+                try
+                {
+                    if (e.Data.GetData(DataFormats.FileDrop) is string[] paths && paths.Length > 0)
+                        onDrop(paths);
+                }
+                catch (Exception ex) { ShowError(ex); }
+            };
+        }
+
+        private void HandleFormDrop(string[] paths)
+        {
+            if (paths == null || paths.Length == 0) return;
+            string first = paths[0];
+            if (File.Exists(first) && first.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+            {
+                LoadProfileFromPath(first);
+                return;
+            }
+            if (File.Exists(first) && first.EndsWith(".csv", StringComparison.OrdinalIgnoreCase))
+            {
+                external.Checked = true;
+                mapFile.Text = first;
+                GuiUiState.AddRecent(uiState.RecentMaps, first);
+                return;
+            }
+            if (Directory.Exists(first))
+            {
+                inputFolder.Text = first;
+                GuiUiState.AddRecent(uiState.RecentInputFolders, first);
+                tabs.SelectedTab = folderTab;
+                return;
+            }
+            AppendFiles(paths);
+            tabs.SelectedTab = filesTab;
+        }
+
+        private Button HistoryButton(string key, Func<List<string>> itemsSource, Action<string> onSelect)
+        {
+            var button = new Button { Name = key + "History", Text = S("History"), AutoSize = true, AccessibleName = S(key) + " " + S("History") };
+            button.Click += (s, e) =>
+            {
+                var menu = new ContextMenuStrip();
+                var items = itemsSource();
+                if (items == null || items.Count == 0)
+                {
+                    menu.Items.Add(new ToolStripMenuItem(S("NoHistory")) { Enabled = false });
+                }
+                else
+                {
+                    foreach (string item in items)
+                    {
+                        string captured = item;
+                        menu.Items.Add(captured, null, (ms, me) =>
+                        {
+                            try { onSelect(captured); }
+                            catch (Exception ex) { ShowError(ex); }
+                        });
+                    }
+                }
+                menu.Show(button, new System.Drawing.Point(0, button.Height));
+            };
+            return button;
         }
 
         private void ShowError(Exception ex)

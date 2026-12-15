@@ -1,6 +1,6 @@
 # JIS Degradation
 
-[Download v0.2.3](https://github.com/ShutenOishi/jis-degradation/releases/tag/v0.2.3) · [User Guide (HowToUse.en.txt)](HowToUse.en.txt) · [日本語](README.md)
+[Download v0.3.0](https://github.com/ShutenOishi/jis-degradation/releases/tag/v0.3.0) · [User Guide (HowToUse.en.txt)](HowToUse.en.txt) · [日本語](README.md)
 
 Convert Unicode text with a one-pass mapping (self-references are excluded and non-cyclic chains are statically flattened on map load by default; use `--keep-self-ref` / `--no-resolve-chains` for legacy behavior, and cycles fail validation with exit code 3), then check the requested repertoire and encoding independently. The built-in map is **a synthetic example** with just three pairs (髙→高, 﨑→崎, 𠮷→吉). Supply your own validated CSV for production. No network service is required.
 

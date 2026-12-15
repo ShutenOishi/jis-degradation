@@ -1,8 +1,8 @@
 ﻿==============================================================================
 JIS 縮退ツール 使い方ガイド
-対象バージョン: v0.2.3
+対象バージョン: v0.3.0
 English guide : HowToUse.en.txt
-ダウンロード  : https://github.com/ShutenOishi/jis-degradation/releases/tag/v0.2.3
+ダウンロード  : https://github.com/ShutenOishi/jis-degradation/releases/tag/v0.3.0
 ==============================================================================
 
 目次
@@ -100,7 +100,7 @@ English guide : HowToUse.en.txt
   ※ 両 EXE の CLI はコマンド・オプション・出力バイト列・統計・終了コードが
      完全一致します。
 
-主な配布物（GitHub Releases / ZIP 先頭: jis-degradation-0.2.3-）
+主な配布物（GitHub Releases / ZIP 先頭: jis-degradation-0.3.0-）
 ------------------------------------------------------------------------------
   - JisDegradation.exe / JisDegradation.Cli.exe
       単体で動作する EXE。
@@ -108,16 +108,16 @@ English guide : HowToUse.en.txt
       日本語版・英語版の使い方ガイド（UTF-8 BOM 付き・CRLF）。単体 EXE
       利用者が ZIP を展開せず直接参照できるよう Releases に添付しています
       （各 ZIP 内にも同梱）。
-  - jis-degradation-0.2.3-windows.zip
+  - jis-degradation-0.3.0-windows.zip
       両 EXE、サンプル、文字集合一覧（16 CSV）、本ガイド・詳細文書一式。
-  - jis-degradation-0.2.3-cli-win-x64.zip
+  - jis-degradation-0.3.0-cli-win-x64.zip
       JisDegradation.Cli.exe、サンプル、文字集合一覧、本ガイド・詳細文書。
-  - jis-degradation-0.2.3-sdk.zip / JisDegradation.Core.0.2.3.nupkg
+  - jis-degradation-0.3.0-sdk.zip / JisDegradation.Core.0.3.0.nupkg
       C# 組み込み用 DLL（Core: net48/netstandard2.0/net10.0、Reporting:
       net48/net10.0）とサンプル。
-  - jis-degradation-0.2.3-character-sets.zip
+  - jis-degradation-0.3.0-character-sets.zip
       全 16 種類の文字集合 CSV と manifest.json。
-  - jis-degradation-0.2.3-sample-mappings.zip
+  - jis-degradation-0.3.0-sample-mappings.zip
       ヘッダーあり／なしのサンプルマップ CSV と書式解説。
   - SHA256SUMS.txt
       他の配布ファイルのハッシュ一覧。ダウンロード後に PowerShell で次の
@@ -459,8 +459,8 @@ ZIP 版（windows.zip / cli-win-x64.zip / sdk.zip）には以下の文書を同�
 います。単体 EXE のみダウンロードされた場合は、同じバージョンのオンライン
 文書をご参照ください。
 
-  オンライン文書（v0.2.3）:
-    https://github.com/ShutenOishi/jis-degradation/tree/v0.2.3/docs
+  オンライン文書（v0.3.0）:
+    https://github.com/ShutenOishi/jis-degradation/tree/v0.3.0/docs
 
   主なドキュメント一覧:
     README.md / README.en.md     概要・クイックスタート
@@ -473,7 +473,7 @@ ZIP 版（windows.zip / cli-win-x64.zip / sdk.zip）には以下の文書を同�
     docs/DEGRADATION_ALGORITHM.md  最長一致・一段階縮退のアルゴリズム詳細
     docs/REPORT_FORMAT.md        TXT / CSV ログの列定義と解釈
     docs/PDF.md                  日本語 PDF レポートの仕様と読み方
-    docs/KNOWN_LIMITATIONS.md    v0.2.3 の制約事項一覧
+    docs/KNOWN_LIMITATIONS.md    v0.3.0 の制約事項一覧
     docs/SECURITY.md             データ保護・安全な運用の指針
     docs/API_REFERENCE.md        C# ライブラリ（Core / Reporting）API
     LICENSE                      ライセンス（自作部分は MIT）

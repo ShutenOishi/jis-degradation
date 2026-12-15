@@ -31,11 +31,12 @@ internal sealed class Conversion : IProgress<long>
     internal static void ValidateArguments(Arguments a)
     {
         a.Options().Validate();
-        Arguments.EncodingOf(a.Get("input-encoding","utf8"));
+        Arguments.EncodingOf(a.Str("input-encoding",p=>p.InputEncoding,"utf8"));
         a.Jobs();
-        int limit=int.Parse(a.Get("pdf-limit","500"),System.Globalization.CultureInfo.InvariantCulture);
-        if(limit<0 || limit>100000)throw new ArgumentException("PDF明細上限 0..100000");
-        var reserved=new[]{a.ArgumentFile,a.Get("map")=="builtin"?null:a.Get("map"),a.Get("log"),a.Get("csv-log"),a.Get("pdf")}
+        a.PdfLimit();
+        string mapPath=a.MapPath();
+        var reserved=new[]{a.ArgumentFile,mapPath=="builtin"?null:mapPath,a.Get("log"),a.Get("csv-log"),a.Get("pdf")}
+            .Concat(a.LoadedProfilePaths)
             .Where(x=>x!=null).Select(BatchPlanner.Safe).ToArray();
         if(reserved.Distinct(StringComparer.OrdinalIgnoreCase).Count()!=reserved.Length)throw new ArgumentException("予約パス重複");
         if(a.Command=="convert-text")a.Need("text");
@@ -47,17 +48,18 @@ internal sealed class Conversion : IProgress<long>
         engine=new DegradationEngine(map);
         options=a.Options();
         options.Validate();
-        encoding=Arguments.EncodingOf(a.Get("input-encoding","utf8"));
-        dry=a.Has("dry-run");anonymous=a.Has("anonymous");verbose=a.Has("verbose");
+        encoding=Arguments.EncodingOf(a.Str("input-encoding",p=>p.InputEncoding,"utf8"));
+        dry=a.Has("dry-run");anonymous=a.IsAnonymous;verbose=a.IsVerbose;
         jobsCount=a.Jobs();
-        int limit=int.Parse(a.Get("pdf-limit","500"),System.Globalization.CultureInfo.InvariantCulture);
-        if(limit<0 || limit>100000)throw new ArgumentException("PDF明細上限 0..100000");
+        int limit=a.PdfLimit();
         report=new Report{DetailLimit=limit,Version=Runner.Version,Runtime=Runner.Runtime,CharsetVersion=CharacterData.Version,
             Map=map.Version,MapHash=map.Sha256,Conditions=(a.Command=="convert-text"?"Text":encoding.ToString())+" → "+
                 options.OutputEncoding+" / "+options.TargetCharacterSet+" / "+options.UnmappableAction+
                 (options.UnmappableAction==UnmappableCharacterAction.Replace?" "+CharacterSetValidator.Points(options.ReplacementCharacter):"")+
                 (dry?" / Dry Run":"")};
-        reserved=new[]{a.ArgumentFile,a.Get("map")=="builtin"?null:a.Get("map"),a.Get("log"),a.Get("csv-log"),a.Get("pdf")}
+        string mapPath=a.MapPath();
+        reserved=new[]{a.ArgumentFile,mapPath=="builtin"?null:mapPath,a.Get("log"),a.Get("csv-log"),a.Get("pdf")}
+            .Concat(a.LoadedProfilePaths)
             .Where(x=>x!=null).Select(BatchPlanner.Safe).ToArray();
         if(reserved.Distinct(StringComparer.OrdinalIgnoreCase).Count()!=reserved.Length)throw new ArgumentException("予約パス重複");
     }
@@ -70,26 +72,29 @@ internal sealed class Conversion : IProgress<long>
         string folder=a.Get("input-dir");
         bool text=a.Command=="convert-text";
         if(text)a.Need("text");
-        string target=a.Get("output",a.Has("output-dir")||a.Has("overwrite")?null:"-");
+        bool overwrite=!text && a.IsOverwrite;
+        if(overwrite && (a.Has("output") || a.Has("output-dir") || a.Has("collision")))
+            throw new ArgumentException("競合する指定です（プロファイルの overwrite を無効にするには --no-overwrite を指定してください）");
+        string target=a.Get("output",a.Has("output-dir")||overwrite?null:"-");
         bool stdin=folder==null&&(files.Length==0||files.Contains("-"));
         bool stdout=target=="-";
         bool simple=stdin||stdout;
         if((files.Contains("-") && (files.Length!=1 || folder!=null)) ||
-            (simple && (files.Length>1||folder!=null||a.Has("output-dir")||a.Has("overwrite")))||
+            (simple && (files.Length>1||folder!=null||a.Has("output-dir")||overwrite))||
             (folder==null&&(a.Has("recursive")||a.Has("pattern")||a.Has("exclude")||a.Has("flatten")))||
             (a.Has("output-dir")&&a.Has("output")))throw new ArgumentException("入出力の指定が不正です");
-        var policy=a.Get("collision","fail") switch
+        var policy=a.Str("collision",p=>p.Collision,"fail") switch
         {
             "fail"=>CollisionPolicy.Fail,"skip"=>CollisionPolicy.Skip,"replace"=>CollisionPolicy.Replace,
             _=>throw new ArgumentException("衝突方針が不正です")
         };
-        bool backup=!a.Has("no-backup");
+        bool backup=a.IsBackup;
         IReadOnlyList<FileConversion> jobs=null;
         string source=stdin?(text?"<text>":"<stdin>"):folder==null?files[0]:folder;
         if(!simple)
         {
             var plan=new BatchConversionOptions{Inputs=files,InputDirectory=folder,Output=target,OutputDirectory=a.Get("output-dir"),
-                Recursive=a.Has("recursive"),Flatten=a.Has("flatten"),Overwrite=a.Has("overwrite"),Backup=backup,
+                Recursive=a.Has("recursive"),Flatten=a.Has("flatten"),Overwrite=overwrite,Backup=backup,
                 Reserved=reserved,Collision=policy,Exclude=a.All("exclude")};
             if(a.Has("pattern"))plan.Patterns=a.All("pattern");
             try { jobs=BatchPlanner.Plan(plan,cancel); }
@@ -120,7 +125,7 @@ internal sealed class Conversion : IProgress<long>
         using var csv=a.Has("csv-log")?new AtomicFile(a.Get("csv-log")):null;
         int code=0;
         using(var log=txt==null?null:new ConversionLog(txt.Stream,false))
-        using(var table=csv==null?null:new ConversionLog(csv.Stream,true,a.Has("excel-safe")))
+        using(var table=csv==null?null:new ConversionLog(csv.Stream,true,a.IsExcelSafe))
         {
             if(jobsCount>1 && count>1 && !simple && jobs!=null)
             {
@@ -144,7 +149,7 @@ internal sealed class Conversion : IProgress<long>
                     void Event(DegradationEvent e)
                     {
                         if(a.Has("pdf"))report.AddDetail(current,e);
-                        if(a.Has("details")){log?.Detail(current,e);table?.Detail(current,e);}
+                        if(a.IsDetailed){log?.Detail(current,e);table?.Detail(current,e);}
                         if(verbose && shown<500)
                         {
                             shown++;
@@ -152,7 +157,7 @@ internal sealed class Conversion : IProgress<long>
                                 Runner.Display(e.Output)+" "+e.Type+" "+e.Reason);
                         }
                     }
-                    Action<DegradationEvent> detail=verbose||a.Has("pdf")||a.Has("details")?Event:null;
+                    Action<DegradationEvent> detail=verbose||a.Has("pdf")||a.IsDetailed?Event:null;
                     try
                     {
                         if(!stdin && File.Exists(file))bytes=new FileInfo(file).Length;
@@ -181,7 +186,7 @@ internal sealed class Conversion : IProgress<long>
                                 output.Flush();
                             }
                         }
-                        if(code==0 && s.Replaced+s.Removed>0 && !a.Has("warnings-as-success"))code=1;
+                        if(code==0 && s.Replaced+s.Removed>0 && !a.IsWarningsAsSuccess)code=1;
                     }
                     catch(Exception e) when(Runner.Code(e)!=99 && !(e is OperationCanceledException))
                     {
@@ -196,9 +201,9 @@ internal sealed class Conversion : IProgress<long>
                     report.Files.Add(new ReportFile{Path=current,Success=success,Statistics=s,Result=result,Elapsed=watch.Elapsed});
                     foreach(var writer in new[]{log,table})
                         writer?.Summary(Runner.Runtime,Runner.Version,report.Conditions,map,current,destination,bytes,watch.Elapsed,result,s);
-                    if(!a.Has("quiet"))error.WriteLine(current+" "+result+" 入力 "+s.Tokens+" 無変換 "+s.Unchanged+" 適用 "+s.Mapped+
+                    if(!a.IsQuiet)error.WriteLine(current+" "+result+" 入力 "+s.Tokens+" 無変換 "+s.Unchanged+" 適用 "+s.Mapped+
                         " 縮退 "+s.Converted+" 代替 "+s.Replaced+" 削除 "+s.Removed);
-                    if(!success&&!a.Has("continue-on-error"))break;
+                    if(!success&&!a.IsContinueOnError)break;
                 }
             }
         }
@@ -236,8 +241,8 @@ internal sealed class Conversion : IProgress<long>
     {
         int count=jobs.Count;
         int workerCount=Math.Min(jobsCount,count);
-        bool continueOnError=a.Has("continue-on-error");
-        bool needAllEvents=a.Has("pdf")||a.Has("details");
+        bool continueOnError=a.IsContinueOnError;
+        bool needAllEvents=a.Has("pdf")||a.IsDetailed;
         bool needEvents=needAllEvents||verbose;
         var outcomes=new JobOutcome[count];
         var gate=new object();
@@ -341,7 +346,7 @@ internal sealed class Conversion : IProgress<long>
                 foreach(var e in o.Events)
                 {
                     if(a.Has("pdf"))report.AddDetail(o.Current,e);
-                    if(a.Has("details")){log?.Detail(o.Current,e);table?.Detail(o.Current,e);}
+                    if(a.IsDetailed){log?.Detail(o.Current,e);table?.Detail(o.Current,e);}
                     if(verbose && shown<500)
                     {
                         shown++;
@@ -355,14 +360,14 @@ internal sealed class Conversion : IProgress<long>
                 code=7;
                 error.WriteLine(o.Current+" "+o.Result+" "+o.FailureMessage);
             }
-            else if(code==0 && o.Stats.Replaced+o.Stats.Removed>0 && !a.Has("warnings-as-success"))
+            else if(code==0 && o.Stats.Replaced+o.Stats.Removed>0 && !a.IsWarningsAsSuccess)
             {
                 code=1;
             }
             report.Files.Add(new ReportFile{Path=o.Current,Success=o.Success,Statistics=o.Stats,Result=o.Result,Elapsed=o.Elapsed});
             foreach(var writer in new[]{log,table})
                 writer?.Summary(Runner.Runtime,Runner.Version,report.Conditions,map,o.Current,o.Destination,o.Bytes,o.Elapsed,o.Result,o.Stats);
-            if(!a.Has("quiet"))error.WriteLine(o.Current+" "+o.Result+" 入力 "+o.Stats.Tokens+" 無変換 "+o.Stats.Unchanged+" 適用 "+o.Stats.Mapped+
+            if(!a.IsQuiet)error.WriteLine(o.Current+" "+o.Result+" 入力 "+o.Stats.Tokens+" 無変換 "+o.Stats.Unchanged+" 適用 "+o.Stats.Mapped+
                 " 縮退 "+o.Stats.Converted+" 代替 "+o.Stats.Replaced+" 削除 "+o.Stats.Removed);
         }
 

@@ -1,5 +1,13 @@
 # 変更履歴
 
+## Unreleased
+
+- **GUI / CLI 統一プロファイル（`version: 2`、破壊的変更）と `--profile` / 既定プロファイル自動読込**:
+  - **破壊的変更**: `ConversionProfile` JSON を `version: 2` へ最適化。従来の `useExternalMap` + `mapFile` の 2 項目を CLI と同じ単一 `map` 項目（`"builtin"` または CSV パス、相対パスはプロファイル配置ディレクトリ基準で解決）へ統合し、省略キーは組み込み既定値を継承（部分記述可）。既定 `diagnosticsLevel` を `"summary"`、`mapFilterSourceRange` を `"unicode"` に統一し、`replacement` の 1 文字トークン検証を厳格化。旧 `version: 1` JSON は黙って無視せず移行案内付きでエラー終了します。
+  - **CLI `--profile <path>` / `--no-profile` と既定プロファイル**: `convert` / `convert-text` / `validate-map` / `filter-map` / `inspect-char` で JSON 設定ファイルを利用可能に。EXE と同階層の `JisDegradation.profile.json` を自動読込（カレントディレクトリは探索しない）。優先順位は **組み込み既定値 < EXE 同階層 `JisDegradation.profile.json` < `--profile <path>` < コマンドライン明示指定**。壊れた既定プロファイルは CLI では終了コード 2（`--no-profile` 回避案内付き）、GUI では起動を妨げずステータスと処理結果欄に警告表示。
+  - **真偽値の両方向上書き**: `--no-overwrite` / `--no-continue-on-error` / `--no-details` / `--no-anonymous` / `--no-excel-safe` / `--no-warnings-as-success` / `--no-strict` / `--no-include-common` / `--summary` を追加し、プロファイルで ON にした設定を CLI で OFF へ上書き可能に。
+  - **GUI 短いコマンド生成**: 「CLI コマンド」タブに「プロファイル指定で短いコマンドを生成 (`--profile`)」・プロファイルパス欄・上書き差分表示を追加し、プロファイルと異なる項目のみを出力。`--packed` / `--args-file` は Windows シェル退避・長大コマンド対策として役割分離のうえ維持。
+
 ## 0.4.0 (2026-12-15)
 
 - **内蔵マップの MJ 縮退マップ 1.2.0（21,623 件）組み込み**:

@@ -142,5 +142,11 @@
   <data name="ProfileNoChanges" xml:space="preserve"><value>現在の設定から変更はありません。</value></data>
   <data name="ProfileLoaded" xml:space="preserve"><value>プロファイルを適用しました</value></data>
   <data name="ProfileSaved" xml:space="preserve"><value>プロファイルを保存しました</value></data>
+  <data name="UseProfileInCommand" xml:space="preserve"><value>プロファイル指定で短いコマンドを生成 (--profile)</value></data>
+  <data name="CommandProfilePath" xml:space="preserve"><value>コマンド用プロファイル JSON</value></data>
+  <data name="ProfileDiffInfo" xml:space="preserve"><value>プロファイル差分なし</value></data>
+  <data name="DefaultProfileLoaded" xml:space="preserve"><value>既定プロファイル読込済み</value></data>
+  <data name="DefaultProfileError" xml:space="preserve"><value>既定プロファイル読込エラー（組み込み既定値で起動しました）</value></data>
+  <data name="ConfirmSaveDefaultProfile" xml:space="preserve"><value>EXE と同階層に既定プロファイル (JisDegradation.profile.json) を保存します。次回から GUI・CLI とも自動で読み込まれます（共有フォルダーでは他利用者にも影響します）。続行しますか？</value></data>
   <data name="ReleaseUrl" xml:space="preserve"><value>https://github.com/ShutenOishi/jis-degradation/releases</value></data>
 </root>

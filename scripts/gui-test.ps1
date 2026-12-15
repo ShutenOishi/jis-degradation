@@ -240,6 +240,43 @@ try {
         [IO.File]::Delete($outFile)
     }
 
+    # Round-trip the GUI-generated short --profile command (with override) on both EXEs.
+    $profPath = Join-Path $root 'short-cmd.json'
+    $profObj = New-Object JisDegradation.CommandLine.ConversionProfile
+    $profObj.OutputEncoding = 'utf8-bom'
+    $profObj.Charset = 'jis0213'
+    $profObj.Map = $mapFile
+    $profObj.MapHasHeader = $false
+    $profObj.Replacement = '〓'
+    $profObj.DiagnosticsLevel = 'quiet'
+    $profObj.WarningsAsSuccess = $true
+    $profObj.Anonymous = $true
+    $profObj.ContinueOnError = $true
+    [IO.File]::WriteAllText($profPath, $profObj.ToJson(), $utf8)
+    (Find-Widget 'CommandProfilePath').Text = $profPath
+    (Find-Widget 'UseProfileInCommand').Checked = $true
+    $tabs.SelectedTab = $tabs.TabPages['CommandTab']
+    (Find-Widget 'Target').SelectedIndex = 2
+    (Find-Widget 'Dry').Checked = $false
+    foreach ($exe in @($App, $Cli)) {
+        (Find-Widget 'Executable').Text = $exe
+        $preview = (Find-Widget 'Command').Text
+        if (!$preview.Contains('--profile') -or !$preview.Contains('--replacement')) {
+            throw "Short --profile preview missing expected args: $preview"
+        }
+        if ($preview.Contains('--charset') -or $preview.Contains('--output-encoding')) {
+            throw "Short --profile preview should omit matching profile options: $preview"
+        }
+        $script = $preview + "`r`nexit `$LASTEXITCODE`r`n"
+        [IO.File]::WriteAllText((Join-Path $root 'profile-preview.ps1'), $script, [Text.Encoding]::UTF8)
+        Invoke-Generated 'powershell.exe' '-NoLogo -NoProfile -NonInteractive -File profile-preview.ps1'
+        if ([Convert]::ToBase64String([IO.File]::ReadAllBytes($outFile)) -cne $reference) {
+            throw "Short --profile command output differs for $exe"
+        }
+        [IO.File]::Delete($outFile)
+    }
+    (Find-Widget 'UseProfileInCommand').Checked = $false
+
     # Round-trip the GUI-generated filter-map command on both EXEs.
     $cmdFiltered = Join-Path $root 'cmd-filtered.csv'
     (Find-Widget 'External').Checked = $false

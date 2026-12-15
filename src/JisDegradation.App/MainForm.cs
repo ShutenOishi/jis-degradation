@@ -26,7 +26,7 @@ namespace JisDegradation.App
             mapFile = Box("MapFile"), find = Box("Search"), diagCsv = Box("DiagCsv"), mapFilterOutput = Box("MapFilterOutput"),
             mapInfo = Box("MapInfo", 7, true),
             query = Box("Query"), character = Box("Character", 8, true), results = Box("Results", 12, true),
-            executable = Box("Executable"), preview = Box("Command", 6, true);
+            executable = Box("Executable"), commandProfilePath = Box("CommandProfilePath"), preview = Box("Command", 6, true);
         private readonly ComboBox input = Combo("InputEncoding", "utf8", "utf8-bom", "cp932"),
             output = Combo("OutputEncoding", "utf8-bom", "utf8", "cp932"),
             set = Combo("Set", "jis0213", "jis0208", "unicode"),
@@ -46,11 +46,13 @@ namespace JisDegradation.App
             excludeSelfRef = Check("ExcludeSelfRef", true), hideExcludedSelfRef = Check("HideExcludedSelfRef"),
             resolveChains = Check("ResolveChains", true), strictValidate = Check("StrictValidate"),
             detailed = Check("Detailed"), anonymous = Check("Anonymous"), excel = Check("Excel"),
-            codepoint = Check("Codepoint"), dry = Check("Dry"), warningsOk = Check("WarningsOk"), mapFilterIncludeCommon = Check("MapFilterIncludeCommon");
+            codepoint = Check("Codepoint"), dry = Check("Dry"), warningsOk = Check("WarningsOk"), mapFilterIncludeCommon = Check("MapFilterIncludeCommon"),
+            useProfileInCommand = Check("UseProfileInCommand");
         private readonly NumericUpDown jobs = new NumericUpDown { Minimum = 1, Maximum = 64, Value = 1 };
         private readonly NumericUpDown limit = new NumericUpDown { Maximum = 100000, Value = 500 };
         private readonly NumericUpDown fontPoints = new NumericUpDown { Minimum = 8, Maximum = 28, Value = 11 };
-        private readonly Label guide = LabelFor("Guide");
+        private readonly Label guide = LabelFor("Guide"), profileDiffInfo = LabelFor("ProfileDiffInfo");
+        private string loadedProfileBanner;
 
         /// <summary>画面を作成する。変換、検査、書出しは操作時に開始する。</summary>
         public MainForm()
@@ -93,6 +95,8 @@ namespace JisDegradation.App
                 Row(ButtonFor("Inspect", Inspect)), LabelFor("Character"), character);
             commandTab = Page("CommandTab", Field("Target", mode), Field("Host", host), Field("Executable", executable,
                     ButtonFor("Browse", () => Pick(executable))), guide, Field("Shell", shell), dry,
+                useProfileInCommand, Field("CommandProfilePath", commandProfilePath, ButtonFor("Browse", () => PickProfile(commandProfilePath))),
+                profileDiffInfo,
                 LabelFor("Secret"), preview, Row(ButtonFor("CopyCommand", CopyCommand),
                     ButtonFor("SaveTxt", () => SaveCommand(".txt")), ButtonFor("SaveBat", () => SaveCommand(".bat")),
                     ButtonFor("SavePs1", () => SaveCommand(".ps1"))));
@@ -128,13 +132,13 @@ namespace JisDegradation.App
             };
             fontPoints.ValueChanged += (s, e) => Font = new Font(Font.FontFamily, (float)fontPoints.Value);
             foreach (var edit in new[] { files, destination, inputFolder, outputFolder, patterns,
-                        excludes, replacement, log, csv, pdf, mapFile, find, diagCsv, mapFilterOutput, executable, source })
+                        excludes, replacement, log, csv, pdf, mapFile, find, diagCsv, mapFilterOutput, executable, commandProfilePath, source })
                 edit.TextChanged += (s, e) => UpdateCommand();
             diagKind.TextChanged += (s, e) => UpdateCommand();
             foreach (var list in new[] { input, output, set, action, collision, mapFilterSource, mapFilterTarget, mapFilterSort, diagKind, shell, mode, diagnostics })
                 list.SelectedIndexChanged += (s, e) => UpdateCommand();
             foreach (var flag in new[] { overwrite, backup, recurse, flatten, keepGoing, external, header, excludeSelfRef, hideExcludedSelfRef, resolveChains, strictValidate,
-                        detailed, anonymous, excel, dry, warningsOk, mapFilterIncludeCommon })
+                        detailed, anonymous, excel, dry, warningsOk, mapFilterIncludeCommon, useProfileInCommand })
                 flag.CheckedChanged += (s, e) => UpdateCommand();
             // Saving always uses bytes captured at conversion time. Never retain them
             // after editing the source, the output format or the active mapping.
@@ -155,6 +159,7 @@ namespace JisDegradation.App
                 closeRequested = true;
                 cancel.Cancel();
             };
+            LoadDefaultProfileOnStartup();
             UpdateCommand();
             ResumeLayout(true);
         }

@@ -30,29 +30,42 @@ convert-text --text TEXT [--output FILE]
   [--exclude-self-ref|--keep-self-ref] [--show-excluded-self-ref|--hide-excluded-self-ref]
   [--resolve-chains|--no-resolve-chains] 既定は自己参照除外（診断表示）・非循環連鎖解決
   [--on-unmappable replace|abort|remove] [--replacement 〓] [--dry-run]
-  [--collision fail|skip|replace] [--backup|--no-backup] [--warnings-as-success]
-  [--log TXT] [--csv-log CSV] [--details] [--excel-safe] [--anonymous] [--pdf PDF] [--pdf-limit 500]
-validate-map --map builtin|CSV [--map-header|--map-no-header] [--exclude-self-ref|--keep-self-ref]
+  [--collision fail|skip|replace] [--backup|--no-backup] [--warnings-as-success|--no-warnings-as-success]
+  [--overwrite|--no-overwrite] [--continue-on-error|--no-continue-on-error]
+  [--log TXT] [--csv-log CSV] [--details|--no-details] [--excel-safe|--no-excel-safe]
+  [--anonymous|--no-anonymous] [--pdf PDF] [--pdf-limit 500]
+設定ファイル（convert / convert-text / validate-map / filter-map / inspect-char 共通）
+  [--profile JSON | --no-profile] 優先順位: 既定値 < EXE同階層 JisDegradation.profile.json < --profile < CLI明示指定
+validate-map [--map builtin|CSV] [--map-header|--map-no-header] [--exclude-self-ref|--keep-self-ref]
   [--show-excluded-self-ref|--hide-excluded-self-ref] [--resolve-chains|--no-resolve-chains]
-  [--search TEXT] [--diagnostics-csv CSV] [--diagnostics-kind KIND] [--excel-safe] [--strict]
+  [--search TEXT] [--diagnostics-csv CSV] [--diagnostics-kind KIND] [--excel-safe|--no-excel-safe] [--strict|--no-strict]
 filter-map [--source-range unicode|jis0213|jis0208|cp932] [--target-range unicode|jis0213|jis0208|cp932]
-  [--include-common] [--sort preserve|conversion] [--input-encoding cp932|utf8|utf8-bom] [--map builtin|CSV] [--map-header|--map-no-header]
+  [--include-common|--no-include-common] [--sort preserve|conversion] [--input-encoding cp932|utf8|utf8-bom] [--map builtin|CSV] [--map-header|--map-no-header]
   [--exclude-self-ref|--keep-self-ref] [--show-excluded-self-ref|--hide-excluded-self-ref] [--resolve-chains|--no-resolve-chains]
-  [--output FILE] [--output-header|--output-no-header] [--report CSV] [--excel-safe] [--dry-run]
+  [--output FILE] [--output-header|--output-no-header] [--report CSV] [--excel-safe|--no-excel-safe] [--dry-run]
 inspect-char (--char TEXT | --codepoint U+20BB7) [--map CSV] [--map-header|--map-no-header]
   [--exclude-self-ref|--keep-self-ref] [--show-excluded-self-ref|--hide-excluded-self-ref]
   [--resolve-chains|--no-resolve-chains] [--charset SET] [--output-encoding ENC]
 export-map --output FILE
 export-charset --charset jis0208|jis0213|unicode|一覧名|all --output FILE_OR_DIR
-version | --version | help | --help    [--quiet | --verbose]
---packed BASE64 | --args-file PATH   GUI で生成した引数を使用";
-    public static int Run(string[] args,Stream input,Stream output,TextWriter error,CancellationToken cancel=default,IProgress<string> progress=null)
+version | --version | help | --help    [--quiet | --summary | --verbose]
+--packed BASE64 | --args-file PATH   GUI でのシェル退避用引数一式";
+    public static int Run(string[] args,Stream input,Stream output,TextWriter error,CancellationToken cancel=default,IProgress<string> progress=null,string baseDirectory=null)
     {
         Arguments a=null;
         try
         {
             cancel.ThrowIfCancellationRequested();
             a=new Arguments(args);
+            a.LoadProfiles(baseDirectory);
+            if(!a.IsQuiet && a.LoadedProfilePaths.Count>0)
+            {
+                for(int pi=0;pi<a.LoadedProfilePaths.Count;pi++)
+                {
+                    string tag=pi==0 && a.DefaultProfileLoaded ? " (既定)" : "";
+                    error.WriteLine("プロファイル読込: "+(a.IsAnonymous?Path.GetFileName(a.LoadedProfilePaths[pi]):a.LoadedProfilePaths[pi])+tag);
+                }
+            }
             void Print(string line)
             {
                 var bytes=Encoding.UTF8.GetBytes(line+"\r\n");
@@ -93,7 +106,7 @@ version | --version | help | --help    [--quiet | --verbose]
                     return ValidateMap(a,Print,error,cancel);
             }
             Conversion.ValidateArguments(a);
-            string mapping=a.Get("map","builtin");
+            string mapping=a.MapPath();
             var mapOptions=a.MapLoadOptions();
             DegradationMap map;
             if(mapping=="builtin")map=DegradationMap.Builtin;
@@ -103,20 +116,20 @@ version | --version | help | --help    [--quiet | --verbose]
                 try {bytes=File.ReadAllBytes(BatchPlanner.Safe(mapping));}
                 catch(Exception e) when(e is IOException||e is UnauthorizedAccessException)
                 {error.WriteLine("マップ読込失敗");return 3;}
-                var result=DegradationMap.Validate(bytes,!a.Has("map-no-header"),mapOptions);
-                if(!a.Has("quiet"))foreach(string warning in result.Warnings)error.WriteLine(warning);
+                var result=DegradationMap.Validate(bytes,a.MapHasHeader(false),mapOptions);
+                if(!a.IsQuiet)foreach(string warning in result.Warnings)error.WriteLine(warning);
                 foreach(string fault in result.Errors)error.WriteLine(fault);
                 if(result.Map==null)return 3;
                 map=result.Map;
             }
             string desc=FormatMapDesc(map,mapping=="builtin"?DegradationMap.Builtin.Version:map.Version);
-            if(!a.Has("quiet"))error.WriteLine(desc);
+            if(!a.IsQuiet)error.WriteLine(desc);
             return new Conversion(a,map,input,output,error,cancel,progress).Run();
         }
         catch(Exception e)
         {
             int code=Code(e);
-            error.WriteLine(code+" "+(a?.Has("anonymous")==true && !(e is ConversionException)?e.GetType().Name:e.Message));
+            error.WriteLine(code+" "+(a?.IsAnonymous==true && !(e is ConversionException)?e.GetType().Name:e.Message));
             return code;
         }
     }
@@ -141,14 +154,14 @@ version | --version | help | --help    [--quiet | --verbose]
 
     private static int ValidateMap(Arguments a,Action<string> print,TextWriter error,CancellationToken cancel)
     {
-        string mapping=a.Get("map","builtin");
+        string mapping=a.MapPath();
         bool isBuiltin=mapping=="builtin";
         var mapOptions=a.MapLoadOptions();
         string diagPath=a.Get("diagnostics-csv");
         var diagKinds=a.DiagnosticKinds();
         if(diagPath!=null)
         {
-            var reserved=new[]{a.ArgumentFile,isBuiltin?null:mapping}.Where(x=>x!=null).ToArray();
+            var reserved=new[]{a.ArgumentFile,isBuiltin?null:mapping}.Concat(a.LoadedProfilePaths).Where(x=>x!=null).ToArray();
             BatchPlanner.ValidateOutputPaths(new[]{diagPath},reserved);
             if(File.Exists(BatchPlanner.Safe(diagPath)))throw new IOException("出力先が既に存在します");
         }
@@ -160,18 +173,18 @@ version | --version | help | --help    [--quiet | --verbose]
             catch(Exception e) when(e is IOException||e is UnauthorizedAccessException)
             {error.WriteLine("マップ読込失敗");return 3;}
         }
-        var result=DegradationMap.Validate(bytes,isBuiltin || !a.Has("map-no-header"),mapOptions);
+        var result=DegradationMap.Validate(bytes,a.MapHasHeader(isBuiltin),mapOptions);
         if(diagPath!=null)
         {
             int written;
             using(var save=new AtomicFile(diagPath))
             {
-                written=result.WriteDiagnosticsCsv(save.Stream,diagKinds,a.Has("excel-safe"));
+                written=result.WriteDiagnosticsCsv(save.Stream,diagKinds,a.IsExcelSafe);
                 save.Commit(cancel);
             }
-            if(!a.Has("quiet"))error.WriteLine("診断CSV "+written+"件保存 "+diagPath);
+            if(!a.IsQuiet)error.WriteLine("診断CSV "+written+"件保存 "+diagPath);
         }
-        if(!a.Has("quiet"))foreach(string warning in result.Warnings)error.WriteLine(warning);
+        if(!a.IsQuiet)foreach(string warning in result.Warnings)error.WriteLine(warning);
         foreach(string fault in result.Errors)error.WriteLine(fault);
         if(result.Map==null)return 3;
         var map=result.Map;
@@ -190,7 +203,7 @@ version | --version | help | --help    [--quiet | --verbose]
             }
         }
         if(q!=null)print("検索 \""+q+"\" 一致 "+matches+"件");
-        return a.Has("strict") && result.Warnings.Count>0 ? 1 : 0;
+        return a.IsStrict && result.Warnings.Count>0 ? 1 : 0;
     }
 
     private static bool MatchesSearch(string key,string value,string query) =>
@@ -209,7 +222,7 @@ version | --version | help | --help    [--quiet | --verbose]
         var opt=a.Options();
         print(CharacterData.InspectSequence(token));
 
-        string mapping=a.Get("map","builtin");
+        string mapping=a.MapPath();
         var mapOptions=a.MapLoadOptions();
         DegradationMap map=null;
         bool mapFailed=false;
@@ -219,7 +232,7 @@ version | --version | help | --help    [--quiet | --verbose]
             try
             {
                 byte[] bytes=File.ReadAllBytes(BatchPlanner.Safe(mapping));
-                var result=DegradationMap.Validate(bytes,!a.Has("map-no-header"),mapOptions);
+                var result=DegradationMap.Validate(bytes,a.MapHasHeader(false),mapOptions);
                 map=result.Map;
                 if(map==null)mapFailed=true;
             }
@@ -267,32 +280,35 @@ version | --version | help | --help    [--quiet | --verbose]
 
     private static int FilterMap(Arguments a,TextWriter error,CancellationToken cancel)
     {
-        if(!a.Has("input-encoding")&&!a.Has("source-range")&&!a.Has("target-range")&&!a.Has("sort"))
+        if(a.Profile==null && !a.Has("input-encoding")&&!a.Has("source-range")&&!a.Has("target-range")&&!a.Has("sort"))
             throw new ArgumentException("--source-range、--target-range、--sort、または --input-encoding のいずれかが必要です");
+        var mapOpts=a.MapLoadOptions();
+        bool includeCommon=a.IsIncludeCommon;
         var options=new MapFilterOptions
         {
-            TargetRange=a.Has("target-range") ? Arguments.RangeOf(a.Get("target-range")) : MapTokenRange.Unicode,
-            IncludeCommonInSource=a.Has("include-common"),
-            IncludeCommonInTarget=a.Has("include-common"),
-            SortOrder=a.Has("sort") ? Arguments.SortOf(a.Get("sort")) : MapSortOrder.Preserve,
-            ExcludeSelfReferences=!a.Has("keep-self-ref"),
-            ResolveChains=!a.Has("no-resolve-chains"),
-            SuppressExcludedSelfReferenceDiagnostics=a.Has("hide-excluded-self-ref")
+            TargetRange=Arguments.RangeOf(a.Str("target-range",p=>p.MapFilterTargetRange,"unicode")),
+            IncludeCommonInSource=includeCommon,
+            IncludeCommonInTarget=includeCommon,
+            SortOrder=Arguments.SortOf(a.Str("sort",p=>p.MapFilterSort,"preserve")),
+            ExcludeSelfReferences=mapOpts.ExcludeSelfReferences,
+            ResolveChains=mapOpts.ResolveChains,
+            SuppressExcludedSelfReferenceDiagnostics=mapOpts.SuppressExcludedSelfReferenceDiagnostics
         };
         if(a.Has("source-range")) options.SourceRange=Arguments.RangeOf(a.Get("source-range"));
         else if(a.Has("input-encoding")) options.InputEncoding=Arguments.EncodingOf(a.Get("input-encoding"));
+        else if(a.Profile!=null) options.SourceRange=Arguments.RangeOf(a.Profile.MapFilterSourceRange);
         else options.SourceRange=MapTokenRange.Unicode;
         bool dry=a.Has("dry-run");
         string outputPath=a.Get("output");
         if(!dry && outputPath==null)throw new ArgumentException("--output が必要です");
         string reportPath=a.Get("report");
-        string mapping=a.Get("map","builtin");
+        string mapping=a.MapPath();
         bool isBuiltin=mapping=="builtin";
-        bool inputHasHeader=isBuiltin || !a.Has("map-no-header");
+        bool inputHasHeader=a.MapHasHeader(isBuiltin);
         bool outputHasHeader=a.Has("output-header") ? true : a.Has("output-no-header") ? false : inputHasHeader;
 
         var outputs=new[]{outputPath,reportPath}.Where(x=>x!=null).ToArray();
-        var reserved=new[]{a.ArgumentFile,isBuiltin?null:mapping}.Where(x=>x!=null).ToArray();
+        var reserved=new[]{a.ArgumentFile,isBuiltin?null:mapping}.Concat(a.LoadedProfilePaths).Where(x=>x!=null).ToArray();
         BatchPlanner.ValidateOutputPaths(outputs,reserved);
         if(!dry && File.Exists(BatchPlanner.Safe(outputPath)))throw new IOException("出力先が既に存在します");
         if(reportPath!=null && File.Exists(BatchPlanner.Safe(reportPath)))throw new IOException("出力先が既に存在します");
@@ -308,11 +324,11 @@ version | --version | help | --help    [--quiet | --verbose]
 
         options.IncludeHeader=outputHasHeader;
         var result=DegradationMap.Filter(bytes,inputHasHeader,options,cancel);
-        if(!a.Has("quiet"))foreach(string warning in result.Warnings)error.WriteLine(warning);
+        if(!a.IsQuiet)foreach(string warning in result.Warnings)error.WriteLine(warning);
 
         if(result.SourceMap!=null)
         {
-            if(!a.Has("quiet"))
+            if(!a.IsQuiet)
             {
                 string srcVersion=isBuiltin ? DegradationMap.BuiltinVersion : result.SourceMap.Version;
                 var notes=new List<string>();
@@ -322,7 +338,7 @@ version | --version | help | --help    [--quiet | --verbose]
                 string note=notes.Count>0 ? " ("+string.Join(" / ",notes)+")" : "";
                 error.WriteLine("入力 "+srcVersion+" "+result.SourceEntryCount+"件"+note+" SHA-256 "+result.SourceMap.Sha256);
             }
-            if(a.Has("verbose"))
+            if(a.IsVerbose)
             {
                 int shown=0;
                 foreach(var rem in result.RemovedEntries)
@@ -337,7 +353,7 @@ version | --version | help | --help    [--quiet | --verbose]
             if(reportPath!=null)
             {
                 using var rep=new AtomicFile(reportPath);
-                result.WriteRemovedReportCsv(rep.Stream,a.Has("excel-safe"));
+                result.WriteRemovedReportCsv(rep.Stream,a.IsExcelSafe);
                 rep.Commit(cancel);
             }
         }
@@ -351,7 +367,7 @@ version | --version | help | --help    [--quiet | --verbose]
             save.Stream.Write(result.OutputBytes,0,result.OutputBytes.Length);
             save.Commit(cancel);
         }
-        if(!a.Has("quiet"))
+        if(!a.IsQuiet)
         {
             int targetRemoved=result.RemovedByTargetCount+result.RemovedByBothCount;
             if(targetRemoved>0)

@@ -180,8 +180,10 @@ Overview of GUI Tabs
       Skip / Replace), TXT/CSV/detail logs, PDF report (default detail limit:
       500), path anonymization, Excel-safe CSV escaping, and on-screen result
       verbosity. You can also save/load conversion and map settings as a
-      versioned offline JSON profile (version: 1) with explicit overwrite
-      confirmation and a pre-apply diff preview.
+      unified GUI/CLI offline JSON profile (version: 2) with explicit overwrite
+      confirmation and a pre-apply diff preview. Placing JisDegradation.profile.json
+      next to the EXE auto-loads it in both GUI and CLI (watch out on shared
+      folders; pass --no-profile in CLI to bypass).
 
   - Map ("マップ")
       Select the built-in MJ map or an external CSV, check "Exclude
@@ -217,7 +219,9 @@ Overview of GUI Tabs
       Folder, Map Filtering, or Map Validation, with Copy and Save (TXT / BAT /
       PS1). Special
       characters automatically use --packed (Base64), and commands over 7,800
-      characters create a companion .args file with --args-file.
+      characters create a companion .args file with --args-file. Enable
+      "UseProfileInCommand" (--profile) to emit short commands containing only
+      overrides (e.g. .\JisDegradation.Cli.exe convert --input in.txt --output out.txt --profile prod.json).
       * Encoding is not encryption. Inspect any third-party script or .args
         file before running it.
 

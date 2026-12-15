@@ -28,6 +28,19 @@ internal sealed class Conversion : IProgress<long>
     readonly int jobsCount;
     int shown;
     string current;
+    internal static void ValidateArguments(Arguments a)
+    {
+        a.Options().Validate();
+        Arguments.EncodingOf(a.Get("input-encoding","utf8"));
+        a.Jobs();
+        int limit=int.Parse(a.Get("pdf-limit","500"),System.Globalization.CultureInfo.InvariantCulture);
+        if(limit<0 || limit>100000)throw new ArgumentException("PDF明細上限 0..100000");
+        var reserved=new[]{a.ArgumentFile,a.Get("map")=="builtin"?null:a.Get("map"),a.Get("log"),a.Get("csv-log"),a.Get("pdf")}
+            .Where(x=>x!=null).Select(BatchPlanner.Safe).ToArray();
+        if(reserved.Distinct(StringComparer.OrdinalIgnoreCase).Count()!=reserved.Length)throw new ArgumentException("予約パス重複");
+        if(a.Command=="convert-text")a.Need("text");
+    }
+
     public Conversion(Arguments a,DegradationMap map,Stream input,Stream output,TextWriter error,CancellationToken cancel,IProgress<string> progress)
     {
         this.a=a;this.map=map;this.input=input;this.output=output;this.error=error;this.cancel=cancel;this.progress=progress;

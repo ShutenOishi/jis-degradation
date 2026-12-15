@@ -1,5 +1,9 @@
 # 変更履歴
 
+## 0.2.3 (2026-12-15)
+
+- 単体 EXE 利用者向けのオフライン使い方ガイド `HowToUse.ja.txt`（日本語版）・`HowToUse.en.txt`（英語版、いずれも UTF-8 BOM 付き・CRLF）を追加し、GitHub Releases 添付物（計 13 点、`SHA256SUMS.txt` 対象 12 点）および配布 ZIP（`windows.zip` / `cli-win-x64.zip` / `sdk.zip`）に収録。あわせて `scripts/package.py --check-howtouse` および CI・スモーク検証を追加。
+
 ## 0.2.2 (2026-12-15)
 
 - CLI の Native AOT 化（`docs/SPEED2_DESIGN.md` S1）: `JisDegradation.Cli` に `PublishAot=true`・`StripSymbols=true` を適用し、AOT / トリム警告 0 件のまま起動時間を大幅に短縮するとともに、単一ネイティブ EXE のファイルサイズをさらに削減（`%TEMP%` への単一ファイル展開も不要化）。PDF 生成を含む全コマンド互換を維持。

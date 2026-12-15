@@ -1,17 +1,17 @@
 # JIS 縮退ツール
 
-[Windows 版・SDK をダウンロード](https://github.com/ShutenOishi/jis-degradation/releases/tag/v0.2.2) ・ [使い方ガイド (HowToUse.ja.txt)](HowToUse.ja.txt) ・ [English](README.en.md) ・ [変更履歴](CHANGELOG.md)
+[Windows 版・SDK をダウンロード](https://github.com/ShutenOishi/jis-degradation/releases/tag/v0.2.3) ・ [使い方ガイド (HowToUse.ja.txt)](HowToUse.ja.txt) ・ [English](README.en.md) ・ [変更履歴](CHANGELOG.md)
 
 Unicode の異体字などを指定の対応表で一度だけ変換し、出力文字集合と文字コードの両方を検査する。オフラインで利用できる。**内蔵マップは動作確認用の自作サンプル3件**（髙→高、﨑→崎、𠮷→吉）。正式な縮退表は含まない。業務用には権利と内容を確認した外部 CSV を指定する。
 
-|目的|v0.2.2 の選び方|
+|目的|v0.2.3 の選び方|
 |---|---|
 |画面で試す・互換 CLI を使う|windows.zip または JisDegradation.exe。Windows x64 と .NET Framework 4.8 以降が必要。ダブルクリックで GUI|
 |大量ファイルの処理を自動化する|cli-win-x64.zip または JisDegradation.Cli.exe。Windows x64、Native AOT（ランタイム導入不要）。引数なしでヘルプ|
 |C# に組み込む|sdk.zip の Core DLL（net48、netstandard2.0、net10.0）、または Core の nupkg。PDF は別の Reporting DLL|
 |対応を調べる|character-sets.zip の16一覧と manifest。サンプル CSV は sample-mappings.zip|
 
-ZIP 名の先頭は `jis-degradation-0.2.2-`。単体 EXE はそれぞれ1ファイルで動く。ダウンロード後に `Get-FileHash .\JisDegradation.Cli.exe` 等で SHA256SUMS.txt と照合する。配布対象と [制約](docs/KNOWN_LIMITATIONS.md) を確認する。
+ZIP 名の先頭は `jis-degradation-0.2.3-`。単体 EXE はそれぞれ1ファイルで動く。ダウンロード後に `Get-FileHash .\JisDegradation.Cli.exe` 等で SHA256SUMS.txt と照合する。配布対象と [制約](docs/KNOWN_LIMITATIONS.md) を確認する。
 
 ## 最初の変換
 
@@ -32,4 +32,4 @@ $LASTEXITCODE
 - [マップ作成](docs/MAPPING_FORMAT.md) ・ [マップ絞り込み設計](docs/MAP_FILTER_DESIGN.md) ・ [入出力範囲指定設計](docs/MAP_FILTER_RANGE_DESIGN.md) ・ [複数スカラー・ソート設計](docs/MAP_MULTI_SCALAR_DESIGN.md) ・ [縮退規則](docs/DEGRADATION_ALGORITHM.md) ・ [文字集合](docs/CHARACTER_SETS.md) ・ [符号化](docs/ENCODING.md) ・ [出典](docs/DATA_PROVENANCE.md)
 - [要件](docs/REQUIREMENTS.md) ・ [設計](docs/ARCHITECTURE.md) ・ [ビルド](docs/BUILD.md) ・ [検証](docs/TESTING.md) ・ [測定](docs/BENCHMARKS.md) ・ [配布](docs/RELEASE.md) ・ [安全性](docs/SECURITY.md)
 
-[自作部分は MIT](LICENSE)。[第三者資料の条件](THIRD-PARTY-NOTICES.md) を保持する。パッケージから読む場合は [同じ版のオンライン文書](https://github.com/ShutenOishi/jis-degradation/tree/v0.2.2/docs) を参照。
+[自作部分は MIT](LICENSE)。[第三者資料の条件](THIRD-PARTY-NOTICES.md) を保持する。パッケージから読む場合は [同じ版のオンライン文書](https://github.com/ShutenOishi/jis-degradation/tree/v0.2.3/docs) を参照。

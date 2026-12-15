@@ -323,6 +323,12 @@ Always specify a NEW (non-existing) path for --output, --log, --csv-log,
   [Sort only by conversion priority (scalar count desc, then scalar asc)]
     .\JisDegradation.Cli.exe filter-map --sort conversion --map map.csv --output sorted.csv
 
+    Merge an override map onto the built-in map (merge-map):
+    .\JisDegradation.Cli.exe merge-map --base builtin --override custom.csv --output merged.csv
+
+    Compare two maps (diff-map):
+    .\JisDegradation.Cli.exe diff-map --old builtin --new merged.csv --format csv --output diff.csv
+
   [Notes]
     - --sort accepts preserve (default, original order) or conversion.
     - v0.1.1-compatible --input-encoding cp932|utf8|utf8-bom is also supported

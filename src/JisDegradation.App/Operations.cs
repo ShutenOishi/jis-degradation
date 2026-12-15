@@ -49,7 +49,7 @@ namespace JisDegradation.App
                 if (target == 1)
                 {
                     Required(files.Text, "Inputs");
-                    foreach (string path in files.Lines.Where(x => x.Length != 0))
+                    foreach (string path in files.Lines.Where(x => !string.IsNullOrWhiteSpace(x)))
                         a.AddRange(new[] { "--input", Path.GetFullPath(path) });
                 }
                 else
@@ -57,9 +57,9 @@ namespace JisDegradation.App
                     a.AddRange(new[] { "--input-dir", RequiredPath(inputFolder) });
                     if (recurse.Checked) a.Add("--recursive");
                     if (flatten.Checked) a.Add("--flatten");
-                    foreach (string pattern in patterns.Lines.Where(x => x.Length != 0))
+                    foreach (string pattern in patterns.Lines.Where(x => !string.IsNullOrWhiteSpace(x)))
                         a.AddRange(new[] { "--pattern", pattern });
-                    foreach (string pattern in excludes.Lines.Where(x => x.Length != 0))
+                    foreach (string pattern in excludes.Lines.Where(x => !string.IsNullOrWhiteSpace(x)))
                         a.AddRange(new[] { "--exclude", pattern });
                 }
                 if (overwrite.Checked) a.Add("--overwrite");
@@ -78,9 +78,9 @@ namespace JisDegradation.App
             AddMap(a);
             a.AddRange(new[] { "--on-unmappable", new[] { "replace", "abort", "remove" }[action.SelectedIndex] });
             if (action.SelectedIndex == 0) a.AddRange(new[] { "--replacement", replacement.Text });
-            if (log.Text.Length != 0) a.AddRange(new[] { "--log", RequiredPath(log) });
-            if (csv.Text.Length != 0) a.AddRange(new[] { "--csv-log", RequiredPath(csv) });
-            if (pdf.Text.Length != 0)
+            if (!string.IsNullOrWhiteSpace(log.Text)) a.AddRange(new[] { "--log", RequiredPath(log) });
+            if (!string.IsNullOrWhiteSpace(csv.Text)) a.AddRange(new[] { "--csv-log", RequiredPath(csv) });
+            if (!string.IsNullOrWhiteSpace(pdf.Text))
                 a.AddRange(new[] { "--pdf", RequiredPath(pdf), "--pdf-limit", limit.Value.ToString(CultureInfo.InvariantCulture) });
             if (detailed.Checked) a.Add("--details");
             if (anonymous.Checked) a.Add("--anonymous");
@@ -99,7 +99,7 @@ namespace JisDegradation.App
             a.AddRange(new[] { "--sort", mapFilterSort.Text });
             AddMap(a);
             if (!test) a.AddRange(new[] { "--output", RequiredPath(mapFilterOutput) });
-            else if (mapFilterOutput.Text.Length != 0) a.AddRange(new[] { "--output", RequiredPath(mapFilterOutput) });
+            else if (!string.IsNullOrWhiteSpace(mapFilterOutput.Text)) a.AddRange(new[] { "--output", RequiredPath(mapFilterOutput) });
             if (test) a.Add("--dry-run");
             if (forceVerbose || diagnostics.SelectedIndex == 0) a.Add("--verbose");
             else if (diagnostics.SelectedIndex == 2) a.Add("--quiet");
@@ -136,10 +136,10 @@ namespace JisDegradation.App
 
         private void ExportMapDiagnostics()
         {
-            string path = SaveAs(".csv");
-            if (path == null) return;
             var args = new List<string> { "validate-map" };
             AddMap(args);
+            string path = SaveAs(".csv");
+            if (path == null) return;
             args.AddRange(new[] { "--diagnostics-csv", path });
             if (excel.Checked) args.Add("--excel-safe");
             Run(args.ToArray(), mapInfo);
@@ -153,11 +153,15 @@ namespace JisDegradation.App
 
         private void FilterMapPreview()
         {
+            mode.SelectedIndex = 3;
+            dry.Checked = true;
             Run(FilterMapArgs(true, forceVerbose: true), mapInfo);
         }
 
         private void FilterMapExport()
         {
+            mode.SelectedIndex = 3;
+            dry.Checked = false;
             if (string.IsNullOrWhiteSpace(mapFilterOutput.Text))
             {
                 string path = SaveAs(".csv");
@@ -173,10 +177,13 @@ namespace JisDegradation.App
             string inputQuery = codepoint.Checked ? query.Text.Trim() : query.Text;
             var args = new List<string> { "inspect-char", codepoint.Checked ? "--codepoint" : "--char",
                 inputQuery, "--charset", set.Text, "--output-encoding", output.Text };
-            if (external.Checked && string.IsNullOrWhiteSpace(mapFile.Text))
+            if (external.Checked)
             {
-                // 外部マップ未指定でも文字属性自体は表示する（U6=A）
-                args.AddRange(new[] { "--map", Path.Combine(Path.GetTempPath(), "jis-unset-map-" + Guid.NewGuid().ToString("N") + ".csv") });
+                // 外部マップ未指定や不正パスでも文字属性自体は表示する（U6=A）
+                string mapArg = string.IsNullOrWhiteSpace(mapFile.Text)
+                    ? Path.Combine(Path.GetTempPath(), "jis-unset-map-" + Guid.NewGuid().ToString("N") + ".csv")
+                    : mapFile.Text;
+                args.AddRange(new[] { "--map", mapArg, header.Checked ? "--map-header" : "--map-no-header" });
                 if (!excludeSelfRef.Checked) args.Add("--keep-self-ref");
                 if (!resolveChains.Checked) args.Add("--no-resolve-chains");
             }
@@ -278,7 +285,7 @@ namespace JisDegradation.App
                     if (updateResults) results.Text = details;
                     view.Text = value;
                     if (toText && (code == 0 || code == 1)) outputBytes = data;
-                    state.Text = S("Exit") + code + (code == 0 ? "  " + S("Done") : "  " + S("CheckResults"));
+                    state.Text = S("Exit") + code + (code == 0 ? "  " + S("Done") : updateResults ? "  " + S("CheckResults") : "  " + S("Error"));
                     if (view == results || (toText && code > 1)) tabs.SelectedIndex = 6;
                 };
             });
@@ -363,7 +370,7 @@ namespace JisDegradation.App
 
         private void AppendFiles(string[] paths)
         {
-            files.Lines = files.Lines.Concat(paths).Where(x => x.Length > 0)
+            files.Lines = files.Lines.Concat(paths).Where(x => !string.IsNullOrWhiteSpace(x))
                 .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         }
 

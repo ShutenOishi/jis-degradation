@@ -42,9 +42,12 @@ Core Rules
        * A Unicode scalar value is a single Unicode code point unit (excluding
          surrogates). Supplementary kanji (such as 𠮷) and emoji represented
          as UTF-16 surrogate pairs count as 1 scalar.
-     - No chaining or recursion occurs. Even if both "A->B" and "B->C" exist
-       in the map, input "A" stops at "B". Replacement characters are never
-       degraded again.
+     - By default on map load, self-references (A->A) are excluded and
+       non-cyclic chains ("A->B", "B->C" => "A->C") are statically flattened
+       (pass --keep-self-ref / --no-resolve-chains to restore legacy behavior;
+       cycles fail validation with exit code 3). Conversion itself remains
+       one-pass and non-recursive: outputs are never re-tokenized and
+       replacement characters are never degraded again.
      - JIS X 0213 2-scalar composite characters (25 entries, e.g. か゚ =
        U+304B U+309A) are never split by a 1-scalar map source.
 
@@ -179,9 +182,13 @@ Overview of GUI Tabs
       result verbosity.
 
   - Map ("マップ")
-      Select the built-in sample or an external CSV, then click Validate &
-      Search ("検証・検索") to view entry count, SHA-256, warnings, and
-      filtered entries. Export the built-in CSV as a template if needed.
+      Select the built-in sample or an external CSV, check "Exclude
+      self-references" and "Resolve non-cyclic chains" (both ON by default),
+      then click Validate & Search ("検証・検索") to view entry count,
+      SHA-256, diagnostic summary, warnings, and filtered entries. Click
+      Export Diagnostics ("診断一覧を出力") to save all diagnostics
+      (self-references, chains, cycles, duplicates, etc.) as a UTF-8 BOM CSV,
+      or export the built-in CSV as a template.
       You can also derive a new map by setting Source Range (default: cp932),
       Target Range (default: unicode), optional "Include common allowed",
       Output Sort Order (preserve / conversion), and output path, then running
@@ -189,9 +196,12 @@ Overview of GUI Tabs
       ("絞り込み CSV を書き出す").
 
   - Character Inspect ("文字検索")
-      Enter 1 character or code points (e.g. U+304B U+309A) to inspect both
-      the original character's repertoire/bytes and whether the mapped
-      candidate can be output under current settings.
+      Enter 1 to 8 characters (including JIS composites, IVS, emoji+VS16, or
+      multi-scalar map sources) or code points (e.g. U+304B U+309A) to inspect
+      constituent scalar attributes and whether the mapped candidate
+      (including resolved chain path and multi-scalar targets) can be output
+      under current settings. Character attributes are still displayed even if
+      the selected external map has an error.
 
   - Results ("処理結果")
       Displays exit code, per-file counts, line/column numbers, and change
@@ -249,6 +259,8 @@ Always specify a NEW (non-existing) path for --output, --log, --csv-log,
     --output-encoding utf8-bom | utf8 | cp932
     --charset         jis0213 | jis0208 | unicode
     --map             builtin | <CSV path>  (--map-header / --map-no-header)
+    --exclude-self-ref / --keep-self-ref      (exclude self-refs; ON by default)
+    --resolve-chains / --no-resolve-chains    (flatten chains; ON by default)
     --on-unmappable   replace | abort | remove
     --replacement     〓  (replacement string when using replace)
     --collision       fail | skip | replace  (when separate output exists)
@@ -266,9 +278,12 @@ Always specify a NEW (non-existing) path for --output, --log, --csv-log,
   [Export built-in sample CSV as a template]
     .\JisDegradation.Cli.exe export-map --output map.csv
 
-  [Validate an external map CSV and search entries]
+  [Validate an external map CSV, search entries, and export diagnostics CSV]
     .\JisDegradation.Cli.exe validate-map --map map.csv --map-header --search "髙"
-    (Use --map-no-header for headerless CSV files.)
+    .\JisDegradation.Cli.exe validate-map --map map.csv --diagnostics-csv diag.csv --diagnostics-kind all
+    (Use --map-no-header for headerless CSV files. --diagnostics-kind accepts
+     all or comma-separated error,self-ref,chain,cycle,cycle-entry,duplicate,
+     outside-0213.)
 
 5. Filtering and Sorting Maps (filter-map)
 ------------------------------------------------------------------------------

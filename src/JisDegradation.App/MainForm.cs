@@ -39,7 +39,8 @@ namespace JisDegradation.App
             diagKind = EditableCombo("DiagKind", "all", "error", "self-ref", "chain", "cycle", "cycle-entry", "duplicate", "outside-0213", "cycle,cycle-entry", "chain,cycle,cycle-entry"),
             shell = Combo("Shell", "PowerShell", "cmd.exe"),
             mode = Combo("Target", S("TextTab"), S("FilesTab"), S("FolderTab"), S("MapFilterTarget"), S("MapValidateTarget"), S("ScanTarget")),
-            host = Combo("Host", "JisDegradation.Cli.exe", "JisDegradation.exe");
+            host = Combo("Host", "JisDegradation.Cli.exe", "JisDegradation.exe"),
+            resultsFilter = Combo("ResultsFilter", S("FilterAll"), S("FilterChanges"), S("FilterIssues"));
         private readonly CheckBox overwrite = Check("Overwrite"), backup = Check("Backup", true),
             recurse = Check("Recurse"), flatten = Check("Flatten"), keepGoing = Check("Continue"),
             external = Check("External"), header = Check("Header", true),
@@ -51,7 +52,8 @@ namespace JisDegradation.App
         private readonly NumericUpDown jobs = new NumericUpDown { Minimum = 1, Maximum = 64, Value = 1 };
         private readonly NumericUpDown limit = new NumericUpDown { Maximum = 100000, Value = 500 };
         private readonly NumericUpDown fontPoints = new NumericUpDown { Minimum = 8, Maximum = 28, Value = 11 };
-        private readonly Label guide = LabelFor("Guide"), profileDiffInfo = LabelFor("ProfileDiffInfo");
+        private readonly Label guide = LabelFor("Guide"), profileDiffInfo = LabelFor("ProfileDiffInfo"), resultsStats = LabelFor("ResultsStats");
+        private string rawResultsText = "";
         private string loadedProfileBanner;
 
         /// <summary>画面を作成する。変換、検査、書出しは操作時に開始する。</summary>
@@ -89,8 +91,10 @@ namespace JisDegradation.App
                 Field("MapFilterOutput", mapFilterOutput, ButtonFor("Browse", () => PickOutput(mapFilterOutput, ".csv"))),
                 Row(ButtonFor("FilterPreview", FilterMapPreview), ButtonFor("FilterExport", FilterMapExport)),
                 LabelFor("MapInfo"), mapInfo);
+            resultsFilter.SelectedIndexChanged += (s, e) => ApplyResultsFilter();
             resultsTab = Page("ResultsTab", LabelFor("DetailsHelp"),
-                Row(ButtonFor("Copy", () => Copy(results)), ButtonFor("Clear", results.Clear)), results);
+                Field("ResultsFilter", resultsFilter), resultsStats,
+                Row(ButtonFor("Copy", () => Copy(results)), ButtonFor("Clear", ClearResults)), results);
             Page("InspectTab", LabelFor("InspectHelp"), Field("Query", query), codepoint,
                 Row(ButtonFor("Inspect", Inspect)), LabelFor("Character"), character);
             commandTab = Page("CommandTab", Field("Target", mode), Field("Host", host), Field("Executable", executable,

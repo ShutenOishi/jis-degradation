@@ -12,17 +12,19 @@ internal sealed class Arguments
     const string Flags =
         "no-profile map-header map-no-header exclude-self-ref keep-self-ref show-excluded-self-ref hide-excluded-self-ref " +
         "resolve-chains no-resolve-chains strict no-strict output-header output-no-header include-common no-include-common " +
-        "recursive flatten overwrite no-overwrite backup no-backup dry-run list quiet summary verbose " +
+        "base-header base-no-header override-header override-no-header old-header old-no-header new-header new-no-header " +
+        "minimal recursive flatten overwrite no-overwrite backup no-backup dry-run list quiet summary verbose " +
         "details no-details anonymous no-anonymous excel-safe no-excel-safe continue-on-error no-continue-on-error " +
-        "warnings-as-success no-warnings-as-success fail-on-changes no-fail-on-changes";
+        "warnings-as-success no-warnings-as-success fail-on-changes no-fail-on-changes stream no-stream";
     const string ProfileOpts = "profile no-profile";
     const string Map = "map map-header map-no-header exclude-self-ref keep-self-ref show-excluded-self-ref hide-excluded-self-ref resolve-chains no-resolve-chains";
     const string Target = "charset output-encoding";
-    const string Conversion = ProfileOpts + " " + Map + " " + Target + " output on-unmappable replacement log csv-log pdf pdf-limit summary-json details no-details anonymous no-anonymous excel-safe no-excel-safe dry-run warnings-as-success no-warnings-as-success collision backup no-backup";
+    const string Conversion = ProfileOpts + " " + Map + " " + Target + " output on-unmappable replacement log csv-log pdf pdf-limit summary-json details no-details anonymous no-anonymous excel-safe no-excel-safe dry-run warnings-as-success no-warnings-as-success collision backup no-backup stream no-stream";
     const string FileOptions = " input input-dir input-encoding output-dir overwrite no-overwrite recursive pattern exclude flatten list continue-on-error no-continue-on-error jobs";
 
     readonly Dictionary<string, List<string>> data = new Dictionary<string, List<string>>();
     public string Command { get; }
+    public string SubCommand { get; }
     public string ArgumentFile { get; }
     public ConversionProfile Profile { get; private set; }
     public List<string> LoadedProfilePaths { get; } = new List<string>();
@@ -31,33 +33,77 @@ internal sealed class Arguments
     public bool Has(string name) => data.ContainsKey(name);
     public string[] All(string name) => Has(name) ? data[name].ToArray() : Array.Empty<string>();
     public string Get(string name, string fallback = null) => Has(name) ? data[name][0] : fallback;
+    public string TextInput()
+    {
+        if (Has("text")) return Get("text");
+        if (Has("text-base64"))
+        {
+            try
+            {
+                byte[] bytes = Convert.FromBase64String(Get("text-base64"));
+                return new System.Text.UTF8Encoding(false, true).GetString(bytes);
+            }
+            catch (Exception ex) when (ex is FormatException || ex is System.Text.DecoderFallbackException)
+            {
+                throw new ArgumentException("--text-base64 の形式が不正です", ex);
+            }
+        }
+        throw new ArgumentException("--text が必要です");
+    }
+
     public string Need(string name) => Get(name) ?? throw new ArgumentException("--" + name + " が必要です");
 
     public bool SupportsProfile =>
         Command == "convert" || Command == "convert-text" || Command == "scan" ||
-        Command == "validate-map" || Command == "filter-map" || Command == "inspect-char";
+        Command == "validate-map" || Command == "filter-map" || Command == "inspect-char" ||
+        Command == "merge-map" || Command == "diff-map" ||
+        (Command == "profile" && SubCommand == "show");
 
     public Arguments(string[] args)
     {
         if (args.Length == 2 && args[0] == "--args-file") ArgumentFile = args[1];
         args = ShellCommand.Expand(args);
         Command = args.Length == 0 || args[0] == "--help" ? "help" : args[0] == "--version" ? "version" : args[0];
+        int startIndex = 1;
+        if (Command == "profile")
+        {
+            if (args.Length < 2) throw new ArgumentException("profile のサブコマンド（init / validate / show）を指定してください");
+            if (args[1] == "--help") { Command = "help"; return; }
+            SubCommand = args[1];
+            if (SubCommand != "init" && SubCommand != "validate" && SubCommand != "show")
+                throw new ArgumentException("不明な profile サブコマンド: " + SubCommand);
+            startIndex = 2;
+            if (SubCommand == "validate" && args.Length >= 3 && !args[2].StartsWith("--", StringComparison.Ordinal))
+            {
+                data["profile-target"] = new List<string> { args[2] };
+                startIndex = 3;
+            }
+        }
         string allowed = Command switch
         {
             "convert" => Conversion + FileOptions,
-            "convert-text" => Conversion + " text",
+            "convert-text" => Conversion + " text text-base64",
             "scan" => ProfileOpts + " " + Map + " charset on-unmappable replacement input input-dir input-encoding recursive pattern exclude continue-on-error no-continue-on-error jobs list text log csv-log pdf pdf-limit summary-json details no-details anonymous no-anonymous excel-safe no-excel-safe warnings-as-success no-warnings-as-success fail-on-changes no-fail-on-changes",
             "validate-map" => ProfileOpts + " " + Map + " search diagnostics-csv diagnostics-kind excel-safe no-excel-safe strict no-strict",
             "filter-map" => ProfileOpts + " " + Map + " input-encoding source-range target-range include-common no-include-common sort output output-header output-no-header report excel-safe no-excel-safe dry-run",
+            "merge-map" => ProfileOpts + " base base-header base-no-header override override-header override-no-header output output-header output-no-header on-conflict sort dry-run exclude-self-ref keep-self-ref show-excluded-self-ref hide-excluded-self-ref resolve-chains no-resolve-chains",
+            "diff-map" => ProfileOpts + " old old-header old-no-header new new-header new-no-header output format excel-safe no-excel-safe exclude-self-ref keep-self-ref show-excluded-self-ref hide-excluded-self-ref resolve-chains no-resolve-chains",
             "inspect-char" => ProfileOpts + " " + Map + " " + Target + " char codepoint",
             "export-charset" => "charset output",
             "export-map" => "output",
+            "profile" => SubCommand switch
+            {
+                "init" => "output minimal overwrite no-overwrite",
+                "validate" => "profile",
+                "show" => ProfileOpts + " minimal",
+                _ => ""
+            },
             "version" or "help" => "",
             _ => throw new ArgumentException("不明なコマンド。help を参照")
         };
         var allowedSet = new HashSet<string>((allowed + " quiet summary verbose").Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries));
         var flagSet = new HashSet<string>(Flags.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries));
-        for (int i = 1; i < args.Length; i++)
+        for (int i = startIndex; i < args.Length; i++)
         {
             string arg = args[i];
             if (arg == "--help") { Command = "help"; return; }
@@ -66,7 +112,7 @@ internal sealed class Arguments
             if (name.Length == 0 || !allowedSet.Contains(name))
                 throw new ArgumentException("不明なオプション " + arg);
             if (!Has(name)) data[name] = new List<string>();
-            else if (name != "input" && name != "pattern" && name != "exclude") throw new ArgumentException(arg + " 重複");
+            else if (name != "input" && name != "pattern" && name != "exclude" && name != "override") throw new ArgumentException(arg + " 重複");
             if (flagSet.Contains(name)) data[name].Add("true");
             else
             {
@@ -85,7 +131,12 @@ internal sealed class Arguments
             (Has("strict") && Has("no-strict")) ||
             (Has("include-common") && Has("no-include-common")) ||
             (Has("output-header") && Has("output-no-header")) ||
+            (Has("base-header") && Has("base-no-header")) ||
+            (Has("override-header") && Has("override-no-header")) ||
+            (Has("old-header") && Has("old-no-header")) ||
+            (Has("new-header") && Has("new-no-header")) ||
             (Has("input-encoding") && Has("source-range")) ||
+            (Has("text") && Has("text-base64")) ||
             (Has("backup") && Has("no-backup")) ||
             (Has("overwrite") && Has("no-overwrite")) ||
             (Has("continue-on-error") && Has("no-continue-on-error")) ||
@@ -94,7 +145,8 @@ internal sealed class Arguments
             (Has("excel-safe") && Has("no-excel-safe")) ||
             (Has("warnings-as-success") && Has("no-warnings-as-success")) ||
             (Has("fail-on-changes") && Has("no-fail-on-changes")) ||
-            (Has("overwrite") && (Has("output") || Has("output-dir") || Has("collision"))))
+            (Has("stream") && Has("no-stream")) ||
+            (Command != "profile" && Has("overwrite") && (Has("output") || Has("output-dir") || Has("collision"))))
             throw new ArgumentException("競合する指定です");
         if (Has("keep-self-ref") && Has("hide-excluded-self-ref"))
             throw new ArgumentException("--hide-excluded-self-ref は --keep-self-ref と併用できません");

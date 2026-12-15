@@ -40,7 +40,7 @@ internal sealed class Conversion : IProgress<long>
             .Concat(a.LoadedProfilePaths)
             .Where(x=>x!=null).Select(BatchPlanner.Safe).ToArray();
         if(reserved.Distinct(StringComparer.OrdinalIgnoreCase).Count()!=reserved.Length)throw new ArgumentException("予約パス重複");
-        if(a.Command=="convert-text")a.Need("text");
+        if(a.Command=="convert-text")a.TextInput();
         if(a.Command=="scan" && a.Has("text") && (a.Has("input") || a.Has("input-dir")))
             throw new ArgumentException("入出力の指定が不正です");
     }
@@ -79,7 +79,7 @@ internal sealed class Conversion : IProgress<long>
         var files=a.All("input");
         string folder=a.Get("input-dir");
         bool text=a.Command=="convert-text" || (isScan && a.Has("text"));
-        if(a.Command=="convert-text")a.Need("text");
+        if(a.Command=="convert-text")a.TextInput();
         if(isScan && text && (files.Length>0 || folder!=null))throw new ArgumentException("入出力の指定が不正です");
         bool overwrite=!text && !isScan && a.IsOverwrite;
         if(overwrite && (a.Has("output") || a.Has("output-dir") || a.Has("collision")))
@@ -180,10 +180,11 @@ internal sealed class Conversion : IProgress<long>
                         {
                             using var data=!stdin?Open(file):null;
                             using var save=dry||stdout?null:new AtomicFile(target,File.Exists(target)&&policy==CollisionPolicy.Replace,backup);
-                            using var spool=!dry && stdout?new FileStream(Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N")),
+                            bool useSpool=!dry && stdout && !a.Has("stream");
+                            using var spool=useSpool?new FileStream(Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N")),
                                 FileMode.CreateNew,FileAccess.ReadWrite,FileShare.None,65536,FileOptions.DeleteOnClose):null;
-                            Stream dest=save?.Stream??spool??Stream.Null;
-                            if(text)engine.WriteText(a.Need("text"),dest,options,detail,cancel,s);
+                            Stream dest=save?.Stream??spool??(dry?Stream.Null:output);
+                            if(text)engine.WriteText(a.TextInput(),dest,options,detail,cancel,s);
                             else engine.Convert(data??input,dest,encoding,options,detail,cancel,this,s);
                             save?.Commit(cancel);
                             if(spool!=null)
@@ -192,8 +193,8 @@ internal sealed class Conversion : IProgress<long>
                                 byte[] block=new byte[65536];
                                 int n;
                                 while((n=spool.Read(block,0,block.Length))>0){cancel.ThrowIfCancellationRequested();output.Write(block,0,n);}
-                                output.Flush();
                             }
+                            if(!dry && stdout)output.Flush();
                         }
                         if(code==0 && ((s.Replaced+s.Removed>0 && !a.IsWarningsAsSuccess) || (failOnChanges && s.Converted+s.Replaced+s.Removed>0)))code=1;
                     }

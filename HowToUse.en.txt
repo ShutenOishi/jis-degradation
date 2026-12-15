@@ -134,6 +134,11 @@ Release Packages (GitHub Releases / ZIP prefix: jis-degradation-0.4.0-)
       SHA-256 checksums for all other Release assets. Verify downloads in
       PowerShell with:
         Get-FileHash .\JisDegradation.Cli.exe
+      Batch verification script (PowerShell):
+        .\scripts\verify-checksums.ps1 -SumsFile .\SHA256SUMS.txt
+      PowerShell one-liner / Linux / macOS:
+        Get-Content SHA256SUMS.txt | ForEach-Object { $h,$f=$_ -split '\s+',2; if(Test-Path $f){ "$f : $((Get-FileHash $f).Hash -eq $h)" } }
+        sha256sum -c --ignore-missing SHA256SUMS.txt
 
 ==============================================================================
 [3] Using the GUI (JisDegradation.exe)
@@ -189,6 +194,8 @@ Overview of GUI Tabs
       confirmation and a pre-apply diff preview. Placing JisDegradation.profile.json
       next to the EXE auto-loads it in both GUI and CLI (watch out on shared
       folders; pass --no-profile in CLI to bypass).
+      In the CLI, use profile init [--minimal], profile validate, and
+      profile show to create, validate, and inspect effective profiles.
 
   - Map ("マップ")
       Select the built-in MJ map or an external CSV, check "Exclude
@@ -223,7 +230,7 @@ Overview of GUI Tabs
       Generates ready-to-run PowerShell or cmd.exe commands for Text, Files,
       Folder, Map Filtering, or Map Validation, with Copy and Save (TXT / BAT /
       PS1). Special
-      characters automatically use --packed (Base64), and commands over 7,800
+      characters are individually Base64-escaped via PowerShell (--packed is retired), and commands over 7,800
       characters create a companion .args file with --args-file. Enable
       "UseProfileInCommand" (--profile) to emit short commands containing only
       overrides (e.g. .\JisDegradation.Cli.exe convert --input in.txt --output out.txt --profile prod.json).
@@ -322,6 +329,12 @@ Always specify a NEW (non-existing) path for --output, --log, --csv-log,
 
   [Sort only by conversion priority (scalar count desc, then scalar asc)]
     .\JisDegradation.Cli.exe filter-map --sort conversion --map map.csv --output sorted.csv
+
+    Merge an override map onto the built-in map (merge-map):
+    .\JisDegradation.Cli.exe merge-map --base builtin --override custom.csv --output merged.csv
+
+    Compare two maps (diff-map):
+    .\JisDegradation.Cli.exe diff-map --old builtin --new merged.csv --format csv --output diff.csv
 
   [Notes]
     - --sort accepts preserve (default, original order) or conversion.

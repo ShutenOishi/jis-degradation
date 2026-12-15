@@ -312,6 +312,65 @@ public sealed class ConversionProfile
         return list.AsReadOnly();
     }
 
+    /// <summary>変更される項目の差分をタブ別グループ付きで整形して返す（U6）。</summary>
+    public static string FormatGroupedChanges(ConversionProfile before, ConversionProfile after, out int changedCount, out int unchangedCount)
+    {
+        if (before == null) throw new ArgumentNullException(nameof(before));
+        if (after == null) throw new ArgumentNullException(nameof(after));
+        var conv = new List<string>();
+        var map = new List<string>();
+        int unchanged = 0;
+        void Diff(List<string> group, string label, string a, string b)
+        {
+            if (a != b) group.Add("  • " + label + ": " + a + " → " + b);
+            else unchanged++;
+        }
+        string BoolText(bool v) => v ? "ON" : "OFF";
+        Diff(conv, "入力符号化", before.InputEncoding, after.InputEncoding);
+        Diff(conv, "出力符号化", before.OutputEncoding, after.OutputEncoding);
+        Diff(conv, "出力文字集合", before.Charset, after.Charset);
+        Diff(conv, "縮退不能時", before.UnmappableAction, after.UnmappableAction);
+        Diff(conv, "代替文字", before.Replacement, after.Replacement);
+        Diff(conv, "元ファイルを上書き", BoolText(before.Overwrite), BoolText(after.Overwrite));
+        Diff(conv, "バックアップ作成", BoolText(before.Backup), BoolText(after.Backup));
+        Diff(conv, "エラー後も続行", BoolText(before.ContinueOnError), BoolText(after.ContinueOnError));
+        Diff(conv, "同名衝突時", before.Collision, after.Collision);
+        Diff(conv, "並列実行数", before.Jobs.ToString(CultureInfo.InvariantCulture), after.Jobs.ToString(CultureInfo.InvariantCulture));
+        Diff(conv, "PDF 明細上限", before.PdfLimit.ToString(CultureInfo.InvariantCulture), after.PdfLimit.ToString(CultureInfo.InvariantCulture));
+        Diff(conv, "詳細ログ", BoolText(before.Detailed), BoolText(after.Detailed));
+        Diff(conv, "パス匿名化", BoolText(before.Anonymous), BoolText(after.Anonymous));
+        Diff(conv, "Excel 向け CSV 安全化", BoolText(before.ExcelSafe), BoolText(after.ExcelSafe));
+        Diff(conv, "処理結果の表示", before.DiagnosticsLevel, after.DiagnosticsLevel);
+        Diff(conv, "警告でも終了コード 0", BoolText(before.WarningsAsSuccess), BoolText(after.WarningsAsSuccess));
+        Diff(map, "マップ", before.Map, after.Map);
+        Diff(map, "ヘッダーあり", BoolText(before.MapHasHeader), BoolText(after.MapHasHeader));
+        Diff(map, "自己参照を除外する", BoolText(before.ExcludeSelfRef), BoolText(after.ExcludeSelfRef));
+        Diff(map, "除外自己参照の診断を抑止", BoolText(before.HideExcludedSelfRef), BoolText(after.HideExcludedSelfRef));
+        Diff(map, "非循環連鎖を解決する", BoolText(before.ResolveChains), BoolText(after.ResolveChains));
+        Diff(map, "警告もエラー扱い (--strict)", BoolText(before.StrictValidate), BoolText(after.StrictValidate));
+        Diff(map, "診断出力の種別", before.DiagnosticsKind, after.DiagnosticsKind);
+        Diff(map, "絞り込み縮退元範囲", before.MapFilterSourceRange, after.MapFilterSourceRange);
+        Diff(map, "絞り込み縮退先範囲", before.MapFilterTargetRange, after.MapFilterTargetRange);
+        Diff(map, "絞り込み共通許容を含める", BoolText(before.MapFilterIncludeCommon), BoolText(after.MapFilterIncludeCommon));
+        Diff(map, "絞り込み出力並び順", before.MapFilterSort, after.MapFilterSort);
+
+        changedCount = conv.Count + map.Count;
+        unchangedCount = unchanged;
+        var sb = new StringBuilder();
+        sb.Append("変更: ").Append(changedCount).Append("件 / 維持: ").Append(unchangedCount).Append("件");
+        if (conv.Count > 0)
+        {
+            sb.AppendLine().AppendLine().Append("[変換設定]");
+            foreach (string line in conv) sb.AppendLine().Append(line);
+        }
+        if (map.Count > 0)
+        {
+            sb.AppendLine().AppendLine().Append("[マップ設定]");
+            foreach (string line in map) sb.AppendLine().Append(line);
+        }
+        return sb.ToString();
+    }
+
     private static string ExpectStr(string key, object value) =>
         value is string s ? s : throw new ArgumentException(key + " は文字列である必要があります");
 

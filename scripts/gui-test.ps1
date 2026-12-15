@@ -243,9 +243,8 @@ try {
         Test-BrokenPipe $exe
         (Find-Widget 'Executable').Text = $exe
         $preview = (Find-Widget 'Command').Text
-        if ($preview -notmatch "'--packed' '([^']+)'") { throw 'Packed preview unavailable' }
-        $decoded = [JisDegradation.CommandLine.ShellCommand]::Expand([string[]]@('--packed', $Matches[1]))
-        if ($decoded[0] -cne 'convert-text' -or $decoded[2] -cne $difficult) { throw 'Argument round-trip failed' }
+        if ($preview.Contains('--packed')) { throw 'Deprecated --packed should not be generated' }
+        if (!$preview.Contains('convert-text') -or !$preview.Contains('--text-base64')) { throw 'Readable preview unavailable' }
         foreach ($program in @('cmd.exe', 'powershell.exe', 'pwsh.exe')) {
             Test-Generated $exe $program "髙 〓 & ' `$() " $false
             Test-Generated $exe $program $difficult $false

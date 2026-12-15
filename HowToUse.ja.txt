@@ -127,6 +127,11 @@ English guide : HowToUse.en.txt
       他の配布ファイルのハッシュ一覧。ダウンロード後に PowerShell で次の
       ように照合することを推奨します。
         Get-FileHash .\JisDegradation.Cli.exe
+      一括照合スクリプト（PowerShell）:
+        .\scripts\verify-checksums.ps1 -SumsFile .\SHA256SUMS.txt
+      PowerShell ワンライナー / Linux:
+        Get-Content SHA256SUMS.txt | ForEach-Object { $h,$f=$_ -split '\s+',2; if(Test-Path $f){ "$f : $((Get-FileHash $f).Hash -eq $h)" } }
+        sha256sum -c --ignore-missing SHA256SUMS.txt
 
 ==============================================================================
 [3] GUI（JisDegradation.exe）の使い方
@@ -178,9 +183,11 @@ Esc または「キャンセル」で中断できます（完了済みのファ�
       集計 / エラーのみ）を設定します。また「プロファイル保存」
       「プロファイル読込」で変換設定・マップ設定を GUI / CLI 共通の
       JSON（version: 2）としてオフライン保存・読込できます（上書き前確認・
-      読込前の変更差分確認付き）。EXE と同階層に JisDegradation.profile.json
+      最小差分保存や読込前のグループ別差分確認付き）。EXE と同階層に JisDegradation.profile.json
       を置くと GUI・CLI とも自動読込されます（共有フォルダーでの自動適用に
       ご注意、CLI は --no-profile で無効化可能）。
+      CLI では profile init [--minimal] / profile validate / profile show で
+      雛形作成・検証・有効設定の確認も行えます。
 
   - 「マップ」
       内蔵 MJ マップまたは外部マップ CSV を選び、「自己参照を除外する」
@@ -217,7 +224,7 @@ Esc または「キャンセル」で中断できます（完了済みのファ�
       コマンドを生成 (--profile)」を有効にすると、プロファイルと異なる
       上書き項目だけを含む短いコマンドを生成します（例:
       .\JisDegradation.Cli.exe convert --input in.txt --output out.txt --profile prod.json）。
-      特殊文字を含む引数は自動で --packed（Base64）を使い、7,800 文字を
+      特殊文字を含む引数は PowerShell 経由で個別に Base64 退避し（旧 --packed は廃止）、7,800 文字を
       超える場合は .args ファイルと --args-file を併設します。
       ※ 符号化は暗号化ではありません。第三者から受け取ったスクリプトや
          .args ファイルは中身を確認せずに実行しないでください。
@@ -315,6 +322,12 @@ JisDegradation.exe でもまったく同じ引数・挙動で使えます。
 
   [変換優先順ソートのみ行う（スカラー数降順 → Unicode スカラー昇順）]
     .\JisDegradation.Cli.exe filter-map --sort conversion --map map.csv --output sorted.csv
+
+    ベースマップへ上書きマップを統合する（merge-map）:
+    .\JisDegradation.Cli.exe merge-map --base builtin --override custom.csv --output merged.csv
+
+    2つのマップの差分を比較する（diff-map）:
+    .\JisDegradation.Cli.exe diff-map --old builtin --new merged.csv --format csv --output diff.csv
 
   [補足]
     - --sort は preserve（元順序保持、既定）または conversion を指定できます。

@@ -26,7 +26,7 @@ public class HostRunnerTests : IDisposable
 
     [Theory]
     [InlineData("unknown")]
-    [InlineData("--packed", "invalid-base64")]
+    [InlineData("--packed", "ZHVtbXk=")]
     [InlineData("convert", "--recursive")]
     [InlineData("convert", "--charset", "jis")]
     [InlineData("convert", "--output-encoding", "utf-8")]
@@ -210,16 +210,20 @@ public class HostRunnerTests : IDisposable
     public void ShellPayloadIsNotInterpretedTwice()
     {
         string[] args = { "convert-text", "--text", "あ😀 \"' ! ＆ %TEMP% \r\n $() \\" };
-        string payload = ShellCommand.Pack(args);
-        Assert.Equal(args, ShellCommand.Expand(new[] { "--packed", payload }));
+        string argsFile = FileName("test.args");
+        File.WriteAllText(argsFile, ShellCommand.Pack(args), Encoding.ASCII);
+        Assert.Equal(args, ShellCommand.Expand(new[] { "--args-file", argsFile }));
         foreach (bool ps in new[] { false, true })
         {
             string script = ShellCommand.Format(FileName("host.exe"), args, ps, true);
+            Assert.DoesNotContain("--packed", script);
             Assert.DoesNotContain("%TEMP%", script);
             Assert.DoesNotContain("$()", script);
         }
-        string nested = ShellCommand.Pack(new[] { "--packed", payload });
-        Assert.Equal(2, Run(new[] { "--packed", nested }).Code);
+        Assert.Equal(2, Run(new[] { "--packed", ShellCommand.Pack(args) }).Code);
+        string nested = FileName("nested.args");
+        File.WriteAllText(nested, ShellCommand.Pack(new[] { "--args-file", argsFile }), Encoding.ASCII);
+        Assert.Equal(2, Run(new[] { "--args-file", nested }).Code);
         Assert.Throws<ArgumentException>(() => ShellCommand.Pack(new[] { "A\0B" }));
         Assert.Throws<ArgumentException>(() => ShellCommand.Format("file.exe\r\nexit.exe", args, true));
     }

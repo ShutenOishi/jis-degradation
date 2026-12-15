@@ -313,9 +313,14 @@ public sealed class ProposalsAndClarificationsTests
             "validate-map", "--map", @"C:\data\my map.csv", "--hide-excluded-self-ref",
             "--diagnostics-csv", @"C:\data\diag.csv", "--diagnostics-kind", "chain,cycle", "--strict"
         };
-        string packed = ShellCommand.Pack(args);
-        string[] expanded = ShellCommand.Expand(new[] { "--packed", packed });
-        Assert.Equal(args, expanded);
+        string argsFile = Path.Combine(Path.GetTempPath(), "jis-prop-" + Guid.NewGuid().ToString("N") + ".args");
+        File.WriteAllText(argsFile, ShellCommand.Pack(args), Encoding.ASCII);
+        try
+        {
+            string[] expanded = ShellCommand.Expand(new[] { "--args-file", argsFile });
+            Assert.Equal(args, expanded);
+        }
+        finally { File.Delete(argsFile); }
         string ps = ShellCommand.Format(@"C:\tools\JisDegradation.Cli.exe", args, powerShell: true, script: false);
         Assert.Contains("--hide-excluded-self-ref", ps);
         Assert.Contains("--diagnostics-kind", ps);

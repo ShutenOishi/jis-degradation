@@ -223,7 +223,7 @@ Overview of GUI Tabs
       Generates ready-to-run PowerShell or cmd.exe commands for Text, Files,
       Folder, Map Filtering, or Map Validation, with Copy and Save (TXT / BAT /
       PS1). Special
-      characters automatically use --packed (Base64), and commands over 7,800
+      characters are individually Base64-escaped via PowerShell (--packed is retired), and commands over 7,800
       characters create a companion .args file with --args-file. Enable
       "UseProfileInCommand" (--profile) to emit short commands containing only
       overrides (e.g. .\JisDegradation.Cli.exe convert --input in.txt --output out.txt --profile prod.json).

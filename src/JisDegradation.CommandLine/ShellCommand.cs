@@ -19,15 +19,18 @@ namespace JisDegradation.CommandLine
             return Convert.ToBase64String(Utf8.GetBytes(string.Join("\0", arguments)));
         }
 
-        /// <summary>先頭に指定された --packed または --args-file のみを一度だけ展開する。</summary>
+        /// <summary>先頭に指定された --args-file のみを一度だけ展開する。廃止された --packed には移行案内を返す。</summary>
         public static string[] Expand(string[] args)
         {
-            if (args.Length == 0 || (args[0] != "--packed" && args[0] != "--args-file"))
+            if (args.Length == 0) return args;
+            if (args[0] == "--packed")
+                throw new ArgumentException("--packed は廃止されました。設定には --profile、パイプ入力には convert --input -、長大コマンド退避には --args-file を使用してください。");
+            if (args[0] != "--args-file")
                 return args;
             if (args.Length != 2) throw new ArgumentException("引数一式を指定してください。");
             try
             {
-                string payload = args[0] == "--packed" ? args[1] : File.ReadAllText(BatchPlanner.Safe(args[1]), Utf8);
+                string payload = File.ReadAllText(BatchPlanner.Safe(args[1]), Utf8);
                 return Utf8.GetString(Convert.FromBase64String(payload)).Split('\0');
             }
             catch (Exception ex) when (ex is FormatException || ex is IOException ||
@@ -65,13 +68,12 @@ namespace JisDegradation.CommandLine
             if (string.IsNullOrWhiteSpace(executable) || executable.IndexOfAny(new[] { '"', '\r', '\n', '\0' }) >= 0 ||
                 !executable.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
                 throw new ArgumentException("実行ファイルのパスを指定してください。");
+            if (args == null || args.Length == 0 || args.Any(x => x == null || x.Contains("\0")))
+                throw new ArgumentException("引数が空、または NUL を含んでいます。");
             string application = Path.GetFullPath(executable);
-            string packed = Pack(args);
             bool viaPowerShell = !powerShell && (!Plain(application, false, script) ||
-                (args[0] == "--args-file" && args.Any(x => !Plain(x, false, script))));
+                args.Any(x => !Plain(x, false, script)));
             bool usePs = powerShell || viaPowerShell;
-            if (args[0] != "--args-file" && args.Any(x => !Plain(x, usePs, script)))
-                args = new[] { "--packed", packed };
 
             if (usePs)
             {

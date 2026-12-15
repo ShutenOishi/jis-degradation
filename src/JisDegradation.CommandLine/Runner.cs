@@ -50,7 +50,7 @@ inspect-char (--char TEXT | --codepoint U+20BB7) [--map CSV] [--map-header|--map
 export-map --output FILE
 export-charset --charset jis0208|jis0213|unicode|一覧名|all --output FILE_OR_DIR
 version | --version | help | --help    [--quiet | --summary | --verbose]
---packed BASE64 | --args-file PATH   GUI でのシェル退避用引数一式";
+--args-file PATH   7,800 文字超コマンド退避用引数一式（--packed は廃止）";
     public static int Run(string[] args,Stream input,Stream output,TextWriter error,CancellationToken cancel=default,IProgress<string> progress=null,string baseDirectory=null)
     {
         Arguments a=null;

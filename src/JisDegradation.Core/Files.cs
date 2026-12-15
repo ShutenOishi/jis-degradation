@@ -43,6 +43,8 @@ public sealed class BatchConversionOptions
     public string[] Reserved { get; set; }=Array.Empty<string>();
     /// <summary>既存出力の扱い。</summary>
     public CollisionPolicy Collision { get; set; }
+    /// <summary>出力を作成せず事前チェック（スキャン）のみを行う。</summary>
+    public bool ScanOnly { get; set; }
 }
 /// <summary>計画済みファイル一件。</summary>
 public sealed class FileConversion
@@ -69,7 +71,7 @@ public sealed class FileConversion
             if(Skip) return new DegradationStatistics();
             cancel.ThrowIfCancellationRequested();
             BatchPlanner.Safe(Input);
-            using var save=dryRun?null:new AtomicFile(Output,Replace,Backup);
+            using var save=(dryRun||Output==null)?null:new AtomicFile(Output,Replace,Backup);
             FileStream file;
             try { file=File.OpenRead(Input); }
             catch(Exception ex) when(ex is IOException||ex is UnauthorizedAccessException)
@@ -136,9 +138,10 @@ public static class BatchPlanner
         if(reserved.Count!=o.Reserved.Length)throw new ArgumentException("診断出力・マップ重複");
         string root=o.InputDirectory==null?null:Root(o.InputDirectory);
         string dest=o.OutputDirectory==null?null:Root(o.OutputDirectory);
-        if((root!=null)==(o.Inputs.Length>0) || (o.Overwrite?1:0)+(o.Output!=null?1:0)+(dest!=null?1:0)!=1 ||
+        int outCount=(o.Overwrite?1:0)+(o.Output!=null?1:0)+(dest!=null?1:0);
+        if((root!=null)==(o.Inputs.Length>0) || (o.ScanOnly?outCount!=0:outCount!=1) ||
             (o.Output!=null && (root!=null || o.Inputs.Length!=1)) ||
-            (root!=null && Paths.Equals(root,dest)))throw new ArgumentException("入出力の組合せが不正です");
+            (root!=null && dest!=null && Paths.Equals(root,dest)))throw new ArgumentException("入出力の組合せが不正です");
         var inputs=new List<string>();
         if(root==null)inputs.AddRange(o.Inputs.Select(Safe));
         else
@@ -175,6 +178,11 @@ public static class BatchPlanner
         {
             cancel.ThrowIfCancellationRequested();
             if(!File.Exists(file))throw new ConversionException(4,"入力ファイルがありません");
+            if(o.ScanOnly)
+            {
+                jobs.Add(new FileConversion{Input=file,Output=null});
+                continue;
+            }
             string target=o.Overwrite?file:Safe(o.Output??Path.Combine(dest,root==null||o.Flatten?
                 Path.GetFileName(file):file.Substring(root.Length)));
             if(!outputs.Add(target) || reserved.Contains(target) || (!o.Overwrite&&sources.Contains(target)))

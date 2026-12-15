@@ -290,7 +290,11 @@ Always specify a NEW (non-existing) path for --output, --log, --csv-log,
   .\JisDegradation.Cli.exe convert-text --text "髙﨑𠮷" --output hello.txt
   (Do not pass confidential text on the command line.)
 
-4. Exporting and Validating Maps (export-map / validate-map)
+4. Pre-check Scan Mode (scan)
+  Inspect degradation/replacement counts without writing output files:
+    .\JisDegradation.Cli.exe scan --input-dir .\input --recursive --fail-on-changes
+
+5. Exporting and Validating Maps (export-map / validate-map)
 ------------------------------------------------------------------------------
   [Export built-in MJ map CSV (for inspection or custom derivation)]
     .\JisDegradation.Cli.exe export-map --output map.csv

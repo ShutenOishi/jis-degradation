@@ -283,7 +283,11 @@ JisDegradation.exe でもまったく同じ引数・挙動で使えます。
   .\JisDegradation.Cli.exe convert-text --text "髙﨑𠮷" --output hello.txt
   （※ 機密データはコマンドライン引数に直接入れないでください）
 
-4. マップの書き出しと検証（export-map / validate-map）
+4. 事前チェック専用モード（scan）
+  出力ファイルを書かずに縮退・代替対象件数だけを検査できます。
+    .\JisDegradation.Cli.exe scan --input-dir .\input --recursive --fail-on-changes
+
+5. マップの書き出しと検証（export-map / validate-map）
 ------------------------------------------------------------------------------
   [内蔵 MJ マップを CSV として書き出す（内容確認や自作マップの雛形に利用）]
     .\JisDegradation.Cli.exe export-map --output map.csv

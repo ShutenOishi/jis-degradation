@@ -14,7 +14,7 @@ internal sealed class Arguments
         "resolve-chains no-resolve-chains strict no-strict output-header output-no-header include-common no-include-common " +
         "recursive flatten overwrite no-overwrite backup no-backup dry-run list quiet summary verbose " +
         "details no-details anonymous no-anonymous excel-safe no-excel-safe continue-on-error no-continue-on-error " +
-        "warnings-as-success no-warnings-as-success";
+        "warnings-as-success no-warnings-as-success fail-on-changes no-fail-on-changes";
     const string ProfileOpts = "profile no-profile";
     const string Map = "map map-header map-no-header exclude-self-ref keep-self-ref show-excluded-self-ref hide-excluded-self-ref resolve-chains no-resolve-chains";
     const string Target = "charset output-encoding";
@@ -34,7 +34,7 @@ internal sealed class Arguments
     public string Need(string name) => Get(name) ?? throw new ArgumentException("--" + name + " が必要です");
 
     public bool SupportsProfile =>
-        Command == "convert" || Command == "convert-text" ||
+        Command == "convert" || Command == "convert-text" || Command == "scan" ||
         Command == "validate-map" || Command == "filter-map" || Command == "inspect-char";
 
     public Arguments(string[] args)
@@ -46,6 +46,7 @@ internal sealed class Arguments
         {
             "convert" => Conversion + FileOptions,
             "convert-text" => Conversion + " text",
+            "scan" => ProfileOpts + " " + Map + " charset on-unmappable replacement input input-dir input-encoding recursive pattern exclude continue-on-error no-continue-on-error jobs list text log csv-log pdf pdf-limit details no-details anonymous no-anonymous excel-safe no-excel-safe warnings-as-success no-warnings-as-success fail-on-changes no-fail-on-changes",
             "validate-map" => ProfileOpts + " " + Map + " search diagnostics-csv diagnostics-kind excel-safe no-excel-safe strict no-strict",
             "filter-map" => ProfileOpts + " " + Map + " input-encoding source-range target-range include-common no-include-common sort output output-header output-no-header report excel-safe no-excel-safe dry-run",
             "inspect-char" => ProfileOpts + " " + Map + " " + Target + " char codepoint",
@@ -92,6 +93,7 @@ internal sealed class Arguments
             (Has("anonymous") && Has("no-anonymous")) ||
             (Has("excel-safe") && Has("no-excel-safe")) ||
             (Has("warnings-as-success") && Has("no-warnings-as-success")) ||
+            (Has("fail-on-changes") && Has("no-fail-on-changes")) ||
             (Has("overwrite") && (Has("output") || Has("output-dir") || Has("collision"))))
             throw new ArgumentException("競合する指定です");
         if (Has("keep-self-ref") && Has("hide-excluded-self-ref"))

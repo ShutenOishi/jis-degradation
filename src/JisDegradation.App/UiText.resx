@@ -134,6 +134,7 @@
   <data name="DiagKind" xml:space="preserve"><value>診断出力の種別</value></data>
   <data name="DiagCsv" xml:space="preserve"><value>診断一覧 CSV</value></data>
   <data name="MapValidateTarget" xml:space="preserve"><value>マップ検証</value></data>
+  <data name="ScanTarget" xml:space="preserve"><value>事前チェック (scan)</value></data>
   <data name="Jobs" xml:space="preserve"><value>並列実行数 (--jobs)</value></data>
   <data name="SaveProfile" xml:space="preserve"><value>プロファイル保存(&amp;P)</value></data>
   <data name="LoadProfile" xml:space="preserve"><value>プロファイル読込(&amp;L)</value></data>

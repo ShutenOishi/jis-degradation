@@ -24,7 +24,7 @@ internal sealed class Conversion : IProgress<long>
     readonly TextEncoding encoding;
     readonly Report report;
     readonly string[] reserved;
-    readonly bool dry,anonymous,verbose;
+    readonly bool dry,isScan,failOnChanges,anonymous,verbose;
     readonly int jobsCount;
     int shown;
     string current;
@@ -40,6 +40,8 @@ internal sealed class Conversion : IProgress<long>
             .Where(x=>x!=null).Select(BatchPlanner.Safe).ToArray();
         if(reserved.Distinct(StringComparer.OrdinalIgnoreCase).Count()!=reserved.Length)throw new ArgumentException("予約パス重複");
         if(a.Command=="convert-text")a.Need("text");
+        if(a.Command=="scan" && a.Has("text") && (a.Has("input") || a.Has("input-dir")))
+            throw new ArgumentException("入出力の指定が不正です");
     }
 
     public Conversion(Arguments a,DegradationMap map,Stream input,Stream output,TextWriter error,CancellationToken cancel,IProgress<string> progress)
@@ -49,14 +51,18 @@ internal sealed class Conversion : IProgress<long>
         options=a.Options();
         options.Validate();
         encoding=Arguments.EncodingOf(a.Str("input-encoding",p=>p.InputEncoding,"utf8"));
-        dry=a.Has("dry-run");anonymous=a.IsAnonymous;verbose=a.IsVerbose;
+        isScan=a.Command=="scan";
+        dry=isScan || a.Has("dry-run");
+        failOnChanges=isScan && a.Has("fail-on-changes") && !a.Has("no-fail-on-changes");
+        anonymous=a.IsAnonymous;verbose=a.IsVerbose;
         jobsCount=a.Jobs();
         int limit=a.PdfLimit();
+        bool isTextInput=a.Command=="convert-text" || (isScan && a.Has("text"));
         report=new Report{DetailLimit=limit,Version=Runner.Version,Runtime=Runner.Runtime,CharsetVersion=CharacterData.Version,
-            Map=map.Version,MapHash=map.Sha256,Conditions=(a.Command=="convert-text"?"Text":encoding.ToString())+" → "+
-                options.OutputEncoding+" / "+options.TargetCharacterSet+" / "+options.UnmappableAction+
+            Map=map.Version,MapHash=map.Sha256,Conditions=(isTextInput?"Text":encoding.ToString())+" → "+
+                (isScan?"Scan":options.OutputEncoding.ToString())+" / "+options.TargetCharacterSet+" / "+options.UnmappableAction+
                 (options.UnmappableAction==UnmappableCharacterAction.Replace?" "+CharacterSetValidator.Points(options.ReplacementCharacter):"")+
-                (dry?" / Dry Run":"")};
+                (isScan?" / Scan":dry?" / Dry Run":"")};
         string mapPath=a.MapPath();
         reserved=new[]{a.ArgumentFile,mapPath=="builtin"?null:mapPath,a.Get("log"),a.Get("csv-log"),a.Get("pdf")}
             .Concat(a.LoadedProfilePaths)
@@ -70,17 +76,18 @@ internal sealed class Conversion : IProgress<long>
     {
         var files=a.All("input");
         string folder=a.Get("input-dir");
-        bool text=a.Command=="convert-text";
-        if(text)a.Need("text");
-        bool overwrite=!text && a.IsOverwrite;
+        bool text=a.Command=="convert-text" || (isScan && a.Has("text"));
+        if(a.Command=="convert-text")a.Need("text");
+        if(isScan && text && (files.Length>0 || folder!=null))throw new ArgumentException("入出力の指定が不正です");
+        bool overwrite=!text && !isScan && a.IsOverwrite;
         if(overwrite && (a.Has("output") || a.Has("output-dir") || a.Has("collision")))
             throw new ArgumentException("競合する指定です（プロファイルの overwrite を無効にするには --no-overwrite を指定してください）");
-        string target=a.Get("output",a.Has("output-dir")||overwrite?null:"-");
+        string target=isScan?"-":a.Get("output",a.Has("output-dir")||overwrite?null:"-");
         bool stdin=folder==null&&(files.Length==0||files.Contains("-"));
-        bool stdout=target=="-";
-        bool simple=stdin||stdout;
+        bool stdout=!isScan && target=="-";
+        bool simple=isScan ? (stdin || text) : (stdin || stdout);
         if((files.Contains("-") && (files.Length!=1 || folder!=null)) ||
-            (simple && (files.Length>1||folder!=null||a.Has("output-dir")||overwrite))||
+            (!isScan && simple && (files.Length>1||folder!=null||a.Has("output-dir")||overwrite))||
             (folder==null&&(a.Has("recursive")||a.Has("pattern")||a.Has("exclude")||a.Has("flatten")))||
             (a.Has("output-dir")&&a.Has("output")))throw new ArgumentException("入出力の指定が不正です");
         var policy=a.Str("collision",p=>p.Collision,"fail") switch
@@ -93,9 +100,9 @@ internal sealed class Conversion : IProgress<long>
         string source=stdin?(text?"<text>":"<stdin>"):folder==null?files[0]:folder;
         if(!simple)
         {
-            var plan=new BatchConversionOptions{Inputs=files,InputDirectory=folder,Output=target,OutputDirectory=a.Get("output-dir"),
+            var plan=new BatchConversionOptions{Inputs=files,InputDirectory=folder,Output=isScan?null:target,OutputDirectory=isScan?null:a.Get("output-dir"),
                 Recursive=a.Has("recursive"),Flatten=a.Has("flatten"),Overwrite=overwrite,Backup=backup,
-                Reserved=reserved,Collision=policy,Exclude=a.All("exclude")};
+                Reserved=reserved,Collision=policy,Exclude=a.All("exclude"),ScanOnly=isScan};
             if(a.Has("pattern"))plan.Patterns=a.All("pattern");
             try { jobs=BatchPlanner.Plan(plan,cancel); }
             catch(DirectoryNotFoundException ex) { throw new ConversionException(4,"入力フォルダーがありません",-1,ex); }
@@ -117,7 +124,7 @@ internal sealed class Conversion : IProgress<long>
         int count=jobs?.Count??1;
         if(a.Has("list"))
         {
-            for(int i=0;i<count;i++)error.WriteLine(anonymous?"#"+(i+1):(jobs?[i].Input??source)+" → "+(jobs?[i].Output??target));
+            for(int i=0;i<count;i++)error.WriteLine(anonymous?"#"+(i+1):isScan?(jobs?[i].Input??source):(jobs?[i].Input??source)+" → "+(jobs?[i].Output??target));
             error.WriteLine(count+"件");
             return 0;
         }
@@ -139,11 +146,11 @@ internal sealed class Conversion : IProgress<long>
                     var job=jobs?[i];
                     string file=job?.Input??source;
                     current=anonymous?"#"+(i+1):file;
-                    string destination=anonymous?current:job?.Output??target;
+                    string destination=anonymous?current:isScan?"(scan)":job?.Output??target;
                     progress?.Report((i+1)+"/"+count+" "+current);
                     var s=new DegradationStatistics();
                     var watch=Stopwatch.StartNew();
-                    string result=dry?"DryRun":"OK";
+                    string result=isScan?"Scan":dry?"DryRun":"OK";
                     bool success=true;
                     long bytes=-1;
                     void Event(DegradationEvent e)
@@ -186,7 +193,7 @@ internal sealed class Conversion : IProgress<long>
                                 output.Flush();
                             }
                         }
-                        if(code==0 && s.Replaced+s.Removed>0 && !a.IsWarningsAsSuccess)code=1;
+                        if(code==0 && ((s.Replaced+s.Removed>0 && !a.IsWarningsAsSuccess) || (failOnChanges && s.Converted+s.Replaced+s.Removed>0)))code=1;
                     }
                     catch(Exception e) when(Runner.Code(e)!=99 && !(e is OperationCanceledException))
                     {
@@ -264,10 +271,10 @@ internal sealed class Conversion : IProgress<long>
                         var job=jobs[i];
                         string file=job.Input;
                         string cur=anonymous?"#"+(i+1):file;
-                        string dest=anonymous?cur:job.Output;
+                        string dest=anonymous?cur:isScan?"(scan)":job.Output;
                         var s=new DegradationStatistics();
                         var watch=Stopwatch.StartNew();
-                        string result=dry?"DryRun":"OK";
+                        string result=isScan?"Scan":dry?"DryRun":"OK";
                         bool success=true;
                         string failureMsg=null;
                         long bytes=-1;
@@ -360,7 +367,7 @@ internal sealed class Conversion : IProgress<long>
                 code=7;
                 error.WriteLine(o.Current+" "+o.Result+" "+o.FailureMessage);
             }
-            else if(code==0 && o.Stats.Replaced+o.Stats.Removed>0 && !a.IsWarningsAsSuccess)
+            else if(code==0 && ((o.Stats.Replaced+o.Stats.Removed>0 && !a.IsWarningsAsSuccess) || (failOnChanges && o.Stats.Converted+o.Stats.Replaced+o.Stats.Removed>0)))
             {
                 code=1;
             }

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **事前チェック専用コマンド `scan` の追加（A1）**:
+  - 出力ファイルを一切作成せず、テキスト・ファイル・フォルダー・標準入力の縮退対象・代替対象・エラー件数を走査・集計する `scan` サブコマンドを追加（`--fail-on-changes` 指定時は 1 件以上の縮退・代替検出で終了コード `1`）。GUI「CLI コマンド」タブの対象選択にも「事前チェック (scan)」を追加。
+
+## Unreleased
+
 - **GUI / CLI 統一プロファイル（`version: 2`、破壊的変更）と `--profile` / 既定プロファイル自動読込**:
   - **破壊的変更**: `ConversionProfile` JSON を `version: 2` へ最適化。従来の `useExternalMap` + `mapFile` の 2 項目を CLI と同じ単一 `map` 項目（`"builtin"` または CSV パス、相対パスはプロファイル配置ディレクトリ基準で解決）へ統合し、省略キーは組み込み既定値を継承（部分記述可）。既定 `diagnosticsLevel` を `"summary"`、`mapFilterSourceRange` を `"unicode"` に統一し、`replacement` の 1 文字トークン検証を厳格化。旧 `version: 1` JSON は黙って無視せず移行案内付きでエラー終了します。
   - **CLI `--profile <path>` / `--no-profile` と既定プロファイル**: `convert` / `convert-text` / `validate-map` / `filter-map` / `inspect-char` で JSON 設定ファイルを利用可能に。EXE と同階層の `JisDegradation.profile.json` を自動読込（カレントディレクトリは探索しない）。優先順位は **組み込み既定値 < EXE 同階層 `JisDegradation.profile.json` < `--profile <path>` < コマンドライン明示指定**。壊れた既定プロファイルは CLI では終了コード 2（`--no-profile` 回避案内付き）、GUI では起動を妨げずステータスと処理結果欄に警告表示。

@@ -38,7 +38,7 @@ namespace JisDegradation.App
             mapFilterSort = Combo("MapFilterSort", "preserve", "conversion"),
             diagKind = EditableCombo("DiagKind", "all", "error", "self-ref", "chain", "cycle", "cycle-entry", "duplicate", "outside-0213", "cycle,cycle-entry", "chain,cycle,cycle-entry"),
             shell = Combo("Shell", "PowerShell", "cmd.exe"),
-            mode = Combo("Target", S("TextTab"), S("FilesTab"), S("FolderTab"), S("MapFilterTarget"), S("MapValidateTarget")),
+            mode = Combo("Target", S("TextTab"), S("FilesTab"), S("FolderTab"), S("MapFilterTarget"), S("MapValidateTarget"), S("ScanTarget")),
             host = Combo("Host", "JisDegradation.Cli.exe", "JisDegradation.exe");
         private readonly CheckBox overwrite = Check("Overwrite"), backup = Check("Backup", true),
             recurse = Check("Recurse"), flatten = Check("Flatten"), keepGoing = Check("Continue"),
@@ -125,9 +125,9 @@ namespace JisDegradation.App
             host.SelectedIndexChanged += (s, e) => executable.Text = DefaultExe();
             tabs.SelectedIndexChanged += (s, e) =>
             {
-                if (tabs.SelectedTab == textTab) mode.SelectedIndex = 0;
-                else if (tabs.SelectedTab == filesTab) mode.SelectedIndex = 1;
-                else if (tabs.SelectedTab == folderTab) mode.SelectedIndex = 2;
+                if (tabs.SelectedTab == textTab) { lastInputTab = 0; mode.SelectedIndex = 0; }
+                else if (tabs.SelectedTab == filesTab) { lastInputTab = 1; mode.SelectedIndex = 1; }
+                else if (tabs.SelectedTab == folderTab) { lastInputTab = 2; mode.SelectedIndex = 2; }
                 UpdateCommand();
             };
             fontPoints.ValueChanged += (s, e) => Font = new Font(Font.FontFamily, (float)fontPoints.Value);

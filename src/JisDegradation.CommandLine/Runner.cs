@@ -24,6 +24,7 @@ convert [--input FILE ... | --input-dir DIR] [--output FILE | --output-dir DIR |
   [--input-encoding utf8|utf8-bom|cp932] [--recursive] [--pattern GLOB ...] [--exclude GLOB ...]
   [--flatten] [--continue-on-error] [--jobs 1..64] [--list]    標準入力・出力は - で指定
 convert-text --text TEXT [--output FILE]
+scan [--text TEXT | --input FILE ... | --input-dir DIR] [--fail-on-changes]（出力ファイルを書かず事前チェックのみ）
 変換共通
   [--charset jis0213|jis0208|unicode] [--output-encoding utf8-bom|utf8|cp932]
   [--map builtin|CSV] [--map-header|--map-no-header] 内蔵は MJ縮退マップ 1.2.0、外部は既定ヘッダーあり

@@ -325,6 +325,20 @@ try {
     }
     (Find-Widget 'UseProfileInCommand').Checked = $false
 
+    # Verify ScanTarget command generation and execution
+    $tabs.SelectedTab = $tabs.TabPages['TextTab']
+    (Find-Widget 'Source').Text = '髙あ'
+    $tabs.SelectedTab = $tabs.TabPages['CommandTab']
+    (Find-Widget 'Target').SelectedIndex = 5
+    foreach ($exe in @($App, $Cli)) {
+        (Find-Widget 'Executable').Text = $exe
+        $scanPreview = (Find-Widget 'Command').Text
+        if (!$scanPreview.Contains('scan') -or !$scanPreview.Contains('--text')) { throw "scan preview invalid: $scanPreview" }
+        $script = $scanPreview + "`r`nexit `$LASTEXITCODE`r`n"
+        [IO.File]::WriteAllText((Join-Path $root 'scan-preview.ps1'), $script, [Text.Encoding]::UTF8)
+        Invoke-Generated 'powershell.exe' '-NoLogo -NoProfile -NonInteractive -File scan-preview.ps1'
+    }
+
     # Round-trip the GUI-generated filter-map command on both EXEs.
     $cmdFiltered = Join-Path $root 'cmd-filtered.csv'
     (Find-Widget 'External').Checked = $false

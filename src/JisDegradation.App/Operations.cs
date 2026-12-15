@@ -18,6 +18,7 @@ namespace JisDegradation.App
         private bool closeRequested;
         private byte[] outputBytes;
         private string command;
+        private int lastInputTab;
 
         private static string Required(string value, string key)
         {
@@ -157,6 +158,62 @@ namespace JisDegradation.App
             return a.ToArray();
         }
 
+        private string[] ScanArgs(int inputSource, ConversionProfile baseProfile = null, string profilePath = null, bool isolateFromDefaultProfile = false)
+        {
+            var a = new List<string> { "scan" };
+            if (inputSource == 0) a.AddRange(new[] { "--text", source.Text });
+            else if (inputSource == 1)
+            {
+                Required(files.Text, "Inputs");
+                foreach (string path in files.Lines.Where(x => !string.IsNullOrWhiteSpace(x)))
+                    a.AddRange(new[] { "--input", Path.GetFullPath(path) });
+            }
+            else
+            {
+                a.AddRange(new[] { "--input-dir", RequiredPath(inputFolder) });
+                if (recurse.Checked) a.Add("--recursive");
+                foreach (string pattern in patterns.Lines.Where(x => !string.IsNullOrWhiteSpace(x)))
+                    a.AddRange(new[] { "--pattern", pattern });
+                foreach (string pattern in excludes.Lines.Where(x => !string.IsNullOrWhiteSpace(x)))
+                    a.AddRange(new[] { "--exclude", pattern });
+            }
+            if (inputSource != 0)
+            {
+                AddFlag(a, keepGoing.Checked, baseProfile?.ContinueOnError, "--continue-on-error", "--no-continue-on-error");
+                int jobCount = (int)jobs.Value;
+                if (baseProfile == null ? jobCount > 1 : jobCount != baseProfile.Jobs)
+                    a.AddRange(new[] { "--jobs", jobCount.ToString(CultureInfo.InvariantCulture) });
+                if (baseProfile == null || input.Text != baseProfile.InputEncoding)
+                    a.AddRange(new[] { "--input-encoding", input.Text });
+            }
+            if (profilePath != null) a.AddRange(new[] { "--profile", profilePath });
+            else if (isolateFromDefaultProfile) a.Add("--no-profile");
+            if (baseProfile == null || set.Text != baseProfile.Charset)
+                a.AddRange(new[] { "--charset", set.Text });
+            AddMap(a, baseProfile);
+            string act = new[] { "replace", "abort", "remove" }[action.SelectedIndex];
+            if (baseProfile == null || act != baseProfile.UnmappableAction)
+                a.AddRange(new[] { "--on-unmappable", act });
+            if (action.SelectedIndex == 0 && (baseProfile == null || replacement.Text != baseProfile.Replacement))
+                a.AddRange(new[] { "--replacement", replacement.Text });
+            if (!string.IsNullOrWhiteSpace(log.Text)) a.AddRange(new[] { "--log", RequiredPath(log) });
+            if (!string.IsNullOrWhiteSpace(csv.Text)) a.AddRange(new[] { "--csv-log", RequiredPath(csv) });
+            if (!string.IsNullOrWhiteSpace(pdf.Text))
+            {
+                a.AddRange(new[] { "--pdf", RequiredPath(pdf) });
+                int pdfLim = (int)limit.Value;
+                if (baseProfile == null || pdfLim != baseProfile.PdfLimit)
+                    a.AddRange(new[] { "--pdf-limit", pdfLim.ToString(CultureInfo.InvariantCulture) });
+            }
+            AddFlag(a, detailed.Checked, baseProfile?.Detailed, "--details", "--no-details");
+            AddFlag(a, anonymous.Checked, baseProfile?.Anonymous, "--anonymous", "--no-anonymous");
+            AddFlag(a, excel.Checked, baseProfile?.ExcelSafe, "--excel-safe", "--no-excel-safe");
+            if (diagnostics.SelectedIndex == 0) a.Add("--verbose");
+            else if (diagnostics.SelectedIndex == 2) a.Add("--quiet");
+            AddFlag(a, warningsOk.Checked, baseProfile?.WarningsAsSuccess, "--warnings-as-success", "--no-warnings-as-success");
+            return a.ToArray();
+        }
+
         private string[] FilterMapArgs(bool test, bool forceVerbose = false, ConversionProfile baseProfile = null, string profilePath = null, bool isolateFromDefaultProfile = false)
         {
             var a = new List<string> { "filter-map" };
@@ -244,6 +301,7 @@ namespace JisDegradation.App
             }
             return target == 3 ? FilterMapArgs(test, baseProfile: baseProfile, profilePath: profilePath) :
                 target == 4 ? ValidateMapArgs(requireDiagCsv: false, includeConfiguredDiagCsv: true, baseProfile: baseProfile, profilePath: profilePath) :
+                target == 5 ? ScanArgs(lastInputTab, baseProfile: baseProfile, profilePath: profilePath) :
                 ConversionArgs(target, test, baseProfile: baseProfile, profilePath: profilePath);
         }
 
@@ -448,7 +506,7 @@ namespace JisDegradation.App
             replacement.Enabled = action.SelectedIndex == 0;
             destination.Enabled = outputFolder.Enabled = collision.Enabled = !overwrite.Checked;
             backup.Enabled = overwrite.Checked || collision.SelectedIndex == 2;
-            dry.Enabled = mode.SelectedIndex != 4;
+            dry.Enabled = mode.SelectedIndex != 4 && mode.SelectedIndex != 5;
             commandProfilePath.Enabled = useProfileInCommand.Checked;
             if (tabs.SelectedTab != commandTab) return;
             guide.Text = S("Guide");

@@ -1,6 +1,6 @@
 # JIS Degradation
 
-[Download v0.3.0](https://github.com/ShutenOishi/jis-degradation/releases/tag/v0.3.0) · [User Guide (HowToUse.en.txt)](HowToUse.en.txt) · [日本語](README.md)
+[Download v0.4.0](https://github.com/ShutenOishi/jis-degradation/releases/tag/v0.4.0) · [User Guide (HowToUse.en.txt)](HowToUse.en.txt) · [日本語](README.md)
 
 Convert Unicode text with a one-pass mapping (self-references are excluded and non-cyclic chains are statically flattened on map load by default; use `--keep-self-ref` / `--no-resolve-chains` for legacy behavior, `--hide-excluded-self-ref` to suppress excluded self-reference diagnostics, and cycles fail validation with exit code 3), then check the requested repertoire and encoding independently. The built-in map (`builtin`) embeds **21,623 entries** generated from the official IPA/CITPC MJ Degradation Map 1.2.0 (CC BY-SA 2.1 JP; 12,561 single-scalar + 8,973 IVS + 89 SVS, all targets within JIS X 0213), together with its deterministic generator (`tools/generate-mj-map/`). You can also supply your own validated external CSV for custom production rules. No network service is required.
 

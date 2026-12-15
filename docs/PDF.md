@@ -28,7 +28,7 @@ using JisDegradation.Reporting;
 var map = DegradationMap.Builtin;
 var options = new DegradationOptions { TargetCharacterSet = CharacterSet.JisX0208 };
 var report = new Report {
-    Version = "0.3.0", Runtime = System.Environment.Version.ToString(),
+    Version = "0.4.0", Runtime = System.Environment.Version.ToString(),
     Conditions = "文字列 / jis0208 / utf8-bom / replace 〓",
     CharsetVersion = CharacterData.Version,
     Map = map.Version, MapHash = map.Sha256, DetailLimit = 100

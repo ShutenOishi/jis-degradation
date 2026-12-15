@@ -113,9 +113,9 @@ public sealed class P1P5AndPendingTests : IDisposable
         File.WriteAllText(bad, "髙", new UTF8Encoding(false));
         string outDir2 = PathOf("out2");
         string rerunSummary = PathOf("rerun.json");
-        var (rerunCode, _, _) = RunCli("convert", "--no-profile", "--rerun-failed", summaryPath,
+        var (rerunCode, _, rerunErr) = RunCli("convert", "--no-profile", "--rerun-failed", summaryPath,
             "--output-dir", outDir2, "--summary-json", rerunSummary);
-        Assert.Equal(0, rerunCode);
+        Assert.True(rerunCode == 0, $"Expected 0, got {rerunCode}: {rerunErr}");
         Assert.False(File.Exists(Path.Combine(outDir2, "good.txt")));
         Assert.True(File.Exists(Path.Combine(outDir2, "bad.txt")));
 

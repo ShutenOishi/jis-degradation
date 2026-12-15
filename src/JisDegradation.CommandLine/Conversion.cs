@@ -104,7 +104,6 @@ internal sealed class Conversion : IProgress<long>
         };
         bool backup=a.IsBackup;
         IReadOnlyList<FileConversion> jobs=null;
-        string source=stdin?(text?"<text>":"<stdin>"):folder==null?files[0]:folder;
         if(hasRerun && files.Length==0)
         {
             if(!a.IsQuiet)error.WriteLine("再実行対象の失敗ファイルはありません（0件）。");
@@ -117,6 +116,7 @@ internal sealed class Conversion : IProgress<long>
             if(suggestTokens!=null)WriteSuggestMapCsv();
             return 0;
         }
+        string source=stdin?(text?"<text>":"<stdin>"):folder==null?files[0]:folder;
         if(!simple)
         {
             var plan=new BatchConversionOptions{Inputs=files,InputDirectory=folder,Output=isScan?null:target,OutputDirectory=isScan?null:a.Get("output-dir"),
@@ -437,15 +437,17 @@ internal sealed class Conversion : IProgress<long>
     private void WriteSuggestMapCsv()
     {
         using var csvFile=new AtomicFile(a.Get("suggest-map-csv"));
-        using var writer=new StreamWriter(csvFile.Stream,new System.Text.UTF8Encoding(false),4096,leaveOpen:true);
-        writer.Write("source,target\r\n");
-        bool excelSafe=a.IsExcelSafe;
-        foreach(string token in suggestTokens.OrderBy(x=>x,StringComparer.Ordinal))
+        using(var writer=new StreamWriter(csvFile.Stream,new System.Text.UTF8Encoding(false),4096,leaveOpen:true))
         {
-            writer.Write(CsvCell(token,excelSafe));
-            writer.Write(",\r\n");
+            writer.Write("source,target\r\n");
+            bool excelSafe=a.IsExcelSafe;
+            foreach(string token in suggestTokens.OrderBy(x=>x,StringComparer.Ordinal))
+            {
+                writer.Write(CsvCell(token,excelSafe));
+                writer.Write(",\r\n");
+            }
+            writer.Flush();
         }
-        writer.Flush();
         csvFile.Commit(cancel);
     }
 

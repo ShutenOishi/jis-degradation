@@ -27,6 +27,7 @@ jobs:
           echo '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  leaks.tar.gz' | sha256sum -c -
           tar xzf leaks.tar.gz gitleaks
           ./gitleaks git --redact --log-opts=--all .
+          python3 scripts/package.py --check-howtouse
           dotnet test tests -c Release -f net10.0 --logger trx --results-directory artifacts
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()

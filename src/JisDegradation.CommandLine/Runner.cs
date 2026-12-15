@@ -22,23 +22,26 @@ public static class Runner
     public const string Help=@"JisDegradation  Windows 文字縮退・検査
 convert [--input FILE ... | --input-dir DIR] [--output FILE | --output-dir DIR | --overwrite]
   [--input-encoding utf8|utf8-bom|cp932] [--recursive] [--pattern GLOB ...] [--exclude GLOB ...]
-  [--flatten] [--continue-on-error] [--list]    標準入力・出力は - で指定
+  [--flatten] [--continue-on-error] [--jobs 1..64] [--list]    標準入力・出力は - で指定
 convert-text --text TEXT [--output FILE]
 変換共通
   [--charset jis0213|jis0208|unicode] [--output-encoding utf8-bom|utf8|cp932]
   [--map builtin|CSV] [--map-header|--map-no-header] 内蔵はサンプル、外部は既定ヘッダーあり
-  [--exclude-self-ref|--keep-self-ref] [--resolve-chains|--no-resolve-chains] 既定は自己参照除外・非循環連鎖解決
+  [--exclude-self-ref|--keep-self-ref] [--show-excluded-self-ref|--hide-excluded-self-ref]
+  [--resolve-chains|--no-resolve-chains] 既定は自己参照除外（診断表示）・非循環連鎖解決
   [--on-unmappable replace|abort|remove] [--replacement 〓] [--dry-run]
   [--collision fail|skip|replace] [--backup|--no-backup] [--warnings-as-success]
   [--log TXT] [--csv-log CSV] [--details] [--excel-safe] [--anonymous] [--pdf PDF] [--pdf-limit 500]
 validate-map --map builtin|CSV [--map-header|--map-no-header] [--exclude-self-ref|--keep-self-ref]
-  [--resolve-chains|--no-resolve-chains] [--search TEXT] [--diagnostics-csv CSV] [--diagnostics-kind KIND] [--excel-safe]
+  [--show-excluded-self-ref|--hide-excluded-self-ref] [--resolve-chains|--no-resolve-chains]
+  [--search TEXT] [--diagnostics-csv CSV] [--diagnostics-kind KIND] [--excel-safe] [--strict]
 filter-map [--source-range unicode|jis0213|jis0208|cp932] [--target-range unicode|jis0213|jis0208|cp932]
   [--include-common] [--sort preserve|conversion] [--input-encoding cp932|utf8|utf8-bom] [--map builtin|CSV] [--map-header|--map-no-header]
-  [--exclude-self-ref|--keep-self-ref] [--resolve-chains|--no-resolve-chains]
+  [--exclude-self-ref|--keep-self-ref] [--show-excluded-self-ref|--hide-excluded-self-ref] [--resolve-chains|--no-resolve-chains]
   [--output FILE] [--output-header|--output-no-header] [--report CSV] [--excel-safe] [--dry-run]
 inspect-char (--char TEXT | --codepoint U+20BB7) [--map CSV] [--map-header|--map-no-header]
-  [--exclude-self-ref|--keep-self-ref] [--resolve-chains|--no-resolve-chains] [--charset SET] [--output-encoding ENC]
+  [--exclude-self-ref|--keep-self-ref] [--show-excluded-self-ref|--hide-excluded-self-ref]
+  [--resolve-chains|--no-resolve-chains] [--charset SET] [--output-encoding ENC]
 export-map --output FILE
 export-charset --charset jis0208|jis0213|unicode|一覧名|all --output FILE_OR_DIR
 version | --version | help | --help    [--quiet | --verbose]
@@ -186,7 +189,7 @@ version | --version | help | --help    [--quiet | --verbose]
             }
         }
         if(q!=null)print("検索 \""+q+"\" 一致 "+matches+"件");
-        return 0;
+        return a.Has("strict") && result.Warnings.Count>0 ? 1 : 0;
     }
 
     private static bool MatchesSearch(string key,string value,string query) =>
@@ -272,7 +275,8 @@ version | --version | help | --help    [--quiet | --verbose]
             IncludeCommonInTarget=a.Has("include-common"),
             SortOrder=a.Has("sort") ? Arguments.SortOf(a.Get("sort")) : MapSortOrder.Preserve,
             ExcludeSelfReferences=!a.Has("keep-self-ref"),
-            ResolveChains=!a.Has("no-resolve-chains")
+            ResolveChains=!a.Has("no-resolve-chains"),
+            SuppressExcludedSelfReferenceDiagnostics=a.Has("hide-excluded-self-ref")
         };
         if(a.Has("source-range")) options.SourceRange=Arguments.RangeOf(a.Get("source-range"));
         else if(a.Has("input-encoding")) options.InputEncoding=Arguments.EncodingOf(a.Get("input-encoding"));

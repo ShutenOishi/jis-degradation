@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.ExceptionServices;
 using System.Threading;
+using System.Threading.Tasks;
 using JisDegradation.Core;
 using JisDegradation.Reporting;
 
@@ -23,6 +25,7 @@ internal sealed class Conversion : IProgress<long>
     readonly Report report;
     readonly string[] reserved;
     readonly bool dry,anonymous,verbose;
+    readonly int jobsCount;
     int shown;
     string current;
     public Conversion(Arguments a,DegradationMap map,Stream input,Stream output,TextWriter error,CancellationToken cancel,IProgress<string> progress)
@@ -33,6 +36,7 @@ internal sealed class Conversion : IProgress<long>
         options.Validate();
         encoding=Arguments.EncodingOf(a.Get("input-encoding","utf8"));
         dry=a.Has("dry-run");anonymous=a.Has("anonymous");verbose=a.Has("verbose");
+        jobsCount=a.Jobs();
         int limit=int.Parse(a.Get("pdf-limit","500"),System.Globalization.CultureInfo.InvariantCulture);
         if(limit<0 || limit>100000)throw new ArgumentException("PDF明細上限 0..100000");
         report=new Report{DetailLimit=limit,Version=Runner.Version,Runtime=Runner.Runtime,CharsetVersion=CharacterData.Version,
@@ -105,77 +109,84 @@ internal sealed class Conversion : IProgress<long>
         using(var log=txt==null?null:new ConversionLog(txt.Stream,false))
         using(var table=csv==null?null:new ConversionLog(csv.Stream,true,a.Has("excel-safe")))
         {
-            for(int i=0;i<count;i++)
+            if(jobsCount>1 && count>1 && !simple && jobs!=null)
             {
-                cancel.ThrowIfCancellationRequested();
-                var job=jobs?[i];
-                string file=job?.Input??source;
-                current=anonymous?"#"+(i+1):file;
-                string destination=anonymous?current:job?.Output??target;
-                progress?.Report((i+1)+"/"+count+" "+current);
-                var s=new DegradationStatistics();
-                var watch=Stopwatch.StartNew();
-                string result=dry?"DryRun":"OK";
-                bool success=true;
-                long bytes=-1;
-                void Event(DegradationEvent e)
+                code=RunParallel(jobs,log,table);
+            }
+            else
+            {
+                for(int i=0;i<count;i++)
                 {
-                    if(a.Has("pdf"))report.AddDetail(current,e);
-                    if(a.Has("details")){log?.Detail(current,e);table?.Detail(current,e);}
-                    if(verbose && shown<500)
+                    cancel.ThrowIfCancellationRequested();
+                    var job=jobs?[i];
+                    string file=job?.Input??source;
+                    current=anonymous?"#"+(i+1):file;
+                    string destination=anonymous?current:job?.Output??target;
+                    progress?.Report((i+1)+"/"+count+" "+current);
+                    var s=new DegradationStatistics();
+                    var watch=Stopwatch.StartNew();
+                    string result=dry?"DryRun":"OK";
+                    bool success=true;
+                    long bytes=-1;
+                    void Event(DegradationEvent e)
                     {
-                        shown++;
-                        error.WriteLine(e.Line+"行 "+e.Column+"列 "+Runner.Display(e.Source)+" → "+
-                            Runner.Display(e.Output)+" "+e.Type+" "+e.Reason);
-                    }
-                }
-                Action<DegradationEvent> detail=verbose||a.Has("pdf")||a.Has("details")?Event:null;
-                try
-                {
-                    if(!stdin && File.Exists(file))bytes=new FileInfo(file).Length;
-                    if(job!=null)
-                    {
-                        if(job.Skip)result="Skip";
-                        else job.Execute(engine,encoding,options,dry,detail,cancel,this,s);
-                    }
-                    else if(!stdout && File.Exists(target) && policy==CollisionPolicy.Skip)result="Skip";
-                    else
-                    {
-                        using var data=!stdin?Open(file):null;
-                        using var save=dry||stdout?null:new AtomicFile(target,File.Exists(target)&&policy==CollisionPolicy.Replace,backup);
-                        using var spool=!dry && stdout?new FileStream(Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N")),
-                            FileMode.CreateNew,FileAccess.ReadWrite,FileShare.None,65536,FileOptions.DeleteOnClose):null;
-                        Stream dest=save?.Stream??spool??Stream.Null;
-                        if(text)engine.WriteText(a.Need("text"),dest,options,detail,cancel,s);
-                        else engine.Convert(data??input,dest,encoding,options,detail,cancel,this,s);
-                        save?.Commit(cancel);
-                        if(spool!=null)
+                        if(a.Has("pdf"))report.AddDetail(current,e);
+                        if(a.Has("details")){log?.Detail(current,e);table?.Detail(current,e);}
+                        if(verbose && shown<500)
                         {
-                            spool.Position=0;
-                            byte[] block=new byte[65536];
-                            int n;
-                            while((n=spool.Read(block,0,block.Length))>0){cancel.ThrowIfCancellationRequested();output.Write(block,0,n);}
-                            output.Flush();
+                            shown++;
+                            error.WriteLine(e.Line+"行 "+e.Column+"列 "+Runner.Display(e.Source)+" → "+
+                                Runner.Display(e.Output)+" "+e.Type+" "+e.Reason);
                         }
                     }
-                    if(code==0 && s.Replaced+s.Removed>0 && !a.Has("warnings-as-success"))code=1;
+                    Action<DegradationEvent> detail=verbose||a.Has("pdf")||a.Has("details")?Event:null;
+                    try
+                    {
+                        if(!stdin && File.Exists(file))bytes=new FileInfo(file).Length;
+                        if(job!=null)
+                        {
+                            if(job.Skip)result="Skip";
+                            else job.Execute(engine,encoding,options,dry,detail,cancel,this,s);
+                        }
+                        else if(!stdout && File.Exists(target) && policy==CollisionPolicy.Skip)result="Skip";
+                        else
+                        {
+                            using var data=!stdin?Open(file):null;
+                            using var save=dry||stdout?null:new AtomicFile(target,File.Exists(target)&&policy==CollisionPolicy.Replace,backup);
+                            using var spool=!dry && stdout?new FileStream(Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N")),
+                                FileMode.CreateNew,FileAccess.ReadWrite,FileShare.None,65536,FileOptions.DeleteOnClose):null;
+                            Stream dest=save?.Stream??spool??Stream.Null;
+                            if(text)engine.WriteText(a.Need("text"),dest,options,detail,cancel,s);
+                            else engine.Convert(data??input,dest,encoding,options,detail,cancel,this,s);
+                            save?.Commit(cancel);
+                            if(spool!=null)
+                            {
+                                spool.Position=0;
+                                byte[] block=new byte[65536];
+                                int n;
+                                while((n=spool.Read(block,0,block.Length))>0){cancel.ThrowIfCancellationRequested();output.Write(block,0,n);}
+                                output.Flush();
+                            }
+                        }
+                        if(code==0 && s.Replaced+s.Removed>0 && !a.Has("warnings-as-success"))code=1;
+                    }
+                    catch(Exception e) when(Runner.Code(e)!=99 && !(e is OperationCanceledException))
+                    {
+                        int failure=Runner.Code(e);
+                        s.RecordFailure();
+                        code=count>1?7:failure;
+                        success=false;
+                        result="Failed "+failure;
+                        error.WriteLine(current+" "+result+" "+(anonymous && !(e is ConversionException)?e.GetType().Name:e.Message));
+                    }
+                    watch.Stop();
+                    report.Files.Add(new ReportFile{Path=current,Success=success,Statistics=s,Result=result,Elapsed=watch.Elapsed});
+                    foreach(var writer in new[]{log,table})
+                        writer?.Summary(Runner.Runtime,Runner.Version,report.Conditions,map,current,destination,bytes,watch.Elapsed,result,s);
+                    if(!a.Has("quiet"))error.WriteLine(current+" "+result+" 入力 "+s.Tokens+" 無変換 "+s.Unchanged+" 適用 "+s.Mapped+
+                        " 縮退 "+s.Converted+" 代替 "+s.Replaced+" 削除 "+s.Removed);
+                    if(!success&&!a.Has("continue-on-error"))break;
                 }
-                catch(Exception e) when(Runner.Code(e)!=99 && !(e is OperationCanceledException))
-                {
-                    int failure=Runner.Code(e);
-                    s.RecordFailure();
-                    code=count>1?7:failure;
-                    success=false;
-                    result="Failed "+failure;
-                    error.WriteLine(current+" "+result+" "+(anonymous && !(e is ConversionException)?e.GetType().Name:e.Message));
-                }
-                watch.Stop();
-                report.Files.Add(new ReportFile{Path=current,Success=success,Statistics=s,Result=result,Elapsed=watch.Elapsed});
-                foreach(var writer in new[]{log,table})
-                    writer?.Summary(Runner.Runtime,Runner.Version,report.Conditions,map,current,destination,bytes,watch.Elapsed,result,s);
-                if(!a.Has("quiet"))error.WriteLine(current+" "+result+" 入力 "+s.Tokens+" 無変換 "+s.Unchanged+" 適用 "+s.Mapped+
-                    " 縮退 "+s.Converted+" 代替 "+s.Replaced+" 削除 "+s.Removed);
-                if(!success&&!a.Has("continue-on-error"))break;
             }
         }
         txt?.Commit(cancel);csv?.Commit(cancel);
@@ -195,6 +206,159 @@ internal sealed class Conversion : IProgress<long>
         }
         return code;
     }
+    private sealed class JobOutcome
+    {
+        public string Current;
+        public string Destination;
+        public long Bytes;
+        public TimeSpan Elapsed;
+        public string Result;
+        public bool Success;
+        public string FailureMessage;
+        public DegradationStatistics Stats;
+        public List<DegradationEvent> Events;
+    }
+
+    private int RunParallel(IReadOnlyList<FileConversion> jobs,ConversionLog log,ConversionLog table)
+    {
+        int count=jobs.Count;
+        int workerCount=Math.Min(jobsCount,count);
+        bool continueOnError=a.Has("continue-on-error");
+        bool needAllEvents=a.Has("pdf")||a.Has("details");
+        bool needEvents=needAllEvents||verbose;
+        var outcomes=new JobOutcome[count];
+        var gate=new object();
+        int nextIndex=0,workersDone=0,stop=0;
+        Exception fatal=null;
+
+        var workers=new Task[workerCount];
+        for(int w=0;w<workerCount;w++)
+        {
+            workers[w]=Task.Run(()=>
+            {
+                try
+                {
+                    while(true)
+                    {
+                        if(Volatile.Read(ref stop)!=0 || cancel.IsCancellationRequested)break;
+                        int i=Interlocked.Increment(ref nextIndex)-1;
+                        if(i>=count)break;
+                        var job=jobs[i];
+                        string file=job.Input;
+                        string cur=anonymous?"#"+(i+1):file;
+                        string dest=anonymous?cur:job.Output;
+                        var s=new DegradationStatistics();
+                        var watch=Stopwatch.StartNew();
+                        string result=dry?"DryRun":"OK";
+                        bool success=true;
+                        string failureMsg=null;
+                        long bytes=-1;
+                        List<DegradationEvent> events=needEvents?new List<DegradationEvent>():null;
+                        Action<DegradationEvent> detail=null;
+                        if(needEvents)
+                        {
+                            detail=e=>
+                            {
+                                if(needAllEvents || events.Count<500)events.Add(e);
+                            };
+                        }
+                        try
+                        {
+                            if(File.Exists(file))bytes=new FileInfo(file).Length;
+                            if(job.Skip)result="Skip";
+                            else job.Execute(engine,encoding,options,dry,detail,cancel,null,s);
+                        }
+                        catch(Exception e) when(Runner.Code(e)!=99 && !(e is OperationCanceledException))
+                        {
+                            int failure=Runner.Code(e);
+                            s.RecordFailure();
+                            success=false;
+                            result="Failed "+failure;
+                            failureMsg=anonymous && !(e is ConversionException)?e.GetType().Name:e.Message;
+                            if(!continueOnError)Interlocked.Exchange(ref stop,1);
+                        }
+                        catch(Exception e)
+                        {
+                            Interlocked.CompareExchange(ref fatal,e,null);
+                            Interlocked.Exchange(ref stop,1);
+                            break;
+                        }
+                        finally
+                        {
+                            watch.Stop();
+                        }
+                        var outcome=new JobOutcome
+                        {
+                            Current=cur,Destination=dest,Bytes=bytes,Elapsed=watch.Elapsed,
+                            Result=result,Success=success,FailureMessage=failureMsg,Stats=s,Events=events
+                        };
+                        lock(gate)
+                        {
+                            outcomes[i]=outcome;
+                            Monitor.PulseAll(gate);
+                        }
+                    }
+                }
+                finally
+                {
+                    lock(gate)
+                    {
+                        workersDone++;
+                        Monitor.PulseAll(gate);
+                    }
+                }
+            });
+        }
+
+        int code=0;
+        for(int emit=0;emit<count;emit++)
+        {
+            JobOutcome o;
+            lock(gate)
+            {
+                while(outcomes[emit]==null && workersDone<workerCount)
+                    Monitor.Wait(gate);
+                o=outcomes[emit];
+                outcomes[emit]=null;
+            }
+            if(o==null)continue;
+            progress?.Report((emit+1)+"/"+count+" "+o.Current);
+            if(o.Events!=null)
+            {
+                foreach(var e in o.Events)
+                {
+                    if(a.Has("pdf"))report.AddDetail(o.Current,e);
+                    if(a.Has("details")){log?.Detail(o.Current,e);table?.Detail(o.Current,e);}
+                    if(verbose && shown<500)
+                    {
+                        shown++;
+                        error.WriteLine(e.Line+"行 "+e.Column+"列 "+Runner.Display(e.Source)+" → "+
+                            Runner.Display(e.Output)+" "+e.Type+" "+e.Reason);
+                    }
+                }
+            }
+            if(!o.Success)
+            {
+                code=7;
+                error.WriteLine(o.Current+" "+o.Result+" "+o.FailureMessage);
+            }
+            else if(code==0 && o.Stats.Replaced+o.Stats.Removed>0 && !a.Has("warnings-as-success"))
+            {
+                code=1;
+            }
+            report.Files.Add(new ReportFile{Path=o.Current,Success=o.Success,Statistics=o.Stats,Result=o.Result,Elapsed=o.Elapsed});
+            foreach(var writer in new[]{log,table})
+                writer?.Summary(Runner.Runtime,Runner.Version,report.Conditions,map,o.Current,o.Destination,o.Bytes,o.Elapsed,o.Result,o.Stats);
+            if(!a.Has("quiet"))error.WriteLine(o.Current+" "+o.Result+" 入力 "+o.Stats.Tokens+" 無変換 "+o.Stats.Unchanged+" 適用 "+o.Stats.Mapped+
+                " 縮退 "+o.Stats.Converted+" 代替 "+o.Stats.Replaced+" 削除 "+o.Stats.Removed);
+        }
+
+        Task.WaitAll(workers);
+        if(fatal!=null)ExceptionDispatchInfo.Capture(fatal).Throw();
+        cancel.ThrowIfCancellationRequested();
+        return code;
+    }
+
     static Stream Open(string path)
     {
         try{return File.OpenRead(path);}

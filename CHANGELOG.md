@@ -1,5 +1,19 @@
 # 変更履歴
 
+## Unreleased
+
+- **GUI「マップ」タブの診断種別フィルタ・検証オプション拡張**:
+  - 「診断一覧を出力」で診断種別（`all` または `error` / `self-ref` / `chain` / `cycle` / `cycle-entry` / `duplicate` / `outside-0213` のカンマ区切り、CLI `--diagnostics-kind` と同一仕様）を選べるようにし、診断一覧 CSV の保存先指定と合わせて「CLI コマンド」タブに「マップ検証（`validate-map`）」対象を追加。
+- **`validate-map --strict` の追加**:
+  - 検証警告が 1 件以上ある場合に終了コード `1` を返すオプトインオプション `--strict` を追加（既定の終了コード `0`・エラー優先の終了コード `3` は維持。`--diagnostics-csv` 保存および `--quiet` 時の終了コード判定も一貫動作）。GUI「マップ」タブの「警告もエラー扱い（`--strict`）」および CLI コマンド生成にも対応。
+- **GUI 変換設定プロファイル（JSON）の保存・読込**:
+  - 「変換設定」タブに「設定プロファイルを保存」「設定プロファイルを読み込む」を追加。変換設定・マップ設定の 28 項目をバージョン付き JSON（`version: 1`）としてオフライン保存・読込でき、既存ファイル上書き前の明示確認、厳格なスキーマ検証（破損 JSON・未知キー・重複キー・範囲外値・矛盾組合せを拒否）、および読込前の変更差分一覧確認に対応。
+- **複数ファイル並列変換 `--jobs N` の追加**:
+  - `convert` に `--jobs N`（`1..64`、既定 `1`）を追加。複数ファイル変換を最大 `N` 並列で実行しつつ、出力ファイル・TXT/CSV/詳細ログ・PDF レポート・`--verbose` 出力・サマリー・終了コードを `--jobs 1` と決定論的に一致させる（単一ファイル内チャンク並列は行わない）。GUI「変換設定」タブの「並列数」および CLI コマンド生成にも対応。
+- **確認事項 2 件の対応**:
+  - `validate-map --diagnostics-kind` を `--diagnostics-csv` なしで単独指定した場合は引数エラー（終了コード `2`）を返すよう厳格化。
+  - 自己参照除外 ON 時の除外済み自己参照行に対する診断・警告（`自己参照（除外）` およびその行の `TargetOutsideJis0213`）を抑止できる `--hide-excluded-self-ref`（既定は従来どおり表示する `--show-excluded-self-ref`。`--keep-self-ref` との同時指定はエラー）を CLI・GUI・Core API（`MapLoadOptions.SuppressExcludedSelfReferenceDiagnostics` / `MapFilterOptions.SuppressExcludedSelfReferenceDiagnostics`）へ追加。抑止時でもマップ概要および診断サマリーの除外件数表示（`自己参照除外 N件`）は維持。
+
 ## 0.3.0 (2026-12-15)
 
 - **文字検索の不具合修正・拡張（`docs/SEARCH_AND_MAP_DESIGN.md`）**:

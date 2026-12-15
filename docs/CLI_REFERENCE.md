@@ -8,12 +8,13 @@ $exe = '.\JisDegradation.Cli.exe'
 & $exe version
 & $exe convert-text --text '髙﨑𠮷' --output hello.txt
 & $exe export-map --output map.csv
-& $exe validate-map --map map.csv --map-header --search '髙'
+& $exe validate-map --map map.csv --map-header --search '髙' --strict
+& $exe validate-map --map map.csv --diagnostics-csv diag.csv --diagnostics-kind self-ref,chain
 & $exe filter-map --source-range cp932 --target-range jis0208 --sort conversion --map map.csv --output map-cp932-0208.csv --report removed.csv --verbose
 & $exe inspect-char --codepoint 'U+304B U+309A' --charset jis0213 --output-encoding cp932
 & $exe export-charset --charset all --output tables
 & $exe convert --input '日本 語.txt' --input-encoding utf8 --output new.txt --charset jis0208 --output-encoding utf8-bom --map map.csv --log job.log --csv-log job.csv --details --pdf job.pdf
-& $exe convert --input-dir in --output-dir out --pattern '*.txt' --pattern '*.csv' --exclude 'skip*' --recursive --list
+& $exe convert --input-dir in --output-dir out --pattern '*.txt' --pattern '*.csv' --exclude 'skip*' --recursive --jobs 4 --list
 & $exe convert --input a.txt --input b.txt --overwrite --backup --dry-run
 ```
 
@@ -22,13 +23,16 @@ $exe = '.\JisDegradation.Cli.exe'
 - `convert` は `--input`（反復可）または `--input-dir`、保存は `--output`（単一）、`--output-dir`（複数可）または `--overwrite`。単一入力で省略または `-` なら stdin / stdout。バイト入力は `--input-encoding utf8|utf8-bom|cp932`、既定 utf8。必ず元データに合わせる。
 - `convert-text --text TEXT` は引数文字列を変換し stdout または `--output` へ出す。機密データは引数に入れない。
 - フォルダは既定で直下の *.txt と *.csv。ファイル名に対し `--pattern` と `--exclude` を複数指定可能（* は0個以上、? は1個のスカラー。大文字小文字を区別しない）。`--recursive` で下位を含め、`--flatten` で階層を除く。明示したマップ、ログ、レポート、出力フォルダ、.bak、一時ファイル、リンクは探索対象外。入力重複、出力同士の衝突や自己参照は事前エラー。`--list` で予定を stderr へ表示し終了。`--continue-on-error` で実行中の個別失敗後も続行。
+- `--jobs N`（`1..64`、既定 `1`）は複数ファイル変換の最大並列数を指定する（単一ファイル内チャンク並列は行わない）。`N >= 2` では入力ファイル単位で並列処理しつつ、メインスレッド側で入力インデックス順に確定出力するため、出力ファイル・TXT/CSV/詳細ログ・PDF レポート・`--verbose`（先頭 500 件）・サマリー・終了コードは `--jobs 1` と決定論的に一致する。混在エラー時は `--continue-on-error` 指定なら全ファイルを処理して終了コード `7`、未指定なら最初の失敗を検知した時点で新規ファイルの投入を止め、実行中ファイルの完了後に実行済み分をインデックス順でログへ記録して終了コード `7` を返す（先に確定済みのファイルはファイル単位の安全性不変条件どおりディスクに残る）。
 - `--collision fail|skip|replace` は別出力の既存ファイルに対する方針（既定 fail）。`--overwrite` は入力自体の置換。どちらの置換も `--backup` が既定。`--no-backup` で無効化。`--dry-run` は変換を検査しデータ・バックアップを作らない。指定したログと PDF は保存する。
 
 ## 共通設定と照会
 
 - `--charset jis0213|jis0208|unicode`、`--output-encoding utf8-bom|utf8|cp932`、`--on-unmappable replace|abort|remove` はそれぞれ先頭が既定。`--replacement 〓` は replace の代替。remove は情報を失う。
-- `--map builtin`（既定のサンプル）または CSV パス。外部は `--map-header` が既定、省略形式には `--map-no-header`。既定で自己参照（`a→a`）を除外し（`--exclude-self-ref` 既定 ON、従来挙動に戻す場合は `--keep-self-ref`）、非循環連鎖（`a→b`, `b→c` ⇒ `a→c`）を読込時に静的平坦化する（`--resolve-chains` 既定 ON、1 段適用に戻す場合は `--no-resolve-chains`。連鎖解決有効時に循環・循環合流がある場合は終了コード 3）。除外・解決件数は診断行・サマリーに明示される。`validate-map` は検証結果・診断サマリー・対応（定義順）を出力し、`--search`（文字および `U+XXXX` コードポイント一致・一致件数表示）で絞れるほか、`--diagnostics-csv CSV` で構造化診断一覧（UTF-8 BOM 付き CSV、既存ファイル上書き禁止、`--excel-safe` 対応）を保存できる（`--diagnostics-kind all|error,self-ref,chain,cycle,cycle-entry,duplicate,outside-0213` で種別絞り込み可能）。`inspect-char` は `--char` か `--codepoint` の一方で 1〜8 Unicode スカラー（単一文字・JIS 複合文字・IVS・絵文字+VS16・複数スカラー縮退元等）を照会し、構成スカラー詳細とマップ適用後（連鎖解決経路・複数スカラー縮退先を含む）の出力可否を表示する。外部マップにエラーがある場合も文字属性自体は表示し、マップ欄に読込エラーを明示する。
-- `filter-map [--source-range unicode|jis0213|jis0208|cp932] [--target-range unicode|jis0213|jis0208|cp932] [--include-common] [--sort preserve|conversion] [--input-encoding cp932|utf8|utf8-bom] [--map builtin|CSV] [--map-header|--map-no-header] [--exclude-self-ref|--keep-self-ref] [--resolve-chains|--no-resolve-chains] [--output FILE] [--output-header|--output-no-header] [--report CSV] [--excel-safe] [--dry-run]` は、縮退元（入力側）と縮退先（出力側）の両方の範囲条件を満たすエントリだけを残した UTF-8 BOM 付き CRLF CSV を新規作成する（複数スカラー列は全構成トークンの AND 判定）。`--source-range` と `--target-range` の既定はいずれも `unicode`、`--sort` の既定は `preserve`（元順序保持）。`--sort conversion` を指定すると残存エントリを変換優先順（スカラー数降順 → Unicode スカラー昇順）に並べ替えて出力する（`--sort` の単独指定も受理する）。`jis0208` / `jis0213` の範囲指定は既定で厳密所属のみで、`--include-common` を付けると共通許容 161 文字を `jis0208` / `jis0213` が指定された側（入出力とも対称）へ追加できる。v0.1.1 互換の `--input-encoding` も維持し、`--input-encoding cp932 --target-range jis0208` の併用を許可する一方、`--input-encoding` と `--source-range` の同時指定および範囲・`--sort` の全省略は終了コード 2 で拒否する。出力のヘッダー有無は省略時に入力へ追従し、`--output-header` / `--output-no-header` で明示切替できる。同一重複は先出1件に集約し、既定では自己参照を除外・非循環連鎖を平坦化する（`--keep-self-ref` / `--no-resolve-chains` で従来挙動に戻せる）。`--report` で除去エントリ全件（区分 `Side`: `source`/`target`/`both` を含む 7 列 CSV、`SourceLine` 昇順維持）を出力でき（`--dry-run` 時も保存、`--excel-safe` 対応）、`--verbose` で最大 500 件を stderr に表示する。縮退先範囲の指定により 1 件以上除去された場合は、変換時に除去済み縮退元が未登録扱いとなる旨の注意を stderr に出す（終了コードは 0）。既存ファイルの置換や入出力の同一パスは拒否し、絞り込み後に 0 件になった場合は出力を作らず終了コード 3 を返す。
+- `--map builtin`（既定のサンプル）または CSV パス。外部は `--map-header` が既定、省略形式には `--map-no-header`。既定で自己参照（`a→a`）を除外し（`--exclude-self-ref` 既定 ON、従来挙動に戻す場合は `--keep-self-ref`）、非循環連鎖（`a→b`, `b→c` ⇒ `a→c`）を読込時に静的平坦化する（`--resolve-chains` 既定 ON、1 段適用に戻す場合は `--no-resolve-chains`。連鎖解決有効時に循環・循環合流がある場合は終了コード 3）。自己参照除外 ON のとき、除外された自己参照行の診断・警告（`自己参照（除外）` およびその行に対する JIS0213 範囲外警告・診断）は既定では表示される（`--show-excluded-self-ref`）が、`--hide-excluded-self-ref` で抑止できる（`--keep-self-ref` や `--show-excluded-self-ref` との同時指定は終了コード 2）。抑止時でもマップ概要および診断サマリーの除外件数表示（`自己参照除外 N件`）は常に維持される。
+- `validate-map` は検証結果・診断サマリー・対応（定義順）を出力し、`--search`（文字および `U+XXXX` コードポイント一致・一致件数表示）で絞れるほか、`--diagnostics-csv CSV` で構造化診断一覧（UTF-8 BOM 付き CSV、既存ファイル上書き禁止、`--excel-safe` 対応）を保存できる。`--diagnostics-kind all|error,self-ref,chain,cycle,cycle-entry,duplicate,outside-0213` で種別絞り込みが可能（`--diagnostics-csv` を伴わない `--diagnostics-kind` の単独指定は終了コード 2）。`--strict` を指定すると、検証エラーがない状態で警告が 1 件以上ある場合に終了コード `1` を返す（未指定時は `0`。検証エラーがある場合はエラー優先で `3`。対象となる警告は重複・自己参照［`--hide-excluded-self-ref` で抑止された除外行を除く］・非循環連鎖・`--no-resolve-chains` 時の循環/循環合流・JIS0213 範囲外の縮退先。`--diagnostics-csv` 保存は終了コードに関わらず通常どおり行われ、`--quiet` で標準エラー出力を抑えても終了コード `1` は変わらない）。
+- `inspect-char` は `--char` か `--codepoint` の一方で 1〜8 Unicode スカラー（単一文字・JIS 複合文字・IVS・絵文字+VS16・複数スカラー縮退元等）を照会し、構成スカラー詳細とマップ適用後（連鎖解決経路・複数スカラー縮退先を含む）の出力可否を表示する。外部マップにエラーがある場合も文字属性自体は表示し、マップ欄に読込エラーを明示する。
+- `filter-map [--source-range unicode|jis0213|jis0208|cp932] [--target-range unicode|jis0213|jis0208|cp932] [--include-common] [--sort preserve|conversion] [--input-encoding cp932|utf8|utf8-bom] [--map builtin|CSV] [--map-header|--map-no-header] [--exclude-self-ref|--keep-self-ref] [--show-excluded-self-ref|--hide-excluded-self-ref] [--resolve-chains|--no-resolve-chains] [--output FILE] [--output-header|--output-no-header] [--report CSV] [--excel-safe] [--dry-run]` は、縮退元（入力側）と縮退先（出力側）の両方の範囲条件を満たすエントリだけを残した UTF-8 BOM 付き CRLF CSV を新規作成する（複数スカラー列は全構成トークンの AND 判定）。`--source-range` と `--target-range` の既定はいずれも `unicode`、`--sort` の既定は `preserve`（元順序保持）。`--sort conversion` を指定すると残存エントリを変換優先順（スカラー数降順 → Unicode スカラー昇順）に並べ替えて出力する（`--sort` の単独指定も受理する）。`jis0208` / `jis0213` の範囲指定は既定で厳密所属のみで、`--include-common` を付けると共通許容 161 文字を `jis0208` / `jis0213` が指定された側（入出力とも対称）へ追加できる。v0.1.1 互換の `--input-encoding` も維持し、`--input-encoding cp932 --target-range jis0208` の併用を許可する一方、`--input-encoding` と `--source-range` の同時指定および範囲・`--sort` の全省略は終了コード 2 で拒否する。出力のヘッダー有無は省略時に入力へ追従し、`--output-header` / `--output-no-header` で明示切替できる。同一重複は先出1件に集約し、既定では自己参照を除外・非循環連鎖を平坦化する（`--keep-self-ref` / `--no-resolve-chains` で従来挙動に戻せる）。`--report` で除去エントリ全件（区分 `Side`: `source`/`target`/`both` を含む 7 列 CSV、`SourceLine` 昇順維持）を出力でき（`--dry-run` 時も保存、`--excel-safe` 対応）、`--verbose` で最大 500 件を stderr に表示する。縮退先範囲の指定により 1 件以上除去された場合は、変換時に除去済み縮退元が未登録扱いとなる旨の注意を stderr に出す（終了コードは 0）。既存ファイルの置換や入出力の同一パスは拒否し、絞り込み後に 0 件になった場合は出力を作らず終了コード 3 を返す。
 - `export-map --output FILE` は内蔵 CSV 原本。`export-charset --charset NAME --output FILE` は [一覧名](CHARACTER_SETS.md)、jis0208、jis0213、unicode または all（全一覧、新規フォルダ）。既存ファイルは置換しない。
 - `--log` TXT、`--csv-log` CSV、`--pdf` PDF の各出力パス。`--details` で TXT/CSV に明細を追加。`--excel-safe`、`--anonymous`、`--pdf-limit 500` は [記録仕様](REPORT_FORMAT.md) を参照。`--quiet` で通常診断を抑制または `--verbose` で最大500件の明細を stderr に表示。照会結果とヘルプは stdout。`--version` と `--help` も利用可能。`--packed` と `--args-file` は [GUI 生成用](GUI_MANUAL.md)。
 - 標準診断と照会出力は UTF-8。変換データは指定バイト列。PowerShell の版によってパイプやリダイレクトで再符号化されるため、ファイル指定または cmd で `JisDegradation.exe convert --input - --output - --input-encoding cp932 < in.txt > out.txt`。stdout は一旦 TEMP に保存して変換成功後に送る。シェルは実行前に出力を切り詰め得る。送信開始後の切断や Ctrl+C では既送信部分を取り消せない。
@@ -37,8 +41,8 @@ $exe = '.\JisDegradation.Cli.exe'
 
 |値|意味|
 |---|---|
-|0|成功、検証警告のみ、またはスキップ|
-|1|代替・削除あり（--warnings-as-success で 0）|
+|0|成功、検証警告のみ（`validate-map --strict` 未指定時）、またはスキップ|
+|1|代替・削除あり（`--warnings-as-success` で 0）、または `validate-map --strict` で警告検出|
 |2|引数・設定|
 |3|マップ（`filter-map` で絞り込み後0件を含む）|
 |4|入力・復号|

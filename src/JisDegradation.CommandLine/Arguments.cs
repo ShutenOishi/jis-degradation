@@ -12,6 +12,7 @@ internal sealed class Arguments
     const string Flags =
         "no-profile map-header map-no-header exclude-self-ref keep-self-ref show-excluded-self-ref hide-excluded-self-ref " +
         "resolve-chains no-resolve-chains strict no-strict output-header output-no-header include-common no-include-common " +
+        "base-header base-no-header override-header override-no-header old-header old-no-header new-header new-no-header " +
         "recursive flatten overwrite no-overwrite backup no-backup dry-run list quiet summary verbose " +
         "details no-details anonymous no-anonymous excel-safe no-excel-safe continue-on-error no-continue-on-error " +
         "warnings-as-success no-warnings-as-success fail-on-changes no-fail-on-changes stream no-stream";
@@ -53,7 +54,8 @@ internal sealed class Arguments
 
     public bool SupportsProfile =>
         Command == "convert" || Command == "convert-text" || Command == "scan" ||
-        Command == "validate-map" || Command == "filter-map" || Command == "inspect-char";
+        Command == "validate-map" || Command == "filter-map" || Command == "inspect-char" ||
+        Command == "merge-map" || Command == "diff-map";
 
     public Arguments(string[] args)
     {
@@ -67,6 +69,8 @@ internal sealed class Arguments
             "scan" => ProfileOpts + " " + Map + " charset on-unmappable replacement input input-dir input-encoding recursive pattern exclude continue-on-error no-continue-on-error jobs list text log csv-log pdf pdf-limit summary-json details no-details anonymous no-anonymous excel-safe no-excel-safe warnings-as-success no-warnings-as-success fail-on-changes no-fail-on-changes",
             "validate-map" => ProfileOpts + " " + Map + " search diagnostics-csv diagnostics-kind excel-safe no-excel-safe strict no-strict",
             "filter-map" => ProfileOpts + " " + Map + " input-encoding source-range target-range include-common no-include-common sort output output-header output-no-header report excel-safe no-excel-safe dry-run",
+            "merge-map" => ProfileOpts + " base base-header base-no-header override override-header override-no-header output output-header output-no-header on-conflict sort dry-run exclude-self-ref keep-self-ref show-excluded-self-ref hide-excluded-self-ref resolve-chains no-resolve-chains",
+            "diff-map" => ProfileOpts + " old old-header old-no-header new new-header new-no-header output format excel-safe no-excel-safe exclude-self-ref keep-self-ref show-excluded-self-ref hide-excluded-self-ref resolve-chains no-resolve-chains",
             "inspect-char" => ProfileOpts + " " + Map + " " + Target + " char codepoint",
             "export-charset" => "charset output",
             "export-map" => "output",
@@ -84,7 +88,7 @@ internal sealed class Arguments
             if (name.Length == 0 || !allowedSet.Contains(name))
                 throw new ArgumentException("不明なオプション " + arg);
             if (!Has(name)) data[name] = new List<string>();
-            else if (name != "input" && name != "pattern" && name != "exclude") throw new ArgumentException(arg + " 重複");
+            else if (name != "input" && name != "pattern" && name != "exclude" && name != "override") throw new ArgumentException(arg + " 重複");
             if (flagSet.Contains(name)) data[name].Add("true");
             else
             {
@@ -103,6 +107,10 @@ internal sealed class Arguments
             (Has("strict") && Has("no-strict")) ||
             (Has("include-common") && Has("no-include-common")) ||
             (Has("output-header") && Has("output-no-header")) ||
+            (Has("base-header") && Has("base-no-header")) ||
+            (Has("override-header") && Has("override-no-header")) ||
+            (Has("old-header") && Has("old-no-header")) ||
+            (Has("new-header") && Has("new-no-header")) ||
             (Has("input-encoding") && Has("source-range")) ||
             (Has("text") && Has("text-base64")) ||
             (Has("backup") && Has("no-backup")) ||

@@ -47,6 +47,10 @@ filter-map [--source-range unicode|jis0213|jis0208|cp932] [--target-range unicod
 inspect-char (--char TEXT | --codepoint U+20BB7) [--map CSV] [--map-header|--map-no-header]
   [--exclude-self-ref|--keep-self-ref] [--show-excluded-self-ref|--hide-excluded-self-ref]
   [--resolve-chains|--no-resolve-chains] [--charset SET] [--output-encoding ENC]
+merge-map [--base builtin|CSV] [--base-header|--base-no-header] --override CSV ... [--override-header|--override-no-header]
+  [--on-conflict override|error] [--sort preserve|conversion] [--output FILE] [--output-header|--output-no-header] [--dry-run]
+diff-map --old builtin|CSV [--old-header|--old-no-header] --new builtin|CSV [--new-header|--new-no-header]
+  [--output FILE] [--format txt|csv] [--excel-safe|--no-excel-safe]
 export-map --output FILE
 export-charset --charset jis0208|jis0213|unicode|一覧名|all --output FILE_OR_DIR
 version | --version | help | --help    [--quiet | --summary | --verbose]
@@ -101,6 +105,10 @@ version | --version | help | --help    [--quiet | --summary | --verbose]
                     return 0;
                 case "filter-map":
                     return FilterMap(a,error,cancel);
+                case "merge-map":
+                    return MergeMap(a,error,cancel);
+                case "diff-map":
+                    return DiffMap(a,output,error,cancel);
                 case "inspect-char":
                     return InspectChar(a,Print,cancel);
                 case "validate-map":
@@ -380,6 +388,167 @@ version | --version | help | --help    [--quiet | --summary | --verbose]
             error.WriteLine("絞り込み 元:"+srcLabel+" 先:"+tgtLabel+sortNote+" 残存 "+result.KeptCount+"件 除去 "+result.RemovedCount+
                 "件 (元 "+result.RemovedBySourceCount+" / 先 "+result.RemovedByTargetCount+" / 両方 "+result.RemovedByBothCount+
                 ") 出力 SHA-256 "+result.FilteredMap.Sha256+(dry?" (Dry Run)":""));
+        }
+        return 0;
+    }
+
+
+    private static int MergeMap(Arguments a,TextWriter error,CancellationToken cancel)
+    {
+        string basePath=a.Get("base","builtin");
+        bool baseBuiltin=basePath=="builtin";
+        bool baseHasHeader=baseBuiltin || (a.Has("base-header") ? true : a.Has("base-no-header") ? false : true);
+        string[] overridePaths=a.All("override");
+        if(overridePaths.Length==0)throw new ArgumentException("--override が1つ以上必要です");
+        bool overrideHasHeader=a.Has("override-header") ? true : a.Has("override-no-header") ? false : true;
+        bool outputHasHeader=a.Has("output-header") ? true : a.Has("output-no-header") ? false : true;
+        var conflictBehavior=a.Get("on-conflict","override") switch
+        {
+            "override"=>MapMergeConflictBehavior.Override,
+            "error"=>MapMergeConflictBehavior.Error,
+            _=>throw new ArgumentException("--on-conflict は override または error を指定してください")
+        };
+        var sortOrder=Arguments.SortOf(a.Get("sort","preserve"));
+        bool dry=a.Has("dry-run");
+        string outputPath=a.Get("output");
+        if(!dry && outputPath==null)throw new ArgumentException("--output が必要です");
+        var mapOpts=a.MapLoadOptions();
+
+        if(!dry)
+        {
+            var reserved=new List<string>();
+            if(a.ArgumentFile!=null)reserved.Add(a.ArgumentFile);
+            if(!baseBuiltin)reserved.Add(basePath);
+            reserved.AddRange(overridePaths);
+            reserved.AddRange(a.LoadedProfilePaths);
+            BatchPlanner.ValidateOutputPaths(new[]{outputPath},reserved.ToArray());
+            if(File.Exists(BatchPlanner.Safe(outputPath)))throw new IOException("出力先が既に存在します");
+        }
+
+        byte[] baseBytes;
+        if(baseBuiltin)baseBytes=DegradationMap.BuiltinBytes();
+        else
+        {
+            try {baseBytes=File.ReadAllBytes(BatchPlanner.Safe(basePath));}
+            catch(Exception e) when(e is IOException||e is UnauthorizedAccessException)
+            {error.WriteLine("ベースマップ読込失敗");return 3;}
+        }
+
+        var overrideInputs=new List<MapOverrideInput>(overridePaths.Length);
+        foreach(string ovPath in overridePaths)
+        {
+            byte[] ovBytes;
+            try {ovBytes=File.ReadAllBytes(BatchPlanner.Safe(ovPath));}
+            catch(Exception e) when(e is IOException||e is UnauthorizedAccessException)
+            {error.WriteLine("上書きマップ読込失敗: "+(a.IsAnonymous?Path.GetFileName(ovPath):ovPath));return 3;}
+            overrideInputs.Add(new MapOverrideInput(ovBytes,overrideHasHeader,a.IsAnonymous?Path.GetFileName(ovPath):ovPath));
+        }
+
+        var options=new MapMergeOptions
+        {
+            ConflictBehavior=conflictBehavior,
+            SortOrder=sortOrder,
+            IncludeHeader=outputHasHeader,
+            ExcludeSelfReferences=mapOpts.ExcludeSelfReferences,
+            ResolveChains=mapOpts.ResolveChains,
+            SuppressExcludedSelfReferenceDiagnostics=mapOpts.SuppressExcludedSelfReferenceDiagnostics
+        };
+        var result=DegradationMap.Merge(baseBytes,baseHasHeader,overrideInputs,options,cancel);
+        if(!a.IsQuiet)foreach(string w in result.Warnings)error.WriteLine(w);
+        foreach(string err in result.Errors)error.WriteLine(err);
+        if(result.Errors.Count>0 || result.MergedMap==null)return 3;
+
+        if(!dry)
+        {
+            using var save=new AtomicFile(outputPath);
+            save.Stream.Write(result.OutputBytes,0,result.OutputBytes.Length);
+            save.Commit(cancel);
+        }
+        if(!a.IsQuiet)
+        {
+            error.WriteLine($"統合 ベース {result.BaseEntryCount}件 + 上書き {result.OverrideMapCount}件 (追加 {result.AddedCount} / 上書き {result.OverriddenCount} / 同一 {result.UnchangedOverlapCount}) → 出力 {result.ResultEntryCount}件 SHA-256 {result.MergedMap.Sha256}"+(dry?" (Dry Run)":""));
+        }
+        return 0;
+    }
+
+    private static int DiffMap(Arguments a,Stream output,TextWriter error,CancellationToken cancel)
+    {
+        string oldPath=a.Need("old");
+        string newPath=a.Need("new");
+        bool oldBuiltin=oldPath=="builtin";
+        bool newBuiltin=newPath=="builtin";
+        bool oldHasHeader=oldBuiltin || (a.Has("old-header") ? true : a.Has("old-no-header") ? false : true);
+        bool newHasHeader=newBuiltin || (a.Has("new-header") ? true : a.Has("new-no-header") ? false : true);
+        string format=a.Get("format","txt");
+        if(format!="txt" && format!="csv")throw new ArgumentException("--format は txt または csv を指定してください");
+        string outputPath=a.Get("output");
+        var mapOpts=a.MapLoadOptions();
+
+        if(outputPath!=null)
+        {
+            var reserved=new List<string>();
+            if(a.ArgumentFile!=null)reserved.Add(a.ArgumentFile);
+            if(!oldBuiltin)reserved.Add(oldPath);
+            if(!newBuiltin)reserved.Add(newPath);
+            reserved.AddRange(a.LoadedProfilePaths);
+            BatchPlanner.ValidateOutputPaths(new[]{outputPath},reserved.ToArray());
+            if(File.Exists(BatchPlanner.Safe(outputPath)))throw new IOException("出力先が既に存在します");
+        }
+
+        byte[] oldBytes;
+        if(oldBuiltin)oldBytes=DegradationMap.BuiltinBytes();
+        else
+        {
+            try {oldBytes=File.ReadAllBytes(BatchPlanner.Safe(oldPath));}
+            catch(Exception e) when(e is IOException||e is UnauthorizedAccessException)
+            {error.WriteLine("旧マップ読込失敗");return 3;}
+        }
+
+        byte[] newBytes;
+        if(newBuiltin)newBytes=DegradationMap.BuiltinBytes();
+        else
+        {
+            try {newBytes=File.ReadAllBytes(BatchPlanner.Safe(newPath));}
+            catch(Exception e) when(e is IOException||e is UnauthorizedAccessException)
+            {error.WriteLine("新マップ読込失敗");return 3;}
+        }
+
+        var result=DegradationMap.Diff(oldBytes,oldHasHeader,newBytes,newHasHeader,mapOpts,cancel);
+        if(!a.IsQuiet)foreach(string w in result.Warnings)error.WriteLine(w);
+        foreach(string err in result.Errors)error.WriteLine(err);
+        if(result.Errors.Count>0 || result.OldMap==null || result.NewMap==null)return 3;
+
+        void WriteText(Stream s)
+        {
+            using var w=new StreamWriter(s,new UTF8Encoding(false),4096,leaveOpen:true);
+            w.NewLine="\r\n";
+            w.WriteLine($"差分 追加 {result.AddedCount}件 / 削除 {result.RemovedCount}件 / 変更 {result.ModifiedCount}件 / 同一 {result.UnchangedCount}件");
+            foreach(var entry in result.Entries)
+            {
+                cancel.ThrowIfCancellationRequested();
+                string line=entry.Kind switch
+                {
+                    MapDiffChangeKind.Added=>$"+ {Display(entry.Source)} {Points(entry.Source)} → {Display(entry.NewTarget)} {Points(entry.NewTarget)}",
+                    MapDiffChangeKind.Removed=>$"- {Display(entry.Source)} {Points(entry.Source)} → {Display(entry.OldTarget)} {Points(entry.OldTarget)}",
+                    MapDiffChangeKind.Modified=>$"~ {Display(entry.Source)} {Points(entry.Source)}: {Display(entry.OldTarget)} {Points(entry.OldTarget)} → {Display(entry.NewTarget)} {Points(entry.NewTarget)}",
+                    _=>""
+                };
+                w.WriteLine(line);
+            }
+            w.Flush();
+        }
+
+        if(outputPath!=null)
+        {
+            using var save=new AtomicFile(outputPath);
+            if(format=="csv")result.WriteCsv(save.Stream,a.IsExcelSafe);
+            else WriteText(save.Stream);
+            save.Commit(cancel);
+        }
+        else
+        {
+            if(format=="csv")result.WriteCsv(output,a.IsExcelSafe);
+            else WriteText(output);
         }
         return 0;
     }

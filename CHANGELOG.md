@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **カスタムマップの統合・差分比較コマンド追加（A5）**:
+  - `merge-map`: ベースマップ（既定 `builtin`、または `--base CSV`）へ 1 つ以上の `--override CSV` を統合して検証済み CSV を出力。`--on-conflict override|error`（既定 `override`、異なる縮退先の競合時にエラー化可）、`--sort preserve|conversion`、`--dry-run`、および統合後の自己参照除外・非循環連鎖解決に対応。
+  - `diff-map`: 2 つのマップ（`--old builtin|CSV` と `--new builtin|CSV`）を比較し、追加・削除・変更エントリをテキスト（`--format txt`）または CSV（`--format csv`、`--excel-safe` 対応）で標準出力または `--output FILE` へ出力。
+  - Core API に `DegradationMap.Merge` / `DegradationMap.Diff`（`MapMergeOptions`、`DegradationMapMergeResult`、`DegradationMapDiffResult` 等）を追加。
 - **【破壊的変更】`--packed` の廃止と `--args-file` への役割整理（U7）**:
   - 統一プロファイル（`--profile`）と標準入力ストリーミング（`convert --input -` / `--stream`）の整備に伴い、コマンド全体を不透明な Base64 に変換していた `--packed` を廃止（指定時は移行案内付きで終了コード `2` を返す）。
   - GUI「CLI コマンド」タブのコマンド生成では、特殊文字を含む引数のみを PowerShell の `FromBase64String` で安全に退避し、サブコマンド名やオプション名がそのまま読める可読コマンドを生成するよう最適化。7,800 文字超過時の `.args` 保存用 `--args-file` は維持。

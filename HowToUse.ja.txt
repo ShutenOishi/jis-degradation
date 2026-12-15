@@ -316,6 +316,12 @@ JisDegradation.exe でもまったく同じ引数・挙動で使えます。
   [変換優先順ソートのみ行う（スカラー数降順 → Unicode スカラー昇順）]
     .\JisDegradation.Cli.exe filter-map --sort conversion --map map.csv --output sorted.csv
 
+    ベースマップへ上書きマップを統合する（merge-map）:
+    .\JisDegradation.Cli.exe merge-map --base builtin --override custom.csv --output merged.csv
+
+    2つのマップの差分を比較する（diff-map）:
+    .\JisDegradation.Cli.exe diff-map --old builtin --new merged.csv --format csv --output diff.csv
+
   [補足]
     - --sort は preserve（元順序保持、既定）または conversion を指定できます。
     - v0.1.1 互換の --input-encoding cp932|utf8|utf8-bom も利用可能です

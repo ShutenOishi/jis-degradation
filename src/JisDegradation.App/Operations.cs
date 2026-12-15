@@ -868,7 +868,7 @@ namespace JisDegradation.App
             resultsStats.Text = total == 0 ? "" : $"全 {total} 行 / 変更・注意 {changes} 件 / 警告・エラー {issues} 件";
         }
 
-        private static void SetupDrop(Control target, Action<string[]> onDrop)
+        private void SetupDrop(Control target, Action<string[]> onDrop)
         {
             target.AllowDrop = true;
             target.DragEnter += (s, e) => e.Effect = e.Data.GetDataPresent(DataFormats.FileDrop)

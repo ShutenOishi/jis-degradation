@@ -108,6 +108,11 @@
   <data name="Codepoint" xml:space="preserve"><value>コードポイントで入力</value></data>
   <data name="Inspect" xml:space="preserve"><value>調べる(&amp;R)</value></data>
   <data name="Character" xml:space="preserve"><value>符号化・文字集合・縮退先</value></data>
+  <data name="ResultsFilter" xml:space="preserve"><value>表示フィルタ(&amp;F)</value></data>
+  <data name="FilterAll" xml:space="preserve"><value>すべて表示</value></data>
+  <data name="FilterChanges" xml:space="preserve"><value>変更・注意のみ</value></data>
+  <data name="FilterIssues" xml:space="preserve"><value>警告・エラーのみ</value></data>
+  <data name="ResultsStats" xml:space="preserve"><value></value></data>
   <data name="DetailsHelp" xml:space="preserve"><value>直近の診断です。位置別の変換例には上限があります。全件は詳細 CSV を指定してください。</value></data>
   <data name="Target" xml:space="preserve"><value>対象</value></data>
   <data name="Host" xml:space="preserve"><value>使用する CLI</value></data>

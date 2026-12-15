@@ -484,7 +484,7 @@ namespace JisDegradation.App
                 }
                 return () =>
                 {
-                    if (updateResults) results.Text = details;
+                    if (updateResults) SetResultsText(details);
                     view.Text = value;
                     if (toText && (code == 0 || code == 1)) outputBytes = data;
                     state.Text = S("Exit") + code + (code == 0 ? "  " + S("Done") : updateResults ? "  " + S("CheckResults") : "  " + S("Error"));
@@ -509,24 +509,6 @@ namespace JisDegradation.App
             dry.Enabled = mode.SelectedIndex != 4 && mode.SelectedIndex != 5;
             commandProfilePath.Enabled = useProfileInCommand.Checked;
             if (tabs.SelectedTab != commandTab) return;
-            guide.Text = S("Guide");
-            try
-            {
-                string[] args = CommandArgs(mode.SelectedIndex, dry.Checked, out var overrides);
-                profileDiffInfo.Text = !useProfileInCommand.Checked
-                    ? ""
-                    : overrides.Count == 0
-                        ? "プロファイルと完全一致（上書き項目なし）"
-                        : "プロファイルからの上書き " + overrides.Count + " 件: " + string.Join(" / ", overrides.Take(4)) + (overrides.Count > 4 ? " ..." : "");
-                command = ShortCommand(args, shell.SelectedIndex == 0, false);
-                preview.Text = command ?? S("TooLong");
-            }
-            catch (Exception ex)
-            {
-                command = null;
-                profileDiffInfo.Text = "";
-                preview.Text = ex.Message;
-            }
             guide.Text = S("Guide");
             try
             {
@@ -774,7 +756,7 @@ namespace JisDegradation.App
             {
                 loadedProfileBanner = S("DefaultProfileError");
                 state.Text = S("DefaultProfileError");
-                results.Text = S("DefaultProfileError") + Environment.NewLine + defaultPath + Environment.NewLine + ex.Message;
+                SetResultsText(S("DefaultProfileError") + Environment.NewLine + defaultPath + Environment.NewLine + ex.Message);
             }
         }
 
@@ -840,14 +822,38 @@ namespace JisDegradation.App
             commandProfilePath.Text = fullPath;
             loadedProfileBanner = S("ProfileLoaded") + ": " + Path.GetFileName(fullPath);
             ApplyProfile(loaded);
-            results.Text = S("ProfileLoaded") + Environment.NewLine + summaryText;
+            SetResultsText(S("ProfileLoaded") + Environment.NewLine + summaryText);
             state.Text = S("ProfileLoaded");
+        }
+
+        private void SetResultsText(string text)
+        {
+            rawResultsText = text ?? "";
+            ApplyResultsFilter();
+        }
+
+        private void ClearResults()
+        {
+            rawResultsText = "";
+            ApplyResultsFilter();
+        }
+
+        private void ApplyResultsFilter()
+        {
+            var modeVal = resultsFilter.SelectedIndex switch
+            {
+                1 => ResultsFilterMode.ChangesAndIssues,
+                2 => ResultsFilterMode.WarningsAndErrors,
+                _ => ResultsFilterMode.All
+            };
+            results.Text = ResultsLineFilter.Filter(rawResultsText, modeVal, out int total, out int changes, out int issues);
+            resultsStats.Text = total == 0 ? "" : $"全 {total} 行 / 変更・注意 {changes} 件 / 警告・エラー {issues} 件";
         }
 
         private void ShowError(Exception ex)
         {
             state.Text = S("Error");
-            results.Text = ex.Message;
+            SetResultsText(ex.Message);
             tabs.SelectedTab = resultsTab;
         }
     }

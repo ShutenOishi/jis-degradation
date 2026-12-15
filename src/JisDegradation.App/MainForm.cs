@@ -15,6 +15,7 @@ namespace JisDegradation.App
         private static string S(string key) => Resources.GetString(key) ?? key;
 
         private readonly TabControl tabs = new TabControl { Dock = DockStyle.Fill, Multiline = true };
+        private TabPage textTab, filesTab, folderTab, settingsTab, resultsTab, commandTab;
         private readonly Label summary = LabelFor("Ready"), state = LabelFor("Ready");
         private readonly Button stop = new Button { AutoSize = true, Enabled = false, Text = S("Cancel") };
         private readonly ProgressBar busy = new ProgressBar { Visible = false, Style = ProgressBarStyle.Marquee };
@@ -86,11 +87,11 @@ namespace JisDegradation.App
                 Field("MapFilterOutput", mapFilterOutput, ButtonFor("Browse", () => PickOutput(mapFilterOutput, ".csv"))),
                 Row(ButtonFor("FilterPreview", FilterMapPreview), ButtonFor("FilterExport", FilterMapExport)),
                 LabelFor("MapInfo"), mapInfo);
+            resultsTab = Page("ResultsTab", LabelFor("DetailsHelp"),
+                Row(ButtonFor("Copy", () => Copy(results)), ButtonFor("Clear", results.Clear)), results);
             Page("InspectTab", LabelFor("InspectHelp"), Field("Query", query), codepoint,
                 Row(ButtonFor("Inspect", Inspect)), LabelFor("Character"), character);
-            Page("ResultsTab", LabelFor("DetailsHelp"),
-                Row(ButtonFor("Copy", () => Copy(results)), ButtonFor("Clear", results.Clear)), results);
-            Page("CommandTab", Field("Target", mode), Field("Host", host), Field("Executable", executable,
+            commandTab = Page("CommandTab", Field("Target", mode), Field("Host", host), Field("Executable", executable,
                     ButtonFor("Browse", () => Pick(executable))), guide, Field("Shell", shell), dry,
                 LabelFor("Secret"), preview, Row(ButtonFor("CopyCommand", CopyCommand),
                     ButtonFor("SaveTxt", () => SaveCommand(".txt")), ButtonFor("SaveBat", () => SaveCommand(".bat")),
@@ -120,7 +121,9 @@ namespace JisDegradation.App
             host.SelectedIndexChanged += (s, e) => executable.Text = DefaultExe();
             tabs.SelectedIndexChanged += (s, e) =>
             {
-                if (tabs.SelectedIndex < 3) mode.SelectedIndex = tabs.SelectedIndex;
+                if (tabs.SelectedTab == textTab) mode.SelectedIndex = 0;
+                else if (tabs.SelectedTab == filesTab) mode.SelectedIndex = 1;
+                else if (tabs.SelectedTab == folderTab) mode.SelectedIndex = 2;
                 UpdateCommand();
             };
             fontPoints.ValueChanged += (s, e) => Font = new Font(Font.FontFamily, (float)fontPoints.Value);
@@ -158,22 +161,22 @@ namespace JisDegradation.App
 
         private void TextPage()
         {
-            Page("TextTab", Row(ButtonFor("Load", LoadText), ButtonFor("Paste", source.Paste),
+            textTab = Page("TextTab", Row(ButtonFor("Load", LoadText), ButtonFor("Paste", source.Paste),
                     ButtonFor("Select", () => { source.Focus(); source.SelectAll(); }),
                     ButtonFor("Clear", () => { source.Clear(); converted.Clear(); outputBytes = null; })),
                 LabelFor("Source"), source, Row(ButtonFor("Convert", () => ConvertTarget(0)),
                     ButtonFor("Copy", () => Copy(converted)), ButtonFor("Save", SaveText),
-                    ButtonFor("Results", () => tabs.SelectedIndex = 6)),
+                    ButtonFor("Results", () => tabs.SelectedTab = resultsTab)),
                 LabelFor("Converted"), converted);
         }
 
         private void FilePages()
         {
-            Page("FilesTab", LabelFor("Inputs"),
+            filesTab = Page("FilesTab", LabelFor("Inputs"),
                 Row(ButtonFor("Add", ChooseFiles), ButtonFor("Clear", files.Clear)), files,
                 Field("Destination", destination, ButtonFor("ChooseDirectory", () => Folder(destination))),
                 LabelFor("OutputHelp"), RunButtons(1));
-            Page("FolderTab", Field("FromDirectory", inputFolder, ButtonFor("Browse", () => Folder(inputFolder))),
+            folderTab = Page("FolderTab", Field("FromDirectory", inputFolder, ButtonFor("Browse", () => Folder(inputFolder))),
                 Field("ToDirectory", outputFolder, ButtonFor("Browse", () => Folder(outputFolder))),
                 Row(recurse, flatten), LabelFor("Patterns"), patterns, LabelFor("Excludes"), excludes, RunButtons(2));
         }
@@ -181,11 +184,11 @@ namespace JisDegradation.App
         private FlowLayoutPanel RunButtons(int target) =>
             Row(ButtonFor("List", () => ConvertTarget(target, list: true)),
                 ButtonFor("Preview", () => ConvertTarget(target, test: true)),
-                ButtonFor("Run", () => ConvertTarget(target)), ButtonFor("Settings", () => tabs.SelectedIndex = 3));
+                ButtonFor("Run", () => ConvertTarget(target)), ButtonFor("Settings", () => tabs.SelectedTab = settingsTab));
 
         private void SettingsPage()
         {
-            Page("SettingsTab", LabelFor("EncodingHelp"), Field("InputEncoding", input),
+            settingsTab = Page("SettingsTab", LabelFor("EncodingHelp"), Field("InputEncoding", input),
                 Field("OutputEncoding", output), Field("Set", set), Field("Action", action),
                 Field("Replacement", replacement), LabelFor("RemoveWarning"), Row(overwrite, backup, keepGoing),
                 Field("Collision", collision), Field("Jobs", jobs), LabelFor("ReportsHelp"),
@@ -298,7 +301,7 @@ namespace JisDegradation.App
             return row;
         }
 
-        private void Page(string key, params Control[] controls)
+        private TabPage Page(string key, params Control[] controls)
         {
             var page = new TabPage(S(key)) { Name = key, AutoScroll = true, Padding = new Padding(6) };
             var table = Grid(1);
@@ -326,6 +329,7 @@ namespace JisDegradation.App
             page.FontChanged += (s, e) => Measure();
             page.VisibleChanged += (s, e) => Measure();
             tabs.TabPages.Add(page);
+            return page;
         }
     }
 }

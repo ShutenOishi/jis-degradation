@@ -199,6 +199,11 @@ Overview of GUI Tabs
       Filter Preview ("絞り込みプレビュー") before Export Filtered CSV
       ("絞り込み CSV を書き出す").
 
+  - Results ("処理結果")
+      Displays exit code, per-file counts, line/column numbers, and change
+      reasons (capped at the first 500 examples by default; use a detail CSV
+      for complete records).
+
   - Character Inspect ("文字検索")
       Enter 1 to 8 characters (including JIS composites, IVS, emoji+VS16, or
       multi-scalar map sources) or code points (e.g. U+304B U+309A) to inspect
@@ -206,11 +211,6 @@ Overview of GUI Tabs
       (including resolved chain path and multi-scalar targets) can be output
       under current settings. Character attributes are still displayed even if
       the selected external map has an error.
-
-  - Results ("処理結果")
-      Displays exit code, per-file counts, line/column numbers, and change
-      reasons (capped at the first 500 examples by default; use a detail CSV
-      for complete records).
 
   - CLI Command ("CLI コマンド")
       Generates ready-to-run PowerShell or cmd.exe commands for Text, Files,

@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import struct
 import subprocess as sp
 import sys
 import tempfile
@@ -20,7 +21,9 @@ PREFIX = "jis-degradation-" + VERSION + "-"
 PACKAGE = f"JisDegradation.Core.{VERSION}.nupkg"
 TFMS = ("net48", "netstandard2.0", "net10.0")
 RUNTIME = "10.0.16"
-HOWTO = ("HowToUse.txt", "HowToUse.en.txt")
+HOWTO_JA = "使い方.txt"
+HOWTO_EN = "HowToUse.txt"
+HOWTO = (HOWTO_JA, HOWTO_EN)
 HOWTO_COMMANDS = (
     "convert", "convert-text", "validate-map", "filter-map",
     "inspect-char", "export-map", "export-charset", "version", "help",
@@ -39,9 +42,9 @@ def verify_howtouse(folder=ROOT):
         assert b"\x00" not in raw, f"{name} contains NUL byte"
         assert b"\r\n" in raw and b"\n" not in raw.replace(b"\r\n", b""), f"{name} must use CRLF line endings"
         text = raw.decode("utf-8-sig")
-        header_label = "対象バージョン:" if name == "HowToUse.txt" else "Target version:"
+        header_label = "対象バージョン:" if name == HOWTO_JA else "Target version:"
         assert f"{header_label} v{VERSION}\r\n" in text, f"{name} header version mismatch (expected v{VERSION})"
-        other = "HowToUse.en.txt" if name == "HowToUse.txt" else "HowToUse.txt"
+        other = HOWTO_EN if name == HOWTO_JA else HOWTO_JA
         assert other in text, f"{name} must reference {other}"
         for pattern in (
             r"jis-degradation-(\d+\.\d+\.\d+)-",
@@ -62,9 +65,109 @@ def verify_howtouse(folder=ROOT):
             f"{name} invalid section numbering: {secs}"
         )
         sections[name] = secs
-    assert sections["HowToUse.txt"] == sections["HowToUse.en.txt"], (
+    assert sections[HOWTO_JA] == sections[HOWTO_EN], (
         f"Section mismatch: {sections}"
     )
+
+
+def verify_zip_utf8_member(zip_path, z, member_name, expected_sha256=None):
+    info = z.getinfo(member_name)
+    if not member_name.isascii():
+        assert info.flag_bits & 0x800, f"{zip_path.name}: {member_name} missing UTF-8 flag in central directory"
+        expected_raw_name = member_name.encode("utf-8")
+        with zip_path.open("rb") as raw:
+            raw.seek(info.header_offset)
+            sig, _, flags, _, _, _, _, _, _, name_len, _ = struct.unpack("<4sHHHHHIIIHH", raw.read(30))
+            assert sig == b"PK\x03\x04", (zip_path.name, member_name, sig)
+            assert flags & 0x800, f"{zip_path.name}: {member_name} missing UTF-8 flag in local file header"
+            raw_name = raw.read(name_len)
+            assert raw_name == expected_raw_name, (zip_path.name, member_name, raw_name)
+    with z.open(info) as f:
+        actual = hash_stream(f)
+    if expected_sha256 is not None:
+        assert actual == expected_sha256, (zip_path.name, member_name)
+    return actual
+
+
+def verify_zip_extraction(zip_path, expected_hashes, test_shell=False):
+    def check_dir(extracted_dir, label):
+        names = set(os.listdir(extracted_dir))
+        for doc, expected_hash in expected_hashes.items():
+            assert doc in names, f"{label} ({zip_path.name}): {doc!r} missing from {sorted(names)}"
+            assert digest(extracted_dir / doc) == expected_hash, f"{label} ({zip_path.name}): hash mismatch for {doc}"
+
+    with tempfile.TemporaryDirectory() as temp:
+        base = Path(temp)
+        py_out = base / "py"
+        with ZipFile(zip_path) as z:
+            z.extractall(py_out)
+        check_dir(py_out, "python zipfile")
+
+        if os.name == "nt":
+            ps_out = base / "ps51"
+            sp.run(
+                ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+                 "$ErrorActionPreference='Stop'; Expand-Archive -LiteralPath $env:JIS_ZIP -DestinationPath $env:JIS_OUT -Force"],
+                env=dict(os.environ, JIS_ZIP=str(zip_path), JIS_OUT=str(ps_out)),
+                check=True,
+                timeout=60,
+            )
+            check_dir(ps_out, "Windows PowerShell Expand-Archive")
+
+            tar_exe = Path(os.environ["SystemRoot"]) / "System32" / "tar.exe"
+            if tar_exe.is_file():
+                tar_out = base / "tar"
+                tar_out.mkdir()
+                sp.run([str(tar_exe), "-xf", str(zip_path), "-C", str(tar_out)], check=True, timeout=60)
+                check_dir(tar_out, "Windows tar.exe")
+
+            if test_shell:
+                shell_out = base / "shell"
+                shell_out.mkdir()
+                sp.run(
+                    ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", """
+                        $ErrorActionPreference = 'Stop'
+                        $shell = New-Object -ComObject Shell.Application
+                        $zipNs = $shell.NameSpace($env:JIS_ZIP)
+                        if ($null -eq $zipNs) { throw 'Shell.Application could not open ZIP' }
+                        $items = $zipNs.Items()
+                        $destNs = $shell.NameSpace($env:JIS_OUT)
+                        if ($null -eq $destNs) { throw 'Shell.Application could not open output dir' }
+                        $destNs.CopyHere($items, 0x14)
+                        $deadline = (Get-Date).AddSeconds(20)
+                        while ((Get-Date) -lt $deadline) {
+                            $files = @(Get-ChildItem -LiteralPath $env:JIS_OUT -File)
+                            if ($files.Count -ge $items.Count -and ($files | Where-Object { $_.Length -eq 0 }).Count -eq 0) {
+                                Start-Sleep -Milliseconds 200
+                                break
+                            }
+                            Start-Sleep -Milliseconds 100
+                        }
+                    """],
+                    env=dict(os.environ, JIS_ZIP=str(zip_path), JIS_OUT=str(shell_out)),
+                    check=True,
+                    timeout=60,
+                )
+                check_dir(shell_out, "Windows Explorer Shell.Application")
+        else:
+            if shutil.which("unzip"):
+                uz_out = base / "unzip"
+                uz_out.mkdir()
+                sp.run(["unzip", "-q", str(zip_path), "-d", str(uz_out)], check=True, timeout=60)
+                check_dir(uz_out, "unzip")
+
+
+def verify_howtouse_zip_roundtrip(folder=ROOT):
+    with tempfile.TemporaryDirectory() as temp:
+        sample_zip = Path(temp) / (PREFIX + "howtouse.zip")
+        expected_hashes = {doc: digest(folder / doc) for doc in HOWTO}
+        with ZipFile(sample_zip, "x", ZIP_DEFLATED, compresslevel=3) as z:
+            for doc in sorted(HOWTO):
+                z.write(folder / doc, doc)
+        with ZipFile(sample_zip) as z:
+            for doc in HOWTO:
+                verify_zip_utf8_member(sample_zip, z, doc, expected_hashes[doc])
+        verify_zip_extraction(sample_zip, expected_hashes, test_shell=True)
 
 
 def digest(path):
@@ -174,32 +277,37 @@ def package():
     archive("windows", {**common, **samples, APP: DIST / APP, CLI: DIST / CLI})
     archive("cli-win-x64", {**common, **samples, CLI: DIST / CLI})
     archive("sdk", {**common, **sdk, **files})
+    archive("howtouse", {p: ROOT / p for p in HOWTO})
     archive("character-sets", {n: p for n, p in common.items() if n.startswith("character-sets/") or
                                n in ("LICENSE", "docs/CHARACTER_SETS.md", "docs/DATA_PROVENANCE.md", "data/sources.json", "data/NOTICES.md")})
     archive("sample-mappings", {n: p for n, p in common.items() if n.startswith("data/mappings/") or
                                 n in ("LICENSE", "docs/MAPPING_FORMAT.md")})
-    for name in HOWTO:
-        shutil.copyfile(ROOT / name, DIST / name)
     (DIST / "sbom.cdx.json").write_text(json.dumps(sbom(), indent=2, ensure_ascii=False), "utf8")
     with (DIST / "SHA256SUMS.txt").open("x", encoding="ascii", newline="\n") as sums:
         for f in sorted(DIST.iterdir()):
             if f.name != "SHA256SUMS.txt":
+                assert f.name.isascii(), f"Release asset name must be ASCII: {f.name}"
                 print(digest(f), " " + f.name, file=sums)
     verify(DIST)
+    with ZipFile(DIST / (PREFIX + "howtouse.zip")) as z:
+        for doc in HOWTO:
+            with z.open(doc) as f:
+                assert hash_stream(f) == digest(ROOT / doc), doc
     sdk_check()
 
 
 def verify(folder):
     if not __debug__:
         sys.exit("Assertions required")
-    names = {APP, CLI, PACKAGE, *HOWTO, "sample-report.pdf", "sbom.cdx.json"}
-    names.update(PREFIX + s + ".zip" for s in ("windows", "cli-win-x64", "sdk", "character-sets", "sample-mappings"))
+    names = {APP, CLI, PACKAGE, "sample-report.pdf", "sbom.cdx.json"}
+    names.update(PREFIX + s + ".zip" for s in ("windows", "cli-win-x64", "sdk", "howtouse", "character-sets", "sample-mappings"))
+    assert all(n.isascii() for n in names)
     sums = (folder / "SHA256SUMS.txt").read_text("ascii").splitlines()
     expected = {s[66:]: s[:64] for s in sums}
     assert len(sums) == len(names) and names == expected.keys()
     assert {p.name for p in folder.iterdir()} == names | {"SHA256SUMS.txt"}
-    verify_howtouse(folder)
     libraries = {}
+    howto_hashes = {}
     for name in sorted(names):
         path = folder / name
         assert digest(path) == expected[name], name
@@ -223,7 +331,9 @@ def verify(folder):
                             continue
                         h = hashlib.sha256(z.read(lib)).hexdigest()
                         assert libraries.setdefault(lib, h) == h
-                if name.endswith("sample-mappings.zip"):
+                if name.endswith("howtouse.zip"):
+                    assert members == set(HOWTO), members
+                elif name.endswith("sample-mappings.zip"):
                     assert {"data/mappings/builtin.csv", "data/mappings/no-header.csv", "docs/MAPPING_FORMAT.md"} <= members
                 elif name != PACKAGE:
                     manifest = json.loads(z.read("character-sets/manifest.json"))
@@ -231,14 +341,24 @@ def verify(folder):
                     for table, checksum in manifest["csvSha256"].items():
                         with z.open("character-sets/" + table) as csv:
                             assert hash_stream(csv) == checksum
-                if name.endswith(("windows.zip", "cli-win-x64.zip", "sdk.zip")):
+                if name.endswith(("howtouse.zip", "windows.zip", "cli-win-x64.zip", "sdk.zip")):
                     for doc in HOWTO:
-                        with z.open(doc) as f:
-                            assert hash_stream(f) == expected[doc], (name, doc)
+                        h = verify_zip_utf8_member(path, z, doc, howto_hashes.get(doc))
+                        howto_hashes.setdefault(doc, h)
                 if name.endswith(("windows.zip", "cli-win-x64.zip")):
                     for exe in ([APP, CLI] if name.endswith("windows.zip") else [CLI]):
                         with z.open(exe) as f:
                             assert hash_stream(f) == expected[exe]
+            if name.endswith("howtouse.zip"):
+                with tempfile.TemporaryDirectory() as temp:
+                    extracted = Path(temp)
+                    with ZipFile(path) as z:
+                        z.extractall(extracted)
+                    verify_howtouse(extracted)
+                verify_zip_extraction(path, howto_hashes, test_shell=True)
+            elif name.endswith("windows.zip"):
+                verify_zip_extraction(path, howto_hashes, test_shell=False)
+    assert set(howto_hashes) == set(HOWTO)
     bom = json.loads((folder / "sbom.cdx.json").read_text("utf8"))
     refs = {c["bom-ref"] for c in bom["components"]}
     assert {"app", "cli", "runtime", "sdk", "framework"} <= refs
@@ -248,7 +368,8 @@ def verify(folder):
 if __name__ == "__main__":
     if len(sys.argv) == 2 and sys.argv[1] == "--check-howtouse":
         verify_howtouse(ROOT)
-        print(f"Verified {', '.join(HOWTO)} for v{VERSION}")
+        verify_howtouse_zip_roundtrip(ROOT)
+        print(f"Verified {', '.join(HOWTO)} (including ZIP UTF-8 encoding and extraction) for v{VERSION}")
     elif len(sys.argv) == 2:
         verify(Path(sys.argv[1]))
     else:

@@ -263,8 +263,7 @@ public sealed class ProposalsAndClarificationsTests
             ExcelSafe = true,
             DiagnosticsLevel = "quiet",
             WarningsAsSuccess = true,
-            UseExternalMap = true,
-            MapFile = @"C:\maps\custom ""v1"".csv",
+            Map = @"C:\maps\custom ""v2"".csv",
             MapHasHeader = false,
             ExcludeSelfRef = true,
             HideExcludedSelfRef = true,
@@ -291,19 +290,19 @@ public sealed class ProposalsAndClarificationsTests
         // 異常系: 壊れたJSON・未知のキー・バージョン違い・値の範囲外・型不正・組合せ不正
         Assert.Throws<ArgumentException>(() => ConversionProfile.Parse(""));
         Assert.Throws<ArgumentException>(() => ConversionProfile.Parse("{broken"));
-        Assert.Throws<ArgumentException>(() => ConversionProfile.Parse("{\"version\": 1} trailing"));
-        Assert.Throws<ArgumentException>(() => ConversionProfile.Parse("{\"version\": 1, \"version\": 1}"));
+        Assert.Throws<ArgumentException>(() => ConversionProfile.Parse("{\"version\": 2} trailing"));
+        Assert.Throws<ArgumentException>(() => ConversionProfile.Parse("{\"version\": 2, \"version\": 1}"));
         Assert.Throws<ArgumentException>(() => ConversionProfile.Parse("{\"charset\": \"jis0208\"}"));
         Assert.Throws<ArgumentException>(() => ConversionProfile.Parse("{\"version\": 99}"));
-        var unknownEx = Assert.Throws<ArgumentException>(() => ConversionProfile.Parse("{\"version\": 1, \"futureKey\": true}"));
+        var unknownEx = Assert.Throws<ArgumentException>(() => ConversionProfile.Parse("{\"version\": 2, \"futureKey\": true}"));
         Assert.Contains("futureKey", unknownEx.Message);
-        Assert.Throws<ArgumentException>(() => ConversionProfile.Parse("{\"version\": 1, \"jobs\": 0}"));
-        Assert.Throws<ArgumentException>(() => ConversionProfile.Parse("{\"version\": 1, \"jobs\": 65}"));
-        Assert.Throws<ArgumentException>(() => ConversionProfile.Parse("{\"version\": 1, \"jobs\": \"4\"}"));
-        Assert.Throws<ArgumentException>(() => ConversionProfile.Parse("{\"version\": 1, \"pdfLimit\": -1}"));
-        Assert.Throws<ArgumentException>(() => ConversionProfile.Parse("{\"version\": 1, \"charset\": \"sjis\"}"));
-        Assert.Throws<ArgumentException>(() => ConversionProfile.Parse("{\"version\": 1, \"diagnosticsKind\": \"bogus\"}"));
-        Assert.Throws<ArgumentException>(() => ConversionProfile.Parse("{\"version\": 1, \"excludeSelfRef\": false, \"hideExcludedSelfRef\": true}"));
+        Assert.Throws<ArgumentException>(() => ConversionProfile.Parse("{\"version\": 2, \"jobs\": 0}"));
+        Assert.Throws<ArgumentException>(() => ConversionProfile.Parse("{\"version\": 2, \"jobs\": 65}"));
+        Assert.Throws<ArgumentException>(() => ConversionProfile.Parse("{\"version\": 2, \"jobs\": \"4\"}"));
+        Assert.Throws<ArgumentException>(() => ConversionProfile.Parse("{\"version\": 2, \"pdfLimit\": -1}"));
+        Assert.Throws<ArgumentException>(() => ConversionProfile.Parse("{\"version\": 2, \"charset\": \"sjis\"}"));
+        Assert.Throws<ArgumentException>(() => ConversionProfile.Parse("{\"version\": 2, \"diagnosticsKind\": \"bogus\"}"));
+        Assert.Throws<ArgumentException>(() => ConversionProfile.Parse("{\"version\": 2, \"excludeSelfRef\": false, \"hideExcludedSelfRef\": true}"));
     }
 
     [Fact]

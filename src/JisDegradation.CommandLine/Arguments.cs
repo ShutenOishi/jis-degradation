@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
 using System.Linq;
 using JisDegradation.Core;
 
@@ -7,132 +9,267 @@ namespace JisDegradation.CommandLine;
 
 internal sealed class Arguments
 {
-    const string Flags="map-header map-no-header exclude-self-ref keep-self-ref show-excluded-self-ref hide-excluded-self-ref resolve-chains no-resolve-chains strict output-header output-no-header include-common recursive flatten overwrite backup no-backup dry-run list quiet verbose details anonymous excel-safe continue-on-error warnings-as-success";
-    const string Map="map map-header map-no-header exclude-self-ref keep-self-ref show-excluded-self-ref hide-excluded-self-ref resolve-chains no-resolve-chains";
-    const string Target="charset output-encoding";
-    const string Conversion=Map+" "+Target+" output on-unmappable replacement log csv-log pdf pdf-limit details anonymous excel-safe dry-run warnings-as-success collision backup no-backup";
-    const string FileOptions=" input input-dir input-encoding output-dir overwrite recursive pattern exclude flatten list continue-on-error jobs";
-    readonly Dictionary<string,List<string>> data=new Dictionary<string,List<string>>();
-    public string Command {get;}
-    public string ArgumentFile {get;}
-    public bool Has(string name)=>data.ContainsKey(name);
-    public string[] All(string name)=>Has(name)?data[name].ToArray():Array.Empty<string>();
-    public string Get(string name,string fallback=null)=>Has(name)?data[name][0]:fallback;
-    public string Need(string name)=>Get(name)??throw new ArgumentException("--"+name+" が必要です");
+    const string Flags =
+        "no-profile map-header map-no-header exclude-self-ref keep-self-ref show-excluded-self-ref hide-excluded-self-ref " +
+        "resolve-chains no-resolve-chains strict no-strict output-header output-no-header include-common no-include-common " +
+        "recursive flatten overwrite no-overwrite backup no-backup dry-run list quiet summary verbose " +
+        "details no-details anonymous no-anonymous excel-safe no-excel-safe continue-on-error no-continue-on-error " +
+        "warnings-as-success no-warnings-as-success";
+    const string ProfileOpts = "profile no-profile";
+    const string Map = "map map-header map-no-header exclude-self-ref keep-self-ref show-excluded-self-ref hide-excluded-self-ref resolve-chains no-resolve-chains";
+    const string Target = "charset output-encoding";
+    const string Conversion = ProfileOpts + " " + Map + " " + Target + " output on-unmappable replacement log csv-log pdf pdf-limit details no-details anonymous no-anonymous excel-safe no-excel-safe dry-run warnings-as-success no-warnings-as-success collision backup no-backup";
+    const string FileOptions = " input input-dir input-encoding output-dir overwrite no-overwrite recursive pattern exclude flatten list continue-on-error no-continue-on-error jobs";
+
+    readonly Dictionary<string, List<string>> data = new Dictionary<string, List<string>>();
+    public string Command { get; }
+    public string ArgumentFile { get; }
+    public ConversionProfile Profile { get; private set; }
+    public List<string> LoadedProfilePaths { get; } = new List<string>();
+    public bool DefaultProfileLoaded { get; private set; }
+
+    public bool Has(string name) => data.ContainsKey(name);
+    public string[] All(string name) => Has(name) ? data[name].ToArray() : Array.Empty<string>();
+    public string Get(string name, string fallback = null) => Has(name) ? data[name][0] : fallback;
+    public string Need(string name) => Get(name) ?? throw new ArgumentException("--" + name + " が必要です");
+
+    public bool SupportsProfile =>
+        Command == "convert" || Command == "convert-text" ||
+        Command == "validate-map" || Command == "filter-map" || Command == "inspect-char";
+
     public Arguments(string[] args)
     {
         if (args.Length == 2 && args[0] == "--args-file") ArgumentFile = args[1];
         args = ShellCommand.Expand(args);
-        Command=args.Length==0||args[0]=="--help"?"help":args[0]=="--version"?"version":args[0];
-        string allowed=Command switch
+        Command = args.Length == 0 || args[0] == "--help" ? "help" : args[0] == "--version" ? "version" : args[0];
+        string allowed = Command switch
         {
-            "convert"=>Conversion+FileOptions,
-            "convert-text"=>Conversion+" text",
-            "validate-map"=>Map+" search diagnostics-csv diagnostics-kind excel-safe strict",
-            "filter-map"=>Map+" input-encoding source-range target-range include-common sort output output-header output-no-header report excel-safe dry-run",
-            "inspect-char"=>Map+" "+Target+" char codepoint",
-            "export-charset"=>"charset output",
-            "export-map"=>"output",
-            "version" or "help"=>"",
-            _=>throw new ArgumentException("不明なコマンド。help を参照")
+            "convert" => Conversion + FileOptions,
+            "convert-text" => Conversion + " text",
+            "validate-map" => ProfileOpts + " " + Map + " search diagnostics-csv diagnostics-kind excel-safe no-excel-safe strict no-strict",
+            "filter-map" => ProfileOpts + " " + Map + " input-encoding source-range target-range include-common no-include-common sort output output-header output-no-header report excel-safe no-excel-safe dry-run",
+            "inspect-char" => ProfileOpts + " " + Map + " " + Target + " char codepoint",
+            "export-charset" => "charset output",
+            "export-map" => "output",
+            "version" or "help" => "",
+            _ => throw new ArgumentException("不明なコマンド。help を参照")
         };
-        for(int i=1;i<args.Length;i++)
+        var allowedSet = new HashSet<string>((allowed + " quiet summary verbose").Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries));
+        var flagSet = new HashSet<string>(Flags.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries));
+        for (int i = 1; i < args.Length; i++)
         {
-            string arg=args[i];
-            if(arg=="--help"){Command="help";return;}
-            if(!arg.StartsWith("--",StringComparison.Ordinal))throw new ArgumentException("オプション名が必要です");
-            string name=arg.Substring(2);
-            if(name.Length==0 || !(allowed+" quiet verbose").Split(' ').Contains(name))
-                throw new ArgumentException("不明なオプション "+arg);
-            if(!Has(name))data[name]=new List<string>();
-            else if(name!="input"&&name!="pattern"&&name!="exclude")throw new ArgumentException(arg+" 重複");
-            if(Flags.Split(' ').Contains(name))data[name].Add("true");
+            string arg = args[i];
+            if (arg == "--help") { Command = "help"; return; }
+            if (!arg.StartsWith("--", StringComparison.Ordinal)) throw new ArgumentException("オプション名が必要です");
+            string name = arg.Substring(2);
+            if (name.Length == 0 || !allowedSet.Contains(name))
+                throw new ArgumentException("不明なオプション " + arg);
+            if (!Has(name)) data[name] = new List<string>();
+            else if (name != "input" && name != "pattern" && name != "exclude") throw new ArgumentException(arg + " 重複");
+            if (flagSet.Contains(name)) data[name].Add("true");
             else
             {
-                if(++i>=args.Length || (name!="text" && name!="char" && name!="search" && (args[i].Length==0 || args[i].StartsWith("--",StringComparison.Ordinal))))
-                    throw new ArgumentException(arg+" の値が必要です");
+                if (++i >= args.Length || (name != "text" && name != "char" && name != "search" && (args[i].Length == 0 || args[i].StartsWith("--", StringComparison.Ordinal))))
+                    throw new ArgumentException(arg + " の値が必要です");
                 data[name].Add(args[i]);
             }
         }
-        if((Has("quiet")&&Has("verbose"))||(Has("map-header")&&Has("map-no-header"))||
-           (Has("exclude-self-ref")&&Has("keep-self-ref"))||(Has("show-excluded-self-ref")&&Has("hide-excluded-self-ref"))||
-           (Has("resolve-chains")&&Has("no-resolve-chains"))||
-           (Has("output-header")&&Has("output-no-header"))||(Has("input-encoding")&&Has("source-range"))||
-           (Has("backup")&&Has("no-backup"))||(Has("overwrite")&&(Has("output")||Has("output-dir")||Has("collision"))))
+        int diagCount = (Has("quiet") ? 1 : 0) + (Has("summary") ? 1 : 0) + (Has("verbose") ? 1 : 0);
+        if (diagCount > 1 ||
+            (Has("profile") && Has("no-profile")) ||
+            (Has("map-header") && Has("map-no-header")) ||
+            (Has("exclude-self-ref") && Has("keep-self-ref")) ||
+            (Has("show-excluded-self-ref") && Has("hide-excluded-self-ref")) ||
+            (Has("resolve-chains") && Has("no-resolve-chains")) ||
+            (Has("strict") && Has("no-strict")) ||
+            (Has("include-common") && Has("no-include-common")) ||
+            (Has("output-header") && Has("output-no-header")) ||
+            (Has("input-encoding") && Has("source-range")) ||
+            (Has("backup") && Has("no-backup")) ||
+            (Has("overwrite") && Has("no-overwrite")) ||
+            (Has("continue-on-error") && Has("no-continue-on-error")) ||
+            (Has("details") && Has("no-details")) ||
+            (Has("anonymous") && Has("no-anonymous")) ||
+            (Has("excel-safe") && Has("no-excel-safe")) ||
+            (Has("warnings-as-success") && Has("no-warnings-as-success")) ||
+            (Has("overwrite") && (Has("output") || Has("output-dir") || Has("collision"))))
             throw new ArgumentException("競合する指定です");
-        if(Has("keep-self-ref")&&Has("hide-excluded-self-ref"))
+        if (Has("keep-self-ref") && Has("hide-excluded-self-ref"))
             throw new ArgumentException("--hide-excluded-self-ref は --keep-self-ref と併用できません");
-        if(Has("diagnostics-kind")&&!Has("diagnostics-csv"))
+        if (Has("diagnostics-kind") && !Has("diagnostics-csv"))
             throw new ArgumentException("--diagnostics-kind は --diagnostics-csv と併用してください");
     }
-    public MapLoadOptions MapLoadOptions()=>new MapLoadOptions
+
+    public void LoadProfiles(string baseDirectory = null)
     {
-        ExcludeSelfReferences=!Has("keep-self-ref"),
-        ResolveChains=!Has("no-resolve-chains"),
-        SuppressExcludedSelfReferenceDiagnostics=Has("hide-excluded-self-ref")
-    };
+        if (!SupportsProfile || Has("no-profile")) return;
+        ConversionProfile resolved = null;
+        string defaultPath = ConversionProfile.FindDefaultProfilePath(baseDirectory);
+        if (defaultPath != null)
+        {
+            try
+            {
+                resolved = ConversionProfile.LoadFile(defaultPath);
+            }
+            catch (ArgumentException ex)
+            {
+                throw new ArgumentException(
+                    "既定プロファイル (" + defaultPath + ") の読込に失敗しました。修正するか --no-profile を指定してください: " + ex.Message, ex);
+            }
+            DefaultProfileLoaded = true;
+            LoadedProfilePaths.Add(defaultPath);
+        }
+        if (Has("profile"))
+        {
+            string explicitPath = Path.GetFullPath(Get("profile"));
+            resolved = ConversionProfile.LoadFile(explicitPath, resolved);
+            LoadedProfilePaths.Add(explicitPath);
+        }
+        Profile = resolved;
+    }
+
+    public bool Bool(string pos, string neg, Func<ConversionProfile, bool> fromProfile, bool builtinDefault)
+    {
+        if (Has(pos)) return true;
+        if (neg != null && Has(neg)) return false;
+        return Profile != null ? fromProfile(Profile) : builtinDefault;
+    }
+
+    public string Str(string name, Func<ConversionProfile, string> fromProfile, string builtinDefault)
+    {
+        if (Has(name)) return Get(name);
+        return Profile != null ? fromProfile(Profile) : builtinDefault;
+    }
+
+    public string DiagnosticsLevel()
+    {
+        if (Has("verbose")) return "verbose";
+        if (Has("summary")) return "summary";
+        if (Has("quiet")) return "quiet";
+        return Profile != null ? Profile.DiagnosticsLevel : "summary";
+    }
+
+    public bool IsQuiet => DiagnosticsLevel() == "quiet";
+    public bool IsVerbose => DiagnosticsLevel() == "verbose";
+    public bool IsAnonymous => Bool("anonymous", "no-anonymous", p => p.Anonymous, false);
+    public bool IsExcelSafe => Bool("excel-safe", "no-excel-safe", p => p.ExcelSafe, false);
+    public bool IsDetailed => Bool("details", "no-details", p => p.Detailed, false);
+    public bool IsOverwrite => Bool("overwrite", "no-overwrite", p => p.Overwrite, false);
+    public bool IsBackup => Bool("backup", "no-backup", p => p.Backup, true);
+    public bool IsContinueOnError => Bool("continue-on-error", "no-continue-on-error", p => p.ContinueOnError, false);
+    public bool IsWarningsAsSuccess => Bool("warnings-as-success", "no-warnings-as-success", p => p.WarningsAsSuccess, false);
+    public bool IsStrict => Bool("strict", "no-strict", p => p.StrictValidate, false);
+    public bool IsIncludeCommon => Bool("include-common", "no-include-common", p => p.MapFilterIncludeCommon, false);
+
+    public string MapPath() => Str("map", p => p.Map, "builtin");
+    public bool MapHasHeader(bool isBuiltin) => isBuiltin || Bool("map-header", "map-no-header", p => p.MapHasHeader, true);
+
+    public MapLoadOptions MapLoadOptions()
+    {
+        bool excludeSelf = Bool("exclude-self-ref", "keep-self-ref", p => p.ExcludeSelfRef, true);
+        bool resolveChains = Bool("resolve-chains", "no-resolve-chains", p => p.ResolveChains, true);
+        bool hideExcluded = Bool("hide-excluded-self-ref", "show-excluded-self-ref", p => p.HideExcludedSelfRef, false);
+        if (!excludeSelf && hideExcluded)
+            throw new ArgumentException("--hide-excluded-self-ref は --keep-self-ref と併用できません");
+        return new MapLoadOptions
+        {
+            ExcludeSelfReferences = excludeSelf,
+            ResolveChains = resolveChains,
+            SuppressExcludedSelfReferenceDiagnostics = hideExcluded
+        };
+    }
+
     public int Jobs()
     {
-        string raw=Get("jobs");
-        if(raw==null)return 1;
-        if(!int.TryParse(raw,System.Globalization.NumberStyles.Integer,System.Globalization.CultureInfo.InvariantCulture,out int n)||n<1||n>64)
+        if (!Has("jobs")) return Profile != null ? Profile.Jobs : 1;
+        string raw = Get("jobs");
+        if (!int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n) || n < 1 || n > 64)
             throw new ArgumentException("並列数 --jobs は 1〜64 で指定してください");
         return n;
     }
-    public HashSet<MapDiagnosticKind> DiagnosticKinds()=>ParseDiagnosticKinds(Get("diagnostics-kind"));
+
+    public int PdfLimit()
+    {
+        if (!Has("pdf-limit")) return Profile != null ? Profile.PdfLimit : 500;
+        int limit = int.Parse(Get("pdf-limit"), CultureInfo.InvariantCulture);
+        if (limit < 0 || limit > 100000) throw new ArgumentException("PDF明細上限 0..100000");
+        return limit;
+    }
+
+    public HashSet<MapDiagnosticKind> DiagnosticKinds()
+    {
+        if (Has("diagnostics-kind")) return ParseDiagnosticKinds(Get("diagnostics-kind"));
+        if (Has("diagnostics-csv") && Profile != null) return ParseDiagnosticKinds(Profile.DiagnosticsKind);
+        return null;
+    }
+
     public static HashSet<MapDiagnosticKind> ParseDiagnosticKinds(string raw)
     {
-        if(raw==null)return null;
-        var set=new HashSet<MapDiagnosticKind>();
-        bool all=false;
-        foreach(string part in raw.Split(new[]{',',';'},StringSplitOptions.RemoveEmptyEntries))
+        if (raw == null) return null;
+        var set = new HashSet<MapDiagnosticKind>();
+        bool all = false;
+        foreach (string part in raw.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries))
         {
-            string k=part.Trim().ToLowerInvariant();
-            if(k=="all"){all=true;continue;}
+            string k = part.Trim().ToLowerInvariant();
+            if (k == "all") { all = true; continue; }
             set.Add(k switch
             {
-                "error"=>MapDiagnosticKind.Error,
-                "self-ref"=>MapDiagnosticKind.SelfReference,
-                "chain"=>MapDiagnosticKind.Chain,
-                "cycle"=>MapDiagnosticKind.Cycle,
-                "cycle-entry"=>MapDiagnosticKind.CycleEntry,
-                "duplicate"=>MapDiagnosticKind.Duplicate,
-                "outside-0213"=>MapDiagnosticKind.TargetOutsideJis0213,
-                _=>throw new ArgumentException("診断種別の指定が不正です: "+part)
+                "error" => MapDiagnosticKind.Error,
+                "self-ref" => MapDiagnosticKind.SelfReference,
+                "chain" => MapDiagnosticKind.Chain,
+                "cycle" => MapDiagnosticKind.Cycle,
+                "cycle-entry" => MapDiagnosticKind.CycleEntry,
+                "duplicate" => MapDiagnosticKind.Duplicate,
+                "outside-0213" => MapDiagnosticKind.TargetOutsideJis0213,
+                _ => throw new ArgumentException("診断種別の指定が不正です: " + part)
             });
         }
-        if(all)return null;
-        if(set.Count==0)throw new ArgumentException("診断種別の指定が不正です");
+        if (all) return null;
+        if (set.Count == 0) throw new ArgumentException("診断種別の指定が不正です");
         return set;
     }
-    public static TextEncoding EncodingOf(string s)=>s switch
+
+    public static TextEncoding EncodingOf(string s) => s switch
     {
-        "utf8"=>TextEncoding.Utf8, "utf8-bom"=>TextEncoding.Utf8Bom, "cp932"=>TextEncoding.Cp932,
-        _=>throw new ArgumentException("文字コードが不正です")
+        "utf8" => TextEncoding.Utf8,
+        "utf8-bom" => TextEncoding.Utf8Bom,
+        "cp932" => TextEncoding.Cp932,
+        _ => throw new ArgumentException("文字コードが不正です")
     };
-    public static MapTokenRange RangeOf(string s)=>s switch
+
+    public static MapTokenRange RangeOf(string s) => s switch
     {
-        "unicode"=>MapTokenRange.Unicode, "jis0213"=>MapTokenRange.JisX0213, "jis0208"=>MapTokenRange.JisX0208, "cp932"=>MapTokenRange.Cp932,
-        _=>throw new ArgumentException("範囲の指定が不正です")
+        "unicode" => MapTokenRange.Unicode,
+        "jis0213" => MapTokenRange.JisX0213,
+        "jis0208" => MapTokenRange.JisX0208,
+        "cp932" => MapTokenRange.Cp932,
+        _ => throw new ArgumentException("範囲の指定が不正です")
     };
-    public static MapSortOrder SortOf(string s)=>s switch
+
+    public static MapSortOrder SortOf(string s) => s switch
     {
-        "preserve"=>MapSortOrder.Preserve, "conversion"=>MapSortOrder.Conversion,
-        _=>throw new ArgumentException("並び順の指定が不正です")
+        "preserve" => MapSortOrder.Preserve,
+        "conversion" => MapSortOrder.Conversion,
+        _ => throw new ArgumentException("並び順の指定が不正です")
     };
-    public DegradationOptions Options()=>new DegradationOptions
+
+    public DegradationOptions Options() => new DegradationOptions
     {
-        OutputEncoding=EncodingOf(Get("output-encoding","utf8-bom")),
-        TargetCharacterSet=Get("charset","jis0213") switch
+        OutputEncoding = EncodingOf(Str("output-encoding", p => p.OutputEncoding, "utf8-bom")),
+        TargetCharacterSet = Str("charset", p => p.Charset, "jis0213") switch
         {
-            "jis0208"=>CharacterSet.JisX0208,"jis0213"=>CharacterSet.JisX0213,"unicode"=>CharacterSet.Unicode,
-            _=>throw new ArgumentException("文字集合が不正です")
+            "jis0208" => CharacterSet.JisX0208,
+            "jis0213" => CharacterSet.JisX0213,
+            "unicode" => CharacterSet.Unicode,
+            _ => throw new ArgumentException("文字集合が不正です")
         },
-        UnmappableAction=Get("on-unmappable","replace") switch
+        UnmappableAction = Str("on-unmappable", p => p.UnmappableAction, "replace") switch
         {
-            "replace"=>UnmappableCharacterAction.Replace,"abort"=>UnmappableCharacterAction.Abort,"remove"=>UnmappableCharacterAction.Remove,
-            _=>throw new ArgumentException("縮退不能時の指定が不正です")
+            "replace" => UnmappableCharacterAction.Replace,
+            "abort" => UnmappableCharacterAction.Abort,
+            "remove" => UnmappableCharacterAction.Remove,
+            _ => throw new ArgumentException("縮退不能時の指定が不正です")
         },
-        ReplacementCharacter=Get("replacement","〓")
+        ReplacementCharacter = Str("replacement", p => p.Replacement, "〓")
     };
 }

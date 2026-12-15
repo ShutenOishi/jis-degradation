@@ -1,16 +1,23 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Text;
 using JisDegradation.Core;
 
 namespace JisDegradation.CommandLine;
 
-/// <summary>GUI の変換・マップ設定を JSON で保存・復元するためのプロファイル。</summary>
+/// <summary>GUI と CLI で共通利用できる変換・マップ設定プロファイル（JSON 形式、version 2）。</summary>
 public sealed class ConversionProfile
 {
     /// <summary>現行のプロファイル形式バージョン。</summary>
-    public const int CurrentVersion = 1;
+    public const int CurrentVersion = 2;
+
+    /// <summary>EXE と同階層から自動読込する既定プロファイルのファイル名。</summary>
+    public const string DefaultFileName = "JisDegradation.profile.json";
+
+    /// <summary>プロファイルファイルの最大許容サイズ（1 MiB）。</summary>
+    public const long MaxFileBytes = 1024 * 1024;
 
     public int Version { get; set; } = CurrentVersion;
     public string InputEncoding { get; set; } = "utf8";
@@ -27,26 +34,102 @@ public sealed class ConversionProfile
     public bool Detailed { get; set; }
     public bool Anonymous { get; set; }
     public bool ExcelSafe { get; set; }
-    public string DiagnosticsLevel { get; set; } = "verbose";
+    public string DiagnosticsLevel { get; set; } = "summary";
     public bool WarningsAsSuccess { get; set; }
-    public bool UseExternalMap { get; set; }
-    public string MapFile { get; set; } = "";
+    public string Map { get; set; } = "builtin";
     public bool MapHasHeader { get; set; } = true;
     public bool ExcludeSelfRef { get; set; } = true;
     public bool HideExcludedSelfRef { get; set; }
     public bool ResolveChains { get; set; } = true;
     public bool StrictValidate { get; set; }
     public string DiagnosticsKind { get; set; } = "all";
-    public string MapFilterSourceRange { get; set; } = "cp932";
+    public string MapFilterSourceRange { get; set; } = "unicode";
     public string MapFilterTargetRange { get; set; } = "unicode";
     public bool MapFilterIncludeCommon { get; set; }
     public string MapFilterSort { get; set; } = "preserve";
+
+    /// <summary>内蔵マップ（builtin）を使用するか。</summary>
+    public bool IsBuiltinMap => string.Equals(Map, "builtin", StringComparison.Ordinal);
+
+    /// <summary>このプロファイルの複製を返す。</summary>
+    public ConversionProfile Clone() => new ConversionProfile
+    {
+        Version = Version,
+        InputEncoding = InputEncoding,
+        OutputEncoding = OutputEncoding,
+        Charset = Charset,
+        UnmappableAction = UnmappableAction,
+        Replacement = Replacement,
+        Overwrite = Overwrite,
+        Backup = Backup,
+        ContinueOnError = ContinueOnError,
+        Collision = Collision,
+        Jobs = Jobs,
+        PdfLimit = PdfLimit,
+        Detailed = Detailed,
+        Anonymous = Anonymous,
+        ExcelSafe = ExcelSafe,
+        DiagnosticsLevel = DiagnosticsLevel,
+        WarningsAsSuccess = WarningsAsSuccess,
+        Map = Map,
+        MapHasHeader = MapHasHeader,
+        ExcludeSelfRef = ExcludeSelfRef,
+        HideExcludedSelfRef = HideExcludedSelfRef,
+        ResolveChains = ResolveChains,
+        StrictValidate = StrictValidate,
+        DiagnosticsKind = DiagnosticsKind,
+        MapFilterSourceRange = MapFilterSourceRange,
+        MapFilterTargetRange = MapFilterTargetRange,
+        MapFilterIncludeCommon = MapFilterIncludeCommon,
+        MapFilterSort = MapFilterSort
+    };
+
+    /// <summary>EXE と同階層の既定プロファイルが存在すればそのフルパスを返す。存在しなければ null。</summary>
+    public static string FindDefaultProfilePath(string baseDirectory = null)
+    {
+        string dir = string.IsNullOrEmpty(baseDirectory) ? AppContext.BaseDirectory : baseDirectory;
+        if (string.IsNullOrEmpty(dir)) return null;
+        string candidate = Path.Combine(dir, DefaultFileName);
+        return File.Exists(candidate) ? Path.GetFullPath(candidate) : null;
+    }
+
+    /// <summary>ファイルからプロファイルを読み込んで検証する。相対 map パスはプロファイル配置ディレクトリ基準で解決する。</summary>
+    public static ConversionProfile LoadFile(string path, ConversionProfile baseProfile = null)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            throw new ArgumentException("プロファイルのパスを指定してください");
+        string fullPath = Path.GetFullPath(path);
+        string safe = BatchPlanner.Safe(fullPath);
+        if (!File.Exists(safe))
+            throw new ArgumentException("プロファイルファイルが見つかりません: " + fullPath);
+        string json;
+        try
+        {
+            using var stream = File.OpenRead(safe);
+            if (stream.Length > MaxFileBytes)
+                throw new ArgumentException("プロファイルファイルが大きすぎます（上限 1 MiB）: " + fullPath);
+            using var reader = new StreamReader(stream, new UTF8Encoding(false, true), detectEncodingFromByteOrderMarks: true);
+            json = reader.ReadToEnd();
+        }
+        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is DecoderFallbackException)
+        {
+            throw new ArgumentException("プロファイル読込失敗 (" + fullPath + "): " + ex.Message, ex);
+        }
+        try
+        {
+            return Parse(json, baseProfile, Path.GetDirectoryName(fullPath));
+        }
+        catch (ArgumentException ex)
+        {
+            throw new ArgumentException("プロファイル不正 (" + fullPath + "): " + ex.Message, ex);
+        }
+    }
 
     /// <summary>妥当性を検証し、不正があれば ArgumentException を投げる。</summary>
     public void Validate()
     {
         if (Version != CurrentVersion)
-            throw new ArgumentException("未対応のプロファイル形式バージョンです: " + Version + "（対応: " + CurrentVersion + "）");
+            throw new ArgumentException("未対応のプロファイル形式バージョンです: " + Version + "（対応: " + CurrentVersion + "。旧 v1 形式は map 統一の v2 形式へ移行してください）");
         RequireIn(InputEncoding, "inputEncoding", "utf8", "utf8-bom", "cp932");
         RequireIn(OutputEncoding, "outputEncoding", "utf8", "utf8-bom", "cp932");
         RequireIn(Charset, "charset", "jis0213", "jis0208", "unicode");
@@ -59,8 +142,8 @@ public sealed class ConversionProfile
         if (PdfLimit < 0 || PdfLimit > 100000)
             throw new ArgumentException("pdfLimit は 0〜100000 の範囲で指定してください: " + PdfLimit);
         RequireIn(DiagnosticsLevel, "diagnosticsLevel", "verbose", "summary", "quiet");
-        if (MapFile == null || MapFile.IndexOfAny(new[] { '\0', '\r', '\n' }) >= 0)
-            throw new ArgumentException("mapFile に不正な制御文字が含まれています");
+        if (string.IsNullOrWhiteSpace(Map) || Map.IndexOfAny(new[] { '\0', '\r', '\n' }) >= 0)
+            throw new ArgumentException("map は \"builtin\" または有効な CSV パスを指定してください");
         if (!ExcludeSelfRef && HideExcludedSelfRef)
             throw new ArgumentException("excludeSelfRef が false のとき hideExcludedSelfRef は true にできません");
         if (string.IsNullOrWhiteSpace(DiagnosticsKind))
@@ -81,47 +164,59 @@ public sealed class ConversionProfile
         throw new ArgumentException(name + " の値が不正です: " + (value ?? "(null)") + "（許可: " + string.Join(", ", allowed) + "）");
     }
 
-    /// <summary>整形済み JSON 文字列へシリアライズする。</summary>
-    public string ToJson()
+    /// <summary>整形済み JSON 文字列へシリアライズする。compact=true の場合は既定値と異なる項目のみ出力する。</summary>
+    public string ToJson(bool compact = false)
     {
         Validate();
+        var def = new ConversionProfile();
+        var items = new List<(string Key, Action<StringBuilder> Write)>();
+        void AddInt(string k, int v, int dv, bool force = false) { if (force || !compact || v != dv) items.Add((k, sb => sb.Append(v.ToString(CultureInfo.InvariantCulture)))); }
+        void AddStr(string k, string v, string dv) { if (!compact || v != dv) items.Add((k, sb => AppendJsonString(sb, v ?? ""))); }
+        void AddBool(string k, bool v, bool dv) { if (!compact || v != dv) items.Add((k, sb => sb.Append(v ? "true" : "false"))); }
+
+        AddInt("version", Version, def.Version, force: true);
+        AddStr("inputEncoding", InputEncoding, def.InputEncoding);
+        AddStr("outputEncoding", OutputEncoding, def.OutputEncoding);
+        AddStr("charset", Charset, def.Charset);
+        AddStr("unmappableAction", UnmappableAction, def.UnmappableAction);
+        AddStr("replacement", Replacement, def.Replacement);
+        AddBool("overwrite", Overwrite, def.Overwrite);
+        AddBool("backup", Backup, def.Backup);
+        AddBool("continueOnError", ContinueOnError, def.ContinueOnError);
+        AddStr("collision", Collision, def.Collision);
+        AddInt("jobs", Jobs, def.Jobs);
+        AddInt("pdfLimit", PdfLimit, def.PdfLimit);
+        AddBool("detailed", Detailed, def.Detailed);
+        AddBool("anonymous", Anonymous, def.Anonymous);
+        AddBool("excelSafe", ExcelSafe, def.ExcelSafe);
+        AddStr("diagnosticsLevel", DiagnosticsLevel, def.DiagnosticsLevel);
+        AddBool("warningsAsSuccess", WarningsAsSuccess, def.WarningsAsSuccess);
+        AddStr("map", Map, def.Map);
+        AddBool("mapHasHeader", MapHasHeader, def.MapHasHeader);
+        AddBool("excludeSelfRef", ExcludeSelfRef, def.ExcludeSelfRef);
+        AddBool("hideExcludedSelfRef", HideExcludedSelfRef, def.HideExcludedSelfRef);
+        AddBool("resolveChains", ResolveChains, def.ResolveChains);
+        AddBool("strictValidate", StrictValidate, def.StrictValidate);
+        AddStr("diagnosticsKind", DiagnosticsKind, def.DiagnosticsKind);
+        AddStr("mapFilterSourceRange", MapFilterSourceRange, def.MapFilterSourceRange);
+        AddStr("mapFilterTargetRange", MapFilterTargetRange, def.MapFilterTargetRange);
+        AddBool("mapFilterIncludeCommon", MapFilterIncludeCommon, def.MapFilterIncludeCommon);
+        AddStr("mapFilterSort", MapFilterSort, def.MapFilterSort);
+
         var sb = new StringBuilder();
         sb.Append("{\r\n");
-        WriteInt(sb, "version", Version, true);
-        WriteStr(sb, "inputEncoding", InputEncoding, true);
-        WriteStr(sb, "outputEncoding", OutputEncoding, true);
-        WriteStr(sb, "charset", Charset, true);
-        WriteStr(sb, "unmappableAction", UnmappableAction, true);
-        WriteStr(sb, "replacement", Replacement, true);
-        WriteBool(sb, "overwrite", Overwrite, true);
-        WriteBool(sb, "backup", Backup, true);
-        WriteBool(sb, "continueOnError", ContinueOnError, true);
-        WriteStr(sb, "collision", Collision, true);
-        WriteInt(sb, "jobs", Jobs, true);
-        WriteInt(sb, "pdfLimit", PdfLimit, true);
-        WriteBool(sb, "detailed", Detailed, true);
-        WriteBool(sb, "anonymous", Anonymous, true);
-        WriteBool(sb, "excelSafe", ExcelSafe, true);
-        WriteStr(sb, "diagnosticsLevel", DiagnosticsLevel, true);
-        WriteBool(sb, "warningsAsSuccess", WarningsAsSuccess, true);
-        WriteBool(sb, "useExternalMap", UseExternalMap, true);
-        WriteStr(sb, "mapFile", MapFile, true);
-        WriteBool(sb, "mapHasHeader", MapHasHeader, true);
-        WriteBool(sb, "excludeSelfRef", ExcludeSelfRef, true);
-        WriteBool(sb, "hideExcludedSelfRef", HideExcludedSelfRef, true);
-        WriteBool(sb, "resolveChains", ResolveChains, true);
-        WriteBool(sb, "strictValidate", StrictValidate, true);
-        WriteStr(sb, "diagnosticsKind", DiagnosticsKind, true);
-        WriteStr(sb, "mapFilterSourceRange", MapFilterSourceRange, true);
-        WriteStr(sb, "mapFilterTargetRange", MapFilterTargetRange, true);
-        WriteBool(sb, "mapFilterIncludeCommon", MapFilterIncludeCommon, true);
-        WriteStr(sb, "mapFilterSort", MapFilterSort, false);
+        for (int idx = 0; idx < items.Count; idx++)
+        {
+            sb.Append("  \"").Append(items[idx].Key).Append("\": ");
+            items[idx].Write(sb);
+            sb.Append(idx + 1 < items.Count ? ",\r\n" : "\r\n");
+        }
         sb.Append("}\r\n");
         return sb.ToString();
     }
 
-    /// <summary>JSON 文字列を読み込んで検証する。構文異常・未知キー・範囲外は ArgumentException。</summary>
-    public static ConversionProfile Parse(string json)
+    /// <summary>JSON 文字列を読み込んで検証する。baseProfile 指定時は省略キーを baseProfile から継承する。</summary>
+    public static ConversionProfile Parse(string json, ConversionProfile baseProfile = null, string baseDirectory = null)
     {
         if (string.IsNullOrWhiteSpace(json))
             throw new ArgumentException("プロファイル JSON が空です");
@@ -129,7 +224,8 @@ public sealed class ConversionProfile
         Dictionary<string, object> obj = parser.ParseRootObject();
         if (!obj.ContainsKey("version"))
             throw new ArgumentException("プロファイルに version がありません");
-        var p = new ConversionProfile();
+        var p = baseProfile != null ? baseProfile.Clone() : new ConversionProfile();
+        bool mapExplicit = false;
         foreach (var kv in obj)
         {
             switch (kv.Key)
@@ -151,8 +247,7 @@ public sealed class ConversionProfile
                 case "excelSafe": p.ExcelSafe = ExpectBool(kv.Key, kv.Value); break;
                 case "diagnosticsLevel": p.DiagnosticsLevel = ExpectStr(kv.Key, kv.Value); break;
                 case "warningsAsSuccess": p.WarningsAsSuccess = ExpectBool(kv.Key, kv.Value); break;
-                case "useExternalMap": p.UseExternalMap = ExpectBool(kv.Key, kv.Value); break;
-                case "mapFile": p.MapFile = ExpectStr(kv.Key, kv.Value); break;
+                case "map": p.Map = ExpectStr(kv.Key, kv.Value); mapExplicit = true; break;
                 case "mapHasHeader": p.MapHasHeader = ExpectBool(kv.Key, kv.Value); break;
                 case "excludeSelfRef": p.ExcludeSelfRef = ExpectBool(kv.Key, kv.Value); break;
                 case "hideExcludedSelfRef": p.HideExcludedSelfRef = ExpectBool(kv.Key, kv.Value); break;
@@ -166,6 +261,11 @@ public sealed class ConversionProfile
                 default:
                     throw new ArgumentException("未知のキーが含まれています: " + kv.Key);
             }
+        }
+        if (mapExplicit && !string.IsNullOrWhiteSpace(p.Map) && !p.IsBuiltinMap &&
+            !string.IsNullOrEmpty(baseDirectory) && !Path.IsPathRooted(p.Map))
+        {
+            p.Map = Path.GetFullPath(Path.Combine(baseDirectory, p.Map));
         }
         p.Validate();
         return p;
@@ -198,8 +298,7 @@ public sealed class ConversionProfile
         Diff("Excel 向け CSV 安全化", BoolText(before.ExcelSafe), BoolText(after.ExcelSafe));
         Diff("処理結果の表示", before.DiagnosticsLevel, after.DiagnosticsLevel);
         Diff("警告でも終了コード 0", BoolText(before.WarningsAsSuccess), BoolText(after.WarningsAsSuccess));
-        Diff("外部マップを使用", BoolText(before.UseExternalMap), BoolText(after.UseExternalMap));
-        Diff("マップ CSV", before.MapFile, after.MapFile);
+        Diff("マップ", before.Map, after.Map);
         Diff("ヘッダーあり", BoolText(before.MapHasHeader), BoolText(after.MapHasHeader));
         Diff("自己参照を除外する", BoolText(before.ExcludeSelfRef), BoolText(after.ExcludeSelfRef));
         Diff("除外自己参照の診断を抑止", BoolText(before.HideExcludedSelfRef), BoolText(after.HideExcludedSelfRef));
@@ -221,19 +320,6 @@ public sealed class ConversionProfile
 
     private static int ExpectInt(string key, object value) =>
         value is int n ? n : throw new ArgumentException(key + " は整数である必要があります");
-
-    private static void WriteStr(StringBuilder sb, string key, string value, bool comma)
-    {
-        sb.Append("  \"").Append(key).Append("\": ");
-        AppendJsonString(sb, value ?? "");
-        sb.Append(comma ? ",\r\n" : "\r\n");
-    }
-
-    private static void WriteBool(StringBuilder sb, string key, bool value, bool comma) =>
-        sb.Append("  \"").Append(key).Append("\": ").Append(value ? "true" : "false").Append(comma ? ",\r\n" : "\r\n");
-
-    private static void WriteInt(StringBuilder sb, string key, int value, bool comma) =>
-        sb.Append("  \"").Append(key).Append("\": ").Append(value.ToString(CultureInfo.InvariantCulture)).Append(comma ? ",\r\n" : "\r\n");
 
     private static void AppendJsonString(StringBuilder sb, string value)
     {

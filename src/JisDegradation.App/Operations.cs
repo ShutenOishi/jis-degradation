@@ -28,19 +28,49 @@ namespace JisDegradation.App
 
         private static string RequiredPath(TextBox box) => Path.GetFullPath(Required(box.Text, box.Name));
 
-        private void AddMap(List<string> args)
+        private void AddMap(List<string> args, ConversionProfile baseProfile = null)
         {
-            args.Add("--map");
-            args.Add(external.Checked ? RequiredPath(mapFile) : "builtin");
-            if (external.Checked) args.Add(header.Checked ? "--map-header" : "--map-no-header");
-            if (!excludeSelfRef.Checked) args.Add("--keep-self-ref");
-            else if (hideExcludedSelfRef.Checked) args.Add("--hide-excluded-self-ref");
-            if (!resolveChains.Checked) args.Add("--no-resolve-chains");
+            string mapValue = external.Checked ? RequiredPath(mapFile) : "builtin";
+            if (baseProfile == null || !string.Equals(mapValue, baseProfile.Map, StringComparison.Ordinal))
+            {
+                args.Add("--map");
+                args.Add(mapValue);
+            }
+            if (external.Checked && (baseProfile == null || header.Checked != baseProfile.MapHasHeader))
+                args.Add(header.Checked ? "--map-header" : "--map-no-header");
+            if (baseProfile == null)
+            {
+                if (!excludeSelfRef.Checked) args.Add("--keep-self-ref");
+                else if (hideExcludedSelfRef.Checked) args.Add("--hide-excluded-self-ref");
+                if (!resolveChains.Checked) args.Add("--no-resolve-chains");
+            }
+            else
+            {
+                if (excludeSelfRef.Checked != baseProfile.ExcludeSelfRef)
+                    args.Add(excludeSelfRef.Checked ? "--exclude-self-ref" : "--keep-self-ref");
+                bool effHide = excludeSelfRef.Checked && hideExcludedSelfRef.Checked;
+                if (effHide != baseProfile.HideExcludedSelfRef)
+                    args.Add(effHide ? "--hide-excluded-self-ref" : "--show-excluded-self-ref");
+                if (resolveChains.Checked != baseProfile.ResolveChains)
+                    args.Add(resolveChains.Checked ? "--resolve-chains" : "--no-resolve-chains");
+            }
+        }
+
+        private static void AddFlag(List<string> args, bool current, bool? baseValue, string posFlag, string negFlag, bool builtinDefault = false)
+        {
+            if (baseValue.HasValue)
+            {
+                if (current != baseValue.Value) args.Add(current ? posFlag : negFlag);
+            }
+            else if (current != builtinDefault)
+            {
+                args.Add(current ? posFlag : negFlag);
+            }
         }
 
         // The preview and the worker always receive the same vector. Shell-specific
         // presentation is isolated in ShellCommand.
-        private string[] ConversionArgs(int target, bool test, bool list = false)
+        private string[] ConversionArgs(int target, bool test, bool list = false, ConversionProfile baseProfile = null, string profilePath = null, bool isolateFromDefaultProfile = false)
         {
             var a = new List<string>();
             if (target == 0) a.AddRange(new[] { "convert-text", "--text", source.Text });
@@ -63,55 +93,105 @@ namespace JisDegradation.App
                     foreach (string pattern in excludes.Lines.Where(x => !string.IsNullOrWhiteSpace(x)))
                         a.AddRange(new[] { "--exclude", pattern });
                 }
-                if (overwrite.Checked) a.Add("--overwrite");
+                if (overwrite.Checked)
+                {
+                    if (baseProfile == null || !baseProfile.Overwrite) a.Add("--overwrite");
+                }
                 else
                 {
+                    if (baseProfile != null && baseProfile.Overwrite) a.Add("--no-overwrite");
                     a.AddRange(new[] { "--output-dir", RequiredPath(target == 1 ? destination : outputFolder) });
-                    a.AddRange(new[] { "--collision", new[] { "fail", "skip", "replace" }[collision.SelectedIndex] });
+                    string col = new[] { "fail", "skip", "replace" }[collision.SelectedIndex];
+                    if (baseProfile == null || col != baseProfile.Collision)
+                        a.AddRange(new[] { "--collision", col });
                 }
                 if (overwrite.Checked || collision.SelectedIndex == 2)
-                    a.Add(backup.Checked ? "--backup" : "--no-backup");
-                if (keepGoing.Checked) a.Add("--continue-on-error");
-                if (jobs.Value > 1) a.AddRange(new[] { "--jobs", jobs.Value.ToString(CultureInfo.InvariantCulture) });
-                a.AddRange(new[] { "--input-encoding", input.Text });
+                {
+                    if (baseProfile == null || backup.Checked != baseProfile.Backup)
+                        a.Add(backup.Checked ? "--backup" : "--no-backup");
+                }
+                AddFlag(a, keepGoing.Checked, baseProfile?.ContinueOnError, "--continue-on-error", "--no-continue-on-error");
+                int jobCount = (int)jobs.Value;
+                if (baseProfile == null ? jobCount > 1 : jobCount != baseProfile.Jobs)
+                    a.AddRange(new[] { "--jobs", jobCount.ToString(CultureInfo.InvariantCulture) });
+                if (baseProfile == null || input.Text != baseProfile.InputEncoding)
+                    a.AddRange(new[] { "--input-encoding", input.Text });
                 if (list) a.Add("--list");
             }
-            a.AddRange(new[] { "--charset", set.Text, "--output-encoding", output.Text });
-            AddMap(a);
-            a.AddRange(new[] { "--on-unmappable", new[] { "replace", "abort", "remove" }[action.SelectedIndex] });
-            if (action.SelectedIndex == 0) a.AddRange(new[] { "--replacement", replacement.Text });
+            if (profilePath != null) a.AddRange(new[] { "--profile", profilePath });
+            else if (isolateFromDefaultProfile) a.Add("--no-profile");
+            if (baseProfile == null || set.Text != baseProfile.Charset)
+                a.AddRange(new[] { "--charset", set.Text });
+            if (baseProfile == null || output.Text != baseProfile.OutputEncoding)
+                a.AddRange(new[] { "--output-encoding", output.Text });
+            AddMap(a, baseProfile);
+            string act = new[] { "replace", "abort", "remove" }[action.SelectedIndex];
+            if (baseProfile == null || act != baseProfile.UnmappableAction)
+                a.AddRange(new[] { "--on-unmappable", act });
+            if (action.SelectedIndex == 0 && (baseProfile == null || replacement.Text != baseProfile.Replacement))
+                a.AddRange(new[] { "--replacement", replacement.Text });
             if (!string.IsNullOrWhiteSpace(log.Text)) a.AddRange(new[] { "--log", RequiredPath(log) });
             if (!string.IsNullOrWhiteSpace(csv.Text)) a.AddRange(new[] { "--csv-log", RequiredPath(csv) });
             if (!string.IsNullOrWhiteSpace(pdf.Text))
-                a.AddRange(new[] { "--pdf", RequiredPath(pdf), "--pdf-limit", limit.Value.ToString(CultureInfo.InvariantCulture) });
-            if (detailed.Checked) a.Add("--details");
-            if (anonymous.Checked) a.Add("--anonymous");
-            if (excel.Checked) a.Add("--excel-safe");
+            {
+                a.AddRange(new[] { "--pdf", RequiredPath(pdf) });
+                int pdfLim = (int)limit.Value;
+                if (baseProfile == null || pdfLim != baseProfile.PdfLimit)
+                    a.AddRange(new[] { "--pdf-limit", pdfLim.ToString(CultureInfo.InvariantCulture) });
+            }
+            AddFlag(a, detailed.Checked, baseProfile?.Detailed, "--details", "--no-details");
+            AddFlag(a, anonymous.Checked, baseProfile?.Anonymous, "--anonymous", "--no-anonymous");
+            AddFlag(a, excel.Checked, baseProfile?.ExcelSafe, "--excel-safe", "--no-excel-safe");
             if (test) a.Add("--dry-run");
-            if (diagnostics.SelectedIndex == 0) a.Add("--verbose");
-            if (diagnostics.SelectedIndex == 2) a.Add("--quiet");
-            if (warningsOk.Checked) a.Add("--warnings-as-success");
+            string diagLvl = new[] { "verbose", "summary", "quiet" }[diagnostics.SelectedIndex];
+            if (baseProfile == null)
+            {
+                if (diagLvl == "verbose") a.Add("--verbose");
+                else if (diagLvl == "quiet") a.Add("--quiet");
+            }
+            else if (diagLvl != baseProfile.DiagnosticsLevel)
+            {
+                a.Add("--" + diagLvl);
+            }
+            AddFlag(a, warningsOk.Checked, baseProfile?.WarningsAsSuccess, "--warnings-as-success", "--no-warnings-as-success");
             return a.ToArray();
         }
 
-        private string[] FilterMapArgs(bool test, bool forceVerbose = false)
+        private string[] FilterMapArgs(bool test, bool forceVerbose = false, ConversionProfile baseProfile = null, string profilePath = null, bool isolateFromDefaultProfile = false)
         {
-            var a = new List<string> { "filter-map", "--source-range", mapFilterSource.Text, "--target-range", mapFilterTarget.Text };
-            if (mapFilterIncludeCommon.Checked) a.Add("--include-common");
-            a.AddRange(new[] { "--sort", mapFilterSort.Text });
-            AddMap(a);
+            var a = new List<string> { "filter-map" };
+            if (profilePath != null) a.AddRange(new[] { "--profile", profilePath });
+            else if (isolateFromDefaultProfile) a.Add("--no-profile");
+            if (baseProfile == null || mapFilterSource.Text != baseProfile.MapFilterSourceRange)
+                a.AddRange(new[] { "--source-range", mapFilterSource.Text });
+            if (baseProfile == null || mapFilterTarget.Text != baseProfile.MapFilterTargetRange)
+                a.AddRange(new[] { "--target-range", mapFilterTarget.Text });
+            AddFlag(a, mapFilterIncludeCommon.Checked, baseProfile?.MapFilterIncludeCommon, "--include-common", "--no-include-common");
+            if (baseProfile == null || mapFilterSort.Text != baseProfile.MapFilterSort)
+                a.AddRange(new[] { "--sort", mapFilterSort.Text });
+            AddMap(a, baseProfile);
             if (!test) a.AddRange(new[] { "--output", RequiredPath(mapFilterOutput) });
             else if (!string.IsNullOrWhiteSpace(mapFilterOutput.Text)) a.AddRange(new[] { "--output", RequiredPath(mapFilterOutput) });
             if (test) a.Add("--dry-run");
-            if (forceVerbose || diagnostics.SelectedIndex == 0) a.Add("--verbose");
-            else if (diagnostics.SelectedIndex == 2) a.Add("--quiet");
+            string diagLvl = forceVerbose ? "verbose" : new[] { "verbose", "summary", "quiet" }[diagnostics.SelectedIndex];
+            if (baseProfile == null)
+            {
+                if (diagLvl == "verbose") a.Add("--verbose");
+                else if (diagLvl == "quiet") a.Add("--quiet");
+            }
+            else if (diagLvl != baseProfile.DiagnosticsLevel)
+            {
+                a.Add("--" + diagLvl);
+            }
             return a.ToArray();
         }
 
-        private string[] ValidateMapArgs(bool requireDiagCsv, bool includeConfiguredDiagCsv)
+        private string[] ValidateMapArgs(bool requireDiagCsv, bool includeConfiguredDiagCsv, ConversionProfile baseProfile = null, string profilePath = null, bool isolateFromDefaultProfile = false)
         {
             var args = new List<string> { "validate-map" };
-            AddMap(args);
+            if (profilePath != null) args.AddRange(new[] { "--profile", profilePath });
+            else if (isolateFromDefaultProfile) args.Add("--no-profile");
+            AddMap(args, baseProfile);
             if (find.Text.Length > 0) args.AddRange(new[] { "--search", find.Text });
             string diagPath = (requireDiagCsv || includeConfiguredDiagCsv) && !string.IsNullOrWhiteSpace(diagCsv.Text)
                 ? RequiredPath(diagCsv)
@@ -122,28 +202,56 @@ namespace JisDegradation.App
             {
                 args.AddRange(new[] { "--diagnostics-csv", diagPath });
                 string kind = diagKind.Text.Trim();
-                if (kind.Length > 0 && !string.Equals(kind, "all", StringComparison.OrdinalIgnoreCase))
+                string effectiveKind = kind.Length == 0 ? "all" : kind;
+                if (baseProfile == null)
                 {
-                    Arguments.ParseDiagnosticKinds(kind);
-                    args.AddRange(new[] { "--diagnostics-kind", kind });
+                    if (kind.Length > 0 && !string.Equals(kind, "all", StringComparison.OrdinalIgnoreCase))
+                    {
+                        Arguments.ParseDiagnosticKinds(kind);
+                        args.AddRange(new[] { "--diagnostics-kind", kind });
+                    }
                 }
-                if (excel.Checked) args.Add("--excel-safe");
+                else if (!string.Equals(effectiveKind, baseProfile.DiagnosticsKind, StringComparison.OrdinalIgnoreCase))
+                {
+                    Arguments.ParseDiagnosticKinds(effectiveKind);
+                    args.AddRange(new[] { "--diagnostics-kind", effectiveKind });
+                }
+                AddFlag(args, excel.Checked, baseProfile?.ExcelSafe, "--excel-safe", "--no-excel-safe");
             }
-            if (strictValidate.Checked) args.Add("--strict");
-            if (diagnostics.SelectedIndex == 2) args.Add("--quiet");
+            AddFlag(args, strictValidate.Checked, baseProfile?.StrictValidate, "--strict", "--no-strict");
+            string diagLvl = new[] { "verbose", "summary", "quiet" }[diagnostics.SelectedIndex];
+            if (baseProfile == null)
+            {
+                if (diagLvl == "quiet") args.Add("--quiet");
+            }
+            else if (diagLvl != baseProfile.DiagnosticsLevel)
+            {
+                args.Add("--" + diagLvl);
+            }
             return args.ToArray();
         }
 
-        private string[] CommandArgs(int target, bool test) =>
-            target == 3 ? FilterMapArgs(test) :
-            target == 4 ? ValidateMapArgs(requireDiagCsv: false, includeConfiguredDiagCsv: true) :
-            ConversionArgs(target, test);
+        private string[] CommandArgs(int target, bool test, out IReadOnlyList<string> profileOverrides)
+        {
+            ConversionProfile baseProfile = null;
+            string profilePath = null;
+            profileOverrides = Array.Empty<string>();
+            if (useProfileInCommand.Checked)
+            {
+                profilePath = RequiredPath(commandProfilePath);
+                baseProfile = ConversionProfile.LoadFile(profilePath);
+                profileOverrides = ConversionProfile.DescribeChanges(baseProfile, CaptureProfile());
+            }
+            return target == 3 ? FilterMapArgs(test, baseProfile: baseProfile, profilePath: profilePath) :
+                target == 4 ? ValidateMapArgs(requireDiagCsv: false, includeConfiguredDiagCsv: true, baseProfile: baseProfile, profilePath: profilePath) :
+                ConversionArgs(target, test, baseProfile: baseProfile, profilePath: profilePath);
+        }
 
         private void ConvertTarget(int target, bool test = false, bool list = false)
         {
             mode.SelectedIndex = target;
             dry.Checked = test;
-            string[] args = ConversionArgs(target, test, list);
+            string[] args = ConversionArgs(target, test, list, isolateFromDefaultProfile: true);
             if (!test && !list && (action.SelectedIndex == 2 || (target != 0 &&
                 (overwrite.Checked || collision.SelectedIndex == 2))) &&
                 MessageBox.Show(this, S("Confirm"), Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
@@ -160,7 +268,7 @@ namespace JisDegradation.App
         {
             mode.SelectedIndex = 4;
             dry.Checked = false;
-            Run(ValidateMapArgs(requireDiagCsv: false, includeConfiguredDiagCsv: false), mapInfo);
+            Run(ValidateMapArgs(requireDiagCsv: false, includeConfiguredDiagCsv: false, isolateFromDefaultProfile: true), mapInfo);
         }
 
         private void ExportMapDiagnostics()
@@ -177,7 +285,7 @@ namespace JisDegradation.App
                 if (path == null) return;
                 diagCsv.Text = path;
             }
-            Run(ValidateMapArgs(requireDiagCsv: true, includeConfiguredDiagCsv: true), mapInfo);
+            Run(ValidateMapArgs(requireDiagCsv: true, includeConfiguredDiagCsv: true, isolateFromDefaultProfile: true), mapInfo);
         }
 
         private void ExportMap()
@@ -190,7 +298,7 @@ namespace JisDegradation.App
         {
             mode.SelectedIndex = 3;
             dry.Checked = true;
-            Run(FilterMapArgs(true, forceVerbose: true), mapInfo);
+            Run(FilterMapArgs(true, forceVerbose: true, isolateFromDefaultProfile: true), mapInfo);
         }
 
         private void FilterMapExport()
@@ -203,14 +311,14 @@ namespace JisDegradation.App
                 if (path == null) return;
                 mapFilterOutput.Text = path;
             }
-            Run(FilterMapArgs(false, forceVerbose: true), mapInfo);
+            Run(FilterMapArgs(false, forceVerbose: true, isolateFromDefaultProfile: true), mapInfo);
         }
 
         private void Inspect()
         {
             character.Clear();
             string inputQuery = codepoint.Checked ? query.Text.Trim() : query.Text;
-            var args = new List<string> { "inspect-char", codepoint.Checked ? "--codepoint" : "--char",
+            var args = new List<string> { "inspect-char", "--no-profile", codepoint.Checked ? "--codepoint" : "--char",
                 inputQuery, "--charset", set.Text, "--output-encoding", output.Text };
             if (external.Checked)
             {
@@ -333,24 +441,50 @@ namespace JisDegradation.App
         {
             summary.Text = input.Text + " → " + output.Text + "  /  " + set.Text + "  /  " + action.Text +
                 "  /  " + S(external.Checked ? "External" : "SampleShort") +
-                (overwrite.Checked ? "  /  " + S("Overwrite") : "");
+                (overwrite.Checked ? "  /  " + S("Overwrite") : "") +
+                (string.IsNullOrEmpty(loadedProfileBanner) ? "" : "  /  " + loadedProfileBanner);
             mapFile.Enabled = header.Enabled = external.Checked;
             hideExcludedSelfRef.Enabled = excludeSelfRef.Checked;
             replacement.Enabled = action.SelectedIndex == 0;
             destination.Enabled = outputFolder.Enabled = collision.Enabled = !overwrite.Checked;
             backup.Enabled = overwrite.Checked || collision.SelectedIndex == 2;
             dry.Enabled = mode.SelectedIndex != 4;
+            commandProfilePath.Enabled = useProfileInCommand.Checked;
             if (tabs.SelectedTab != commandTab) return;
             guide.Text = S("Guide");
             try
             {
-                string[] args = CommandArgs(mode.SelectedIndex, dry.Checked);
+                string[] args = CommandArgs(mode.SelectedIndex, dry.Checked, out var overrides);
+                profileDiffInfo.Text = !useProfileInCommand.Checked
+                    ? ""
+                    : overrides.Count == 0
+                        ? "プロファイルと完全一致（上書き項目なし）"
+                        : "プロファイルからの上書き " + overrides.Count + " 件: " + string.Join(" / ", overrides.Take(4)) + (overrides.Count > 4 ? " ..." : "");
                 command = ShortCommand(args, shell.SelectedIndex == 0, false);
                 preview.Text = command ?? S("TooLong");
             }
             catch (Exception ex)
             {
                 command = null;
+                profileDiffInfo.Text = "";
+                preview.Text = ex.Message;
+            }
+            guide.Text = S("Guide");
+            try
+            {
+                string[] args = CommandArgs(mode.SelectedIndex, dry.Checked, out var overrides);
+                profileDiffInfo.Text = !useProfileInCommand.Checked
+                    ? ""
+                    : overrides.Count == 0
+                        ? "プロファイルと完全一致（上書き項目なし）"
+                        : "プロファイルからの上書き " + overrides.Count + " 件: " + string.Join(" / ", overrides.Take(4)) + (overrides.Count > 4 ? " ..." : "");
+                command = ShortCommand(args, shell.SelectedIndex == 0, false);
+                preview.Text = command ?? S("TooLong");
+            }
+            catch (Exception ex)
+            {
+                command = null;
+                profileDiffInfo.Text = "";
                 preview.Text = ex.Message;
             }
         }
@@ -369,7 +503,7 @@ namespace JisDegradation.App
 
         private void SaveCommand(string extension)
         {
-            string[] args = CommandArgs(mode.SelectedIndex, dry.Checked);
+            string[] args = CommandArgs(mode.SelectedIndex, dry.Checked, out _);
             bool ps = extension == ".ps1" || (extension == ".txt" && shell.SelectedIndex == 0);
             bool script = extension != ".txt";
             string value = ShortCommand(args, ps, script);
@@ -514,8 +648,7 @@ namespace JisDegradation.App
             ExcelSafe = excel.Checked,
             DiagnosticsLevel = new[] { "verbose", "summary", "quiet" }[diagnostics.SelectedIndex],
             WarningsAsSuccess = warningsOk.Checked,
-            UseExternalMap = external.Checked,
-            MapFile = mapFile.Text,
+            Map = external.Checked && !string.IsNullOrWhiteSpace(mapFile.Text) ? mapFile.Text : "builtin",
             MapHasHeader = header.Checked,
             ExcludeSelfRef = excludeSelfRef.Checked,
             HideExcludedSelfRef = excludeSelfRef.Checked && hideExcludedSelfRef.Checked,
@@ -546,8 +679,8 @@ namespace JisDegradation.App
             excel.Checked = p.ExcelSafe;
             diagnostics.SelectedIndex = p.DiagnosticsLevel == "summary" ? 1 : p.DiagnosticsLevel == "quiet" ? 2 : 0;
             warningsOk.Checked = p.WarningsAsSuccess;
-            external.Checked = p.UseExternalMap;
-            mapFile.Text = p.MapFile;
+            external.Checked = !p.IsBuiltinMap;
+            mapFile.Text = p.IsBuiltinMap ? "" : p.Map;
             header.Checked = p.MapHasHeader;
             excludeSelfRef.Checked = p.ExcludeSelfRef;
             hideExcludedSelfRef.Checked = p.ExcludeSelfRef && p.HideExcludedSelfRef;
@@ -561,21 +694,55 @@ namespace JisDegradation.App
             UpdateCommand();
         }
 
+        private void PickProfile(TextBox target)
+        {
+            using var dialog = new OpenFileDialog { Filter = "*.json|*.json", RestoreDirectory = true, InitialDirectory = AppDomain.CurrentDomain.BaseDirectory };
+            if (dialog.ShowDialog(this) == DialogResult.OK) target.Text = dialog.FileName;
+        }
+
+        private void LoadDefaultProfileOnStartup()
+        {
+            string defaultPath = ConversionProfile.FindDefaultProfilePath(AppDomain.CurrentDomain.BaseDirectory);
+            if (defaultPath == null) return;
+            try
+            {
+                var loaded = ConversionProfile.LoadFile(defaultPath);
+                ApplyProfile(loaded);
+                commandProfilePath.Text = defaultPath;
+                loadedProfileBanner = S("DefaultProfileLoaded") + ": " + Path.GetFileName(defaultPath);
+                state.Text = loadedProfileBanner;
+            }
+            catch (Exception ex)
+            {
+                loadedProfileBanner = S("DefaultProfileError");
+                state.Text = S("DefaultProfileError");
+                results.Text = S("DefaultProfileError") + Environment.NewLine + defaultPath + Environment.NewLine + ex.Message;
+            }
+        }
+
         private void SaveProfile()
         {
-            string json = CaptureProfile().ToJson();
+            var captured = CaptureProfile();
+            string json = captured.ToJson();
+            string defaultPath = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, ConversionProfile.DefaultFileName));
             using var dialog = new SaveFileDialog
             {
                 Filter = "*.json|*.json",
                 DefaultExt = "json",
+                InitialDirectory = AppDomain.CurrentDomain.BaseDirectory,
+                FileName = ConversionProfile.DefaultFileName,
                 RestoreDirectory = true,
                 OverwritePrompt = false
             };
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
-            string path = dialog.FileName;
+            string path = Path.GetFullPath(dialog.FileName);
             if (!path.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
                 throw new ArgumentException(S("Extension") + ".json");
+            bool isDefaultTarget = string.Equals(path, defaultPath, StringComparison.OrdinalIgnoreCase);
             bool exists = File.Exists(path);
+            if (isDefaultTarget && MessageBox.Show(this, S("ConfirmSaveDefaultProfile") + Environment.NewLine + path, Text,
+                MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                return;
             if (exists && MessageBox.Show(this, S("ConfirmOverwriteProfile") + Environment.NewLine + path, Text,
                 MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
                 return;
@@ -585,7 +752,13 @@ namespace JisDegradation.App
                 using var save = new AtomicFile(path, replace: exists, backup: false);
                 save.Stream.Write(bytes, 0, bytes.Length);
                 save.Commit(token);
-                return () => state.Text = S("ProfileSaved");
+                return () =>
+                {
+                    commandProfilePath.Text = path;
+                    if (isDefaultTarget) loadedProfileBanner = S("DefaultProfileLoaded") + ": " + Path.GetFileName(path);
+                    state.Text = S("ProfileSaved");
+                    UpdateCommand();
+                };
             });
         }
 
@@ -593,13 +766,8 @@ namespace JisDegradation.App
         {
             using var dialog = new OpenFileDialog { Filter = "*.json|*.json", RestoreDirectory = true };
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
-            string path = BatchPlanner.Safe(dialog.FileName);
-            using var stream = File.OpenRead(path);
-            if (stream.Length > 1024 * 1024) throw new IOException("プロファイルファイルが大きすぎます（上限 1 MiB）");
-            string json;
-            using (var reader = new StreamReader(stream, new UTF8Encoding(false, true), detectEncodingFromByteOrderMarks: true))
-                json = reader.ReadToEnd();
-            var loaded = ConversionProfile.Parse(json);
+            string fullPath = Path.GetFullPath(dialog.FileName);
+            var loaded = ConversionProfile.LoadFile(fullPath);
             var changes = ConversionProfile.DescribeChanges(CaptureProfile(), loaded);
             if (changes.Count == 0)
             {
@@ -611,6 +779,8 @@ namespace JisDegradation.App
             if (MessageBox.Show(this, S("ConfirmApplyProfile") + Environment.NewLine + Environment.NewLine + summaryText, Text,
                 MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK)
                 return;
+            commandProfilePath.Text = fullPath;
+            loadedProfileBanner = S("ProfileLoaded") + ": " + Path.GetFileName(fullPath);
             ApplyProfile(loaded);
             results.Text = S("ProfileLoaded") + Environment.NewLine + summaryText;
             state.Text = S("ProfileLoaded");

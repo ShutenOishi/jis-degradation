@@ -217,7 +217,7 @@ Esc または「キャンセル」で中断できます（完了済みのファ�
       コマンドを生成 (--profile)」を有効にすると、プロファイルと異なる
       上書き項目だけを含む短いコマンドを生成します（例:
       .\JisDegradation.Cli.exe convert --input in.txt --output out.txt --profile prod.json）。
-      特殊文字を含む引数は自動で --packed（Base64）を使い、7,800 文字を
+      特殊文字を含む引数は PowerShell 経由で個別に Base64 退避し（旧 --packed は廃止）、7,800 文字を
       超える場合は .args ファイルと --args-file を併設します。
       ※ 符号化は暗号化ではありません。第三者から受け取ったスクリプトや
          .args ファイルは中身を確認せずに実行しないでください。

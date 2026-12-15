@@ -31,6 +31,24 @@ internal sealed class Arguments
     public bool Has(string name) => data.ContainsKey(name);
     public string[] All(string name) => Has(name) ? data[name].ToArray() : Array.Empty<string>();
     public string Get(string name, string fallback = null) => Has(name) ? data[name][0] : fallback;
+    public string TextInput()
+    {
+        if (Has("text")) return Get("text");
+        if (Has("text-base64"))
+        {
+            try
+            {
+                byte[] bytes = Convert.FromBase64String(Get("text-base64"));
+                return new System.Text.UTF8Encoding(false, true).GetString(bytes);
+            }
+            catch (Exception ex) when (ex is FormatException || ex is System.Text.DecoderFallbackException)
+            {
+                throw new ArgumentException("--text-base64 の形式が不正です", ex);
+            }
+        }
+        throw new ArgumentException("--text が必要です");
+    }
+
     public string Need(string name) => Get(name) ?? throw new ArgumentException("--" + name + " が必要です");
 
     public bool SupportsProfile =>
@@ -45,7 +63,7 @@ internal sealed class Arguments
         string allowed = Command switch
         {
             "convert" => Conversion + FileOptions,
-            "convert-text" => Conversion + " text",
+            "convert-text" => Conversion + " text text-base64",
             "scan" => ProfileOpts + " " + Map + " charset on-unmappable replacement input input-dir input-encoding recursive pattern exclude continue-on-error no-continue-on-error jobs list text log csv-log pdf pdf-limit summary-json details no-details anonymous no-anonymous excel-safe no-excel-safe warnings-as-success no-warnings-as-success fail-on-changes no-fail-on-changes",
             "validate-map" => ProfileOpts + " " + Map + " search diagnostics-csv diagnostics-kind excel-safe no-excel-safe strict no-strict",
             "filter-map" => ProfileOpts + " " + Map + " input-encoding source-range target-range include-common no-include-common sort output output-header output-no-header report excel-safe no-excel-safe dry-run",
@@ -86,6 +104,7 @@ internal sealed class Arguments
             (Has("include-common") && Has("no-include-common")) ||
             (Has("output-header") && Has("output-no-header")) ||
             (Has("input-encoding") && Has("source-range")) ||
+            (Has("text") && Has("text-base64")) ||
             (Has("backup") && Has("no-backup")) ||
             (Has("overwrite") && Has("no-overwrite")) ||
             (Has("continue-on-error") && Has("no-continue-on-error")) ||

@@ -1,7 +1,9 @@
 using System;
 using System.IO;
 using System.Text;
+#if !NETFRAMEWORK
 using System.Text.Json;
+#endif
 using System.Threading;
 using JisDegradation.CommandLine;
 using Xunit;
@@ -29,6 +31,10 @@ public sealed class SummaryJsonTests
             string sum1 = Path.Combine(dir, "text-summary.json");
             var (c1, _, _) = RunCli("convert-text", "--no-profile", "--text", "髙😀あ", "--summary-json", sum1, "--warnings-as-success");
             Assert.Equal(0, c1);
+            string raw1 = File.ReadAllText(sum1, Encoding.UTF8);
+            Assert.Contains("\"version\": 1", raw1);
+            Assert.Contains("\"command\": \"convert-text\"", raw1);
+#if !NETFRAMEWORK
             using (var doc = JsonDocument.Parse(File.ReadAllText(sum1, Encoding.UTF8)))
             {
                 var root = doc.RootElement;
@@ -41,12 +47,17 @@ public sealed class SummaryJsonTests
                 Assert.Equal(1, totals.GetProperty("replaced").GetInt32());
                 Assert.Equal(1, totals.GetProperty("unchanged").GetInt32());
             }
+#endif
 
             string inFile = Path.Combine(dir, "in.txt");
             File.WriteAllText(inFile, "髙", new UTF8Encoding(false));
             string sum2 = Path.Combine(dir, "scan-summary.json");
             var (c2, _, _) = RunCli("scan", "--no-profile", "--input", inFile, "--fail-on-changes", "--anonymous", "--summary-json", sum2);
             Assert.Equal(1, c2);
+            string raw2 = File.ReadAllText(sum2, Encoding.UTF8);
+            Assert.Contains("\"command\": \"scan\"", raw2);
+            Assert.Contains("\"result\": \"Scan\"", raw2);
+#if !NETFRAMEWORK
             using (var doc2 = JsonDocument.Parse(File.ReadAllText(sum2, Encoding.UTF8)))
             {
                 var root = doc2.RootElement;
@@ -57,6 +68,7 @@ public sealed class SummaryJsonTests
                 Assert.Equal("#1", file.GetProperty("path").GetString());
                 Assert.Equal("Scan", file.GetProperty("result").GetString());
             }
+#endif
         }
         finally
         {

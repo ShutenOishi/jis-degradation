@@ -244,7 +244,7 @@ try {
         (Find-Widget 'Executable').Text = $exe
         $preview = (Find-Widget 'Command').Text
         if ($preview.Contains('--packed')) { throw 'Deprecated --packed should not be generated' }
-        if (!$preview.Contains('convert-text') -or !$preview.Contains('FromBase64String')) { throw 'Readable PowerShell preview unavailable' }
+        if (!$preview.Contains('convert-text') -or !$preview.Contains('--text-base64')) { throw 'Readable preview unavailable' }
         foreach ($program in @('cmd.exe', 'powershell.exe', 'pwsh.exe')) {
             Test-Generated $exe $program "髙 〓 & ' `$() " $false
             Test-Generated $exe $program $difficult $false

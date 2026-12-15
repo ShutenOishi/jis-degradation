@@ -77,6 +77,14 @@ namespace JisDegradation.CommandLine
 
             if (usePs)
             {
+                int textIndex = args[0] == "convert-text" ? Array.IndexOf(args, "--text") : -1;
+                if (textIndex >= 0 && textIndex + 1 < args.Length && !Plain(args[textIndex + 1], true, script))
+                {
+                    var rewritten = (string[])args.Clone();
+                    rewritten[textIndex] = "--text-base64";
+                    rewritten[textIndex + 1] = Convert.ToBase64String(Utf8.GetBytes(args[textIndex + 1]));
+                    args = rewritten;
+                }
                 string command = "& " + Ps(application) + " " + string.Join(" ", args.Select(Ps));
                 if (viaPowerShell)
                 {

@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Resources;
 using System.Windows.Forms;
+using JisDegradation.CommandLine;
 
 namespace JisDegradation.App
 {

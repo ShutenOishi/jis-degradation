@@ -292,7 +292,7 @@ Always specify a NEW (non-existing) path for --output, --log, --csv-log,
 
 4. Pre-check Scan Mode (scan)
   Inspect degradation/replacement counts without writing output files:
-    .\JisDegradation.Cli.exe scan --input-dir .\input --recursive --fail-on-changes
+    .\JisDegradation.Cli.exe scan --input-dir .\input --recursive --fail-on-changes --summary-json scan.json
 
 5. Exporting and Validating Maps (export-map / validate-map)
 ------------------------------------------------------------------------------

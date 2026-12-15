@@ -24,6 +24,7 @@ internal sealed class Conversion : IProgress<long>
     readonly TextEncoding encoding;
     readonly Report report;
     readonly string[] reserved;
+    readonly List<SummaryJson.FileEntry> jsonEntries;
     readonly bool dry,isScan,failOnChanges,anonymous,verbose;
     readonly int jobsCount;
     int shown;
@@ -35,7 +36,7 @@ internal sealed class Conversion : IProgress<long>
         a.Jobs();
         a.PdfLimit();
         string mapPath=a.MapPath();
-        var reserved=new[]{a.ArgumentFile,mapPath=="builtin"?null:mapPath,a.Get("log"),a.Get("csv-log"),a.Get("pdf")}
+        var reserved=new[]{a.ArgumentFile,mapPath=="builtin"?null:mapPath,a.Get("log"),a.Get("csv-log"),a.Get("pdf"),a.Get("summary-json")}
             .Concat(a.LoadedProfilePaths)
             .Where(x=>x!=null).Select(BatchPlanner.Safe).ToArray();
         if(reserved.Distinct(StringComparer.OrdinalIgnoreCase).Count()!=reserved.Length)throw new ArgumentException("予約パス重複");
@@ -58,13 +59,14 @@ internal sealed class Conversion : IProgress<long>
         jobsCount=a.Jobs();
         int limit=a.PdfLimit();
         bool isTextInput=a.Command=="convert-text" || (isScan && a.Has("text"));
+        jsonEntries=a.Has("summary-json")?new List<SummaryJson.FileEntry>():null;
         report=new Report{DetailLimit=limit,Version=Runner.Version,Runtime=Runner.Runtime,CharsetVersion=CharacterData.Version,
             Map=map.Version,MapHash=map.Sha256,Conditions=(isTextInput?"Text":encoding.ToString())+" → "+
                 (isScan?"Scan":options.OutputEncoding.ToString())+" / "+options.TargetCharacterSet+" / "+options.UnmappableAction+
                 (options.UnmappableAction==UnmappableCharacterAction.Replace?" "+CharacterSetValidator.Points(options.ReplacementCharacter):"")+
                 (isScan?" / Scan":dry?" / Dry Run":"")};
         string mapPath=a.MapPath();
-        reserved=new[]{a.ArgumentFile,mapPath=="builtin"?null:mapPath,a.Get("log"),a.Get("csv-log"),a.Get("pdf")}
+        reserved=new[]{a.ArgumentFile,mapPath=="builtin"?null:mapPath,a.Get("log"),a.Get("csv-log"),a.Get("pdf"),a.Get("summary-json")}
             .Concat(a.LoadedProfilePaths)
             .Where(x=>x!=null).Select(BatchPlanner.Safe).ToArray();
         if(reserved.Distinct(StringComparer.OrdinalIgnoreCase).Count()!=reserved.Length)throw new ArgumentException("予約パス重複");
@@ -206,6 +208,7 @@ internal sealed class Conversion : IProgress<long>
                     }
                     watch.Stop();
                     report.Files.Add(new ReportFile{Path=current,Success=success,Statistics=s,Result=result,Elapsed=watch.Elapsed});
+                    jsonEntries?.Add(new SummaryJson.FileEntry{Path=current,Destination=destination,Result=result,Success=success,ElapsedMs=(long)watch.Elapsed.TotalMilliseconds,Statistics=s});
                     foreach(var writer in new[]{log,table})
                         writer?.Summary(Runner.Runtime,Runner.Version,report.Conditions,map,current,destination,bytes,watch.Elapsed,result,s);
                     if(!a.IsQuiet)error.WriteLine(current+" "+result+" 入力 "+s.Tokens+" 無変換 "+s.Unchanged+" 適用 "+s.Mapped+
@@ -226,6 +229,20 @@ internal sealed class Conversion : IProgress<long>
             catch(Exception e) when(!(e is OperationCanceledException))
             {
                 error.WriteLine("PDF作成失敗 "+(anonymous?e.GetType().Name:e.Message));
+                if(code<=1)code=8;
+            }
+        }
+        if(a.Has("summary-json"))
+        {
+            try
+            {
+                using var js=new AtomicFile(a.Get("summary-json"));
+                SummaryJson.Write(js.Stream,a.Command,code,dry,map,report.Conditions,jsonEntries,cancel);
+                js.Commit(cancel);
+            }
+            catch(Exception e) when(!(e is OperationCanceledException))
+            {
+                error.WriteLine("JSONサマリー作成失敗 "+(anonymous?e.GetType().Name:e.Message));
                 if(code<=1)code=8;
             }
         }
@@ -372,6 +389,7 @@ internal sealed class Conversion : IProgress<long>
                 code=1;
             }
             report.Files.Add(new ReportFile{Path=o.Current,Success=o.Success,Statistics=o.Stats,Result=o.Result,Elapsed=o.Elapsed});
+            jsonEntries?.Add(new SummaryJson.FileEntry{Path=o.Current,Destination=o.Destination,Result=o.Result,Success=o.Success,ElapsedMs=(long)o.Elapsed.TotalMilliseconds,Statistics=o.Stats});
             foreach(var writer in new[]{log,table})
                 writer?.Summary(Runner.Runtime,Runner.Version,report.Conditions,map,o.Current,o.Destination,o.Bytes,o.Elapsed,o.Result,o.Stats);
             if(!a.IsQuiet)error.WriteLine(o.Current+" "+o.Result+" 入力 "+o.Stats.Tokens+" 無変換 "+o.Stats.Unchanged+" 適用 "+o.Stats.Mapped+

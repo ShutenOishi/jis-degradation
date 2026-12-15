@@ -285,7 +285,7 @@ JisDegradation.exe でもまったく同じ引数・挙動で使えます。
 
 4. 事前チェック専用モード（scan）
   出力ファイルを書かずに縮退・代替対象件数だけを検査できます。
-    .\JisDegradation.Cli.exe scan --input-dir .\input --recursive --fail-on-changes
+    .\JisDegradation.Cli.exe scan --input-dir .\input --recursive --fail-on-changes --summary-json scan.json
 
 5. マップの書き出しと検証（export-map / validate-map）
 ------------------------------------------------------------------------------

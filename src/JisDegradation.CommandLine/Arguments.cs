@@ -18,7 +18,7 @@ internal sealed class Arguments
     const string ProfileOpts = "profile no-profile";
     const string Map = "map map-header map-no-header exclude-self-ref keep-self-ref show-excluded-self-ref hide-excluded-self-ref resolve-chains no-resolve-chains";
     const string Target = "charset output-encoding";
-    const string Conversion = ProfileOpts + " " + Map + " " + Target + " output on-unmappable replacement log csv-log pdf pdf-limit details no-details anonymous no-anonymous excel-safe no-excel-safe dry-run warnings-as-success no-warnings-as-success collision backup no-backup";
+    const string Conversion = ProfileOpts + " " + Map + " " + Target + " output on-unmappable replacement log csv-log pdf pdf-limit summary-json details no-details anonymous no-anonymous excel-safe no-excel-safe dry-run warnings-as-success no-warnings-as-success collision backup no-backup";
     const string FileOptions = " input input-dir input-encoding output-dir overwrite no-overwrite recursive pattern exclude flatten list continue-on-error no-continue-on-error jobs";
 
     readonly Dictionary<string, List<string>> data = new Dictionary<string, List<string>>();
@@ -46,7 +46,7 @@ internal sealed class Arguments
         {
             "convert" => Conversion + FileOptions,
             "convert-text" => Conversion + " text",
-            "scan" => ProfileOpts + " " + Map + " charset on-unmappable replacement input input-dir input-encoding recursive pattern exclude continue-on-error no-continue-on-error jobs list text log csv-log pdf pdf-limit details no-details anonymous no-anonymous excel-safe no-excel-safe warnings-as-success no-warnings-as-success fail-on-changes no-fail-on-changes",
+            "scan" => ProfileOpts + " " + Map + " charset on-unmappable replacement input input-dir input-encoding recursive pattern exclude continue-on-error no-continue-on-error jobs list text log csv-log pdf pdf-limit summary-json details no-details anonymous no-anonymous excel-safe no-excel-safe warnings-as-success no-warnings-as-success fail-on-changes no-fail-on-changes",
             "validate-map" => ProfileOpts + " " + Map + " search diagnostics-csv diagnostics-kind excel-safe no-excel-safe strict no-strict",
             "filter-map" => ProfileOpts + " " + Map + " input-encoding source-range target-range include-common no-include-common sort output output-header output-no-header report excel-safe no-excel-safe dry-run",
             "inspect-char" => ProfileOpts + " " + Map + " " + Target + " char codepoint",

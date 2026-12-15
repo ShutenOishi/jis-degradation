@@ -30,7 +30,7 @@ scan [--text TEXT | --input FILE ... | --input-dir DIR] [--fail-on-changes]（�
   [--map builtin|CSV] [--map-header|--map-no-header] 内蔵は MJ縮退マップ 1.2.0、外部は既定ヘッダーあり
   [--exclude-self-ref|--keep-self-ref] [--show-excluded-self-ref|--hide-excluded-self-ref]
   [--resolve-chains|--no-resolve-chains] 既定は自己参照除外（診断表示）・非循環連鎖解決
-  [--on-unmappable replace|abort|remove] [--replacement 〓] [--dry-run]
+  [--on-unmappable replace|abort|remove] [--replacement 〓] [--dry-run] [--stream|--no-stream]
   [--collision fail|skip|replace] [--backup|--no-backup] [--warnings-as-success|--no-warnings-as-success]
   [--overwrite|--no-overwrite] [--continue-on-error|--no-continue-on-error]
   [--log TXT] [--csv-log CSV] [--details|--no-details] [--excel-safe|--no-excel-safe]

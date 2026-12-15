@@ -180,9 +180,10 @@ internal sealed class Conversion : IProgress<long>
                         {
                             using var data=!stdin?Open(file):null;
                             using var save=dry||stdout?null:new AtomicFile(target,File.Exists(target)&&policy==CollisionPolicy.Replace,backup);
-                            using var spool=!dry && stdout?new FileStream(Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N")),
+                            bool useSpool=!dry && stdout && !a.Has("stream");
+                            using var spool=useSpool?new FileStream(Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N")),
                                 FileMode.CreateNew,FileAccess.ReadWrite,FileShare.None,65536,FileOptions.DeleteOnClose):null;
-                            Stream dest=save?.Stream??spool??Stream.Null;
+                            Stream dest=save?.Stream??spool??(dry?Stream.Null:output);
                             if(text)engine.WriteText(a.Need("text"),dest,options,detail,cancel,s);
                             else engine.Convert(data??input,dest,encoding,options,detail,cancel,this,s);
                             save?.Commit(cancel);
@@ -192,8 +193,8 @@ internal sealed class Conversion : IProgress<long>
                                 byte[] block=new byte[65536];
                                 int n;
                                 while((n=spool.Read(block,0,block.Length))>0){cancel.ThrowIfCancellationRequested();output.Write(block,0,n);}
-                                output.Flush();
                             }
+                            if(!dry && stdout)output.Flush();
                         }
                         if(code==0 && ((s.Replaced+s.Removed>0 && !a.IsWarningsAsSuccess) || (failOnChanges && s.Converted+s.Replaced+s.Removed>0)))code=1;
                     }

@@ -14,11 +14,11 @@ internal sealed class Arguments
         "resolve-chains no-resolve-chains strict no-strict output-header output-no-header include-common no-include-common " +
         "recursive flatten overwrite no-overwrite backup no-backup dry-run list quiet summary verbose " +
         "details no-details anonymous no-anonymous excel-safe no-excel-safe continue-on-error no-continue-on-error " +
-        "warnings-as-success no-warnings-as-success fail-on-changes no-fail-on-changes";
+        "warnings-as-success no-warnings-as-success fail-on-changes no-fail-on-changes stream no-stream";
     const string ProfileOpts = "profile no-profile";
     const string Map = "map map-header map-no-header exclude-self-ref keep-self-ref show-excluded-self-ref hide-excluded-self-ref resolve-chains no-resolve-chains";
     const string Target = "charset output-encoding";
-    const string Conversion = ProfileOpts + " " + Map + " " + Target + " output on-unmappable replacement log csv-log pdf pdf-limit summary-json details no-details anonymous no-anonymous excel-safe no-excel-safe dry-run warnings-as-success no-warnings-as-success collision backup no-backup";
+    const string Conversion = ProfileOpts + " " + Map + " " + Target + " output on-unmappable replacement log csv-log pdf pdf-limit summary-json details no-details anonymous no-anonymous excel-safe no-excel-safe dry-run warnings-as-success no-warnings-as-success collision backup no-backup stream no-stream";
     const string FileOptions = " input input-dir input-encoding output-dir overwrite no-overwrite recursive pattern exclude flatten list continue-on-error no-continue-on-error jobs";
 
     readonly Dictionary<string, List<string>> data = new Dictionary<string, List<string>>();
@@ -94,6 +94,7 @@ internal sealed class Arguments
             (Has("excel-safe") && Has("no-excel-safe")) ||
             (Has("warnings-as-success") && Has("no-warnings-as-success")) ||
             (Has("fail-on-changes") && Has("no-fail-on-changes")) ||
+            (Has("stream") && Has("no-stream")) ||
             (Has("overwrite") && (Has("output") || Has("output-dir") || Has("collision"))))
             throw new ArgumentException("競合する指定です");
         if (Has("keep-self-ref") && Has("hide-excluded-self-ref"))

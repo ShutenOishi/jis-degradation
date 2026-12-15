@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **標準入力・標準出力の真のストリーミング対応（A3）**:
+  - `convert` / `convert-text` の標準出力出力（`--output -` または省略時）に `--stream` / `--no-stream` を追加。既定では不正入力・`abort` 時の部分出力抑止（一時スプール）を維持し、`--stream` 指定時は一時ファイルを介さず直接 `stdout` へ逐次ストリーミング出力する。
 - **機械可読 JSON サマリー出力 `--summary-json` の追加（A4）**:
   - `convert` / `convert-text` / `scan` に `--summary-json JSON` を追加し、総計・ファイル別集計・マップハッシュ・終了コードを UTF-8 JSON（`version: 1`、既存ファイル上書き禁止・予約パス重複検査・`--anonymous` 対応）で出力可能に。
 - **事前チェック専用コマンド `scan` の追加（A1）**:

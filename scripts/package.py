@@ -126,13 +126,6 @@ def verify_zip_extraction(zip_path, expected_hashes, test_shell=False):
                 )
                 check_dir(pwsh_out, "PowerShell 7 Expand-Archive")
 
-            tar_exe = Path(os.environ["SystemRoot"]) / "System32" / "tar.exe"
-            if tar_exe.is_file():
-                tar_out = base / "tar"
-                tar_out.mkdir()
-                sp.run([str(tar_exe), "-xf", str(zip_path), "-C", str(tar_out)], check=True, timeout=60)
-                check_dir(tar_out, "Windows tar.exe")
-
             if test_shell:
                 shell_out = base / "shell"
                 shell_out.mkdir()

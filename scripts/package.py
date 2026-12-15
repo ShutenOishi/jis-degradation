@@ -157,12 +157,13 @@ def package():
     files = dict(library_paths())
     common = {p: ROOT / p for p in ("LICENSE", "README.md", "README.en.md", *HOWTO, "CHANGELOG.md", "THIRD-PARTY-NOTICES.md",
                                      "data/NOTICES.md", "data/sources.json", "data/charsets/manifest.json",
-                                     "fonts/OFL.txt", "fonts/NOTICES.md")}
+                                     "fonts/OFL.txt", "fonts/NOTICES.md", "licenses/CC-BY-SA-2.1-JP.txt")}
     for folder, mask in [("docs", "*.md"), ("benchmarks", "*.json"), ("licenses", "*.TXT"), ("data/mappings", "*.csv")]:
         for f in (ROOT / folder).glob(mask):
             common[f.relative_to(ROOT).as_posix()] = f
     runtime = Path(os.environ.get("NUGET_PACKAGES", Path.home() / ".nuget/packages"))
-    for f in (ROOT / "licenses").glob("*.TXT"):
+    for name in ("LICENSE.TXT", "THIRD-PARTY-NOTICES.TXT"):
+        f = ROOT / "licenses" / name
         assert digest(f) == digest(runtime / "microsoft.netcore.app.runtime.nativeaot.win-x64" / RUNTIME / f.name)
     for f in (STAGE / "character-sets").iterdir():
         common["character-sets/" + f.name] = f
@@ -183,7 +184,8 @@ def package():
     archive("character-sets", {n: p for n, p in common.items() if n.startswith("character-sets/") or
                                n in ("LICENSE", "docs/CHARACTER_SETS.md", "docs/DATA_PROVENANCE.md", "data/sources.json", "data/NOTICES.md")})
     archive("sample-mappings", {n: p for n, p in common.items() if n.startswith("data/mappings/") or
-                                n in ("LICENSE", "docs/MAPPING_FORMAT.md")})
+                                n in ("LICENSE", "THIRD-PARTY-NOTICES.md", "data/NOTICES.md",
+                                      "licenses/CC-BY-SA-2.1-JP.txt", "docs/MAPPING_FORMAT.md")})
     (DIST / "sbom.cdx.json").write_text(json.dumps(sbom(), indent=2, ensure_ascii=False), "utf8")
     with (DIST / "SHA256SUMS.txt").open("x", encoding="ascii", newline="\n") as sums:
         for f in sorted(DIST.iterdir()):
@@ -233,7 +235,13 @@ def verify(folder):
                         h = hashlib.sha256(z.read(lib)).hexdigest()
                         assert libraries.setdefault(lib, h) == h
                 if name.endswith("sample-mappings.zip"):
-                    assert {"data/mappings/builtin.csv", "data/mappings/no-header.csv", "docs/MAPPING_FORMAT.md"} <= members
+                    assert {
+                        "data/mappings/builtin.csv",
+                        "data/mappings/no-header.csv",
+                        "data/mappings/mj-degradation-1.2.0.csv",
+                        "licenses/CC-BY-SA-2.1-JP.txt",
+                        "docs/MAPPING_FORMAT.md",
+                    } <= members
                 elif name != PACKAGE:
                     manifest = json.loads(z.read("character-sets/manifest.json"))
                     assert len(manifest["csvSha256"]) == 16

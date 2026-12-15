@@ -55,3 +55,22 @@ not be used in advertising or otherwise to promote the sale, use or other
 dealings in these Data Files or Software without prior written
 authorization of the copyright holder.
 ```
+
+---
+
+## MJ Degradation Map derived data (CC BY-SA 2.1 JP)
+
+`data/mappings/mj-degradation-1.2.0.csv` and the verification artifacts under
+`data/mappings/mj-1.2.0/` are derived from the following official works created
+by the Information-technology Promotion Agency, Japan (IPA) and provided by
+Character Information Technology Promotion Council (CITPC / 一般社団法人文字情報技術促進協議会):
+
+- MJ縮退マップ 一意な変換表 Ver.1.2.0 (`MJSU.1.2.0.json`, issued 2018-01-26)  
+  https://moji.or.jp/wp-content/mojikiban/lab/xb657/MJSU.1.2.0.json
+- MJ文字情報一覧表 Ver.006.02 (`mji.00602.xlsx`)  
+  https://moji.or.jp/wp-content/uploads/2024/01/mji.00602.xlsx
+
+These derived files are licensed under **Creative Commons Attribution-ShareAlike 2.1 Japan (CC BY-SA 2.1 JP)**
+(https://creativecommons.org/licenses/by-sa/2.1/jp/legalcode). See
+`licenses/CC-BY-SA-2.1-JP.txt` for full attribution, modification summary, and
+disclaimer.

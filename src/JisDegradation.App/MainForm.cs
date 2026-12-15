@@ -56,6 +56,9 @@ namespace JisDegradation.App
         private readonly Label guide = LabelFor("Guide"), profileDiffInfo = LabelFor("ProfileDiffInfo"), resultsStats = LabelFor("ResultsStats");
         private string rawResultsText = "";
         private string loadedProfileBanner;
+        private string[] lastFailedFiles = Array.Empty<string>();
+        private bool lastFailedFromFolder;
+        private Button retryFailed;
         private readonly GuiUiState uiState = GuiUiState.Load();
 
         /// <summary>画面を作成する。変換、検査、書出しは操作時に開始する。</summary>
@@ -98,9 +101,11 @@ namespace JisDegradation.App
                 Row(ButtonFor("FilterPreview", FilterMapPreview), ButtonFor("FilterExport", FilterMapExport)),
                 LabelFor("MapInfo"), mapInfo);
             resultsFilter.SelectedIndexChanged += (s, e) => ApplyResultsFilter();
+            retryFailed = ButtonFor("RetryFailed", RetryFailedFiles);
+            retryFailed.Enabled = false;
             resultsTab = Page("ResultsTab", LabelFor("DetailsHelp"),
                 Field("ResultsFilter", resultsFilter), resultsStats,
-                Row(ButtonFor("Copy", () => Copy(results)), ButtonFor("Clear", ClearResults)), results);
+                Row(ButtonFor("Copy", () => Copy(results)), ButtonFor("Clear", ClearResults), retryFailed), results);
             Page("InspectTab", LabelFor("InspectHelp"), Field("Query", query), codepoint,
                 Row(ButtonFor("Inspect", Inspect)), LabelFor("Character"), character);
             commandTab = Page("CommandTab", Field("Target", mode), Field("Host", host), Field("Executable", executable,

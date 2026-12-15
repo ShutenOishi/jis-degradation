@@ -131,7 +131,7 @@ public class HostRunnerTests : IDisposable
     [Fact]
     public void PreflightValidatesBothSidesOfStandardStreams()
     {
-        var list = Run(new[] { "convert", "--input", FileName("absent.txt"), "--list" });
+        var list = Run(new[] { "convert", "--input", FileName("absent.txt"), "--output", "-", "--list" });
         Assert.Equal(4, list.Code);
         Assert.Equal(6, Run(new[] { "convert", "--output", root, "--dry-run" }).Code);
         string target = FileName("conflict");

@@ -319,7 +319,10 @@ namespace JisDegradation.App
                 outputBytes = null;
                 converted.Clear();
             }
-            Run(args, target == 0 ? converted : results);
+            if ((target == 1 || target == 2) && !list)
+                RunWithFailedTracking(args, target == 2);
+            else
+                Run(args, target == 0 ? converted : results);
         }
 
         private void ValidateMap()
@@ -456,6 +459,53 @@ namespace JisDegradation.App
 
         private static string LinesForDisplay(string text) => text.Replace("\0", "\\u0000")
             .Replace("\r\n", "\n").Replace('\r', '\n').Replace("\n", "\r\n");
+
+        private void RunWithFailedTracking(string[] baseArgs, bool fromFolder)
+        {
+            string tempSummary = Path.Combine(Path.GetTempPath(), "jisdeg-summary-" + Guid.NewGuid().ToString("N") + ".json");
+            var withSummary = new List<string>(baseArgs) { "--summary-json", tempSummary };
+            Work((token, activity) =>
+            {
+                string[] failed = Array.Empty<string>();
+                try
+                {
+                    using var buffer = new MemoryStream();
+                    using var messages = new Diagnostics();
+                    int code = Runner.Run(withSummary.ToArray(), Stream.Null, buffer, messages, token, activity);
+                    string details = LinesForDisplay(messages.ToString());
+                    string stdoutText = LinesForDisplay(Encoding.UTF8.GetString(buffer.ToArray()).TrimStart('\uFEFF'));
+                    string value = stdoutText + details;
+                    if (File.Exists(tempSummary))
+                    {
+                        try { failed = SummaryJson.ReadFailedPaths(tempSummary); } catch { }
+                    }
+                    return () =>
+                    {
+                        SetResultsText(value);
+                        lastFailedFiles = failed;
+                        lastFailedFromFolder = fromFolder;
+                        retryFailed.Enabled = lastFailedFiles.Length > 0;
+                        state.Text = S("Exit") + code + (code == 0 ? "  " + S("Done") : "  " + S("CheckResults"));
+                        tabs.SelectedTab = resultsTab;
+                    };
+                }
+                finally
+                {
+                    try { if (File.Exists(tempSummary)) File.Delete(tempSummary); } catch { }
+                }
+            });
+        }
+
+        private void RetryFailedFiles()
+        {
+            if (lastFailedFiles.Length == 0) return;
+            files.Clear();
+            AppendFiles(lastFailedFiles);
+            if (lastFailedFromFolder && string.IsNullOrWhiteSpace(destination.Text) && !string.IsNullOrWhiteSpace(outputFolder.Text))
+                destination.Text = outputFolder.Text;
+            tabs.SelectedTab = filesTab;
+            state.Text = $"失敗ファイル {lastFailedFiles.Length} 件を「複数ファイル」タブへ読み込みました";
+        }
 
         private void Run(string[] args, TextBox view, bool appendStderrOnSuccess = true, bool updateResults = true)
         {

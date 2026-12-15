@@ -297,9 +297,14 @@ Always specify a NEW (non-existing) path for --output, --log, --csv-log,
   .\JisDegradation.Cli.exe convert-text --text "髙﨑𠮷" --output hello.txt
   (Do not pass confidential text on the command line.)
 
-4. Pre-check Scan Mode (scan)
-  Inspect degradation/replacement counts without writing output files:
-    .\JisDegradation.Cli.exe scan --input-dir .\input --recursive --fail-on-changes --summary-json scan.json
+4. Pre-check, Rerun Failed & Completion (scan / --rerun-failed / completion)
+  Inspect degradation/replacement counts without writing output files (supports --text-base64 / --suggest-map-csv):
+    .\JisDegradation.Cli.exe scan --input-dir .\input --recursive --fail-on-changes --summary-json scan.json --suggest-map-csv suggest.csv
+  Rerun only failed files from --summary-json:
+    .\JisDegradation.Cli.exe convert --rerun-failed summary.json --output-dir .\out
+  Generate shell completion scripts (powershell / bash / zsh):
+    .\JisDegradation.Cli.exe completion powershell --output jis-degradation.ps1
+  (Note: file/folder convert requires --output / --output-dir / --overwrite; convert-text rejects --stream / --collision / --backup.)
 
 5. Exporting and Validating Maps (export-map / validate-map)
 ------------------------------------------------------------------------------

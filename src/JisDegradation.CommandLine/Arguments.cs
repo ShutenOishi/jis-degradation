@@ -19,8 +19,10 @@ internal sealed class Arguments
     const string ProfileOpts = "profile no-profile";
     const string Map = "map map-header map-no-header exclude-self-ref keep-self-ref show-excluded-self-ref hide-excluded-self-ref resolve-chains no-resolve-chains";
     const string Target = "charset output-encoding";
-    const string Conversion = ProfileOpts + " " + Map + " " + Target + " output on-unmappable replacement log csv-log pdf pdf-limit summary-json details no-details anonymous no-anonymous excel-safe no-excel-safe dry-run warnings-as-success no-warnings-as-success collision backup no-backup stream no-stream";
-    const string FileOptions = " input input-dir input-encoding output-dir overwrite no-overwrite recursive pattern exclude flatten list continue-on-error no-continue-on-error jobs";
+    const string TextConversion = ProfileOpts + " " + Map + " " + Target + " output on-unmappable replacement log csv-log pdf pdf-limit summary-json details no-details anonymous no-anonymous excel-safe no-excel-safe dry-run warnings-as-success no-warnings-as-success";
+    const string Conversion = TextConversion + " collision backup no-backup stream no-stream";
+    const string FileOptions = " input input-dir input-encoding rerun-failed output-dir overwrite no-overwrite recursive pattern exclude flatten list continue-on-error no-continue-on-error jobs";
+    const string ScanOptions = ProfileOpts + " " + Map + " charset on-unmappable replacement input input-dir input-encoding rerun-failed recursive pattern exclude continue-on-error no-continue-on-error jobs list text text-base64 log csv-log pdf pdf-limit summary-json suggest-map-csv details no-details anonymous no-anonymous excel-safe no-excel-safe warnings-as-success no-warnings-as-success fail-on-changes no-fail-on-changes";
 
     readonly Dictionary<string, List<string>> data = new Dictionary<string, List<string>>();
     public string Command { get; }
@@ -79,28 +81,16 @@ internal sealed class Arguments
                 startIndex = 3;
             }
         }
-        string allowed = Command switch
+        else if (Command == "completion")
         {
-            "convert" => Conversion + FileOptions,
-            "convert-text" => Conversion + " text text-base64",
-            "scan" => ProfileOpts + " " + Map + " charset on-unmappable replacement input input-dir input-encoding recursive pattern exclude continue-on-error no-continue-on-error jobs list text log csv-log pdf pdf-limit summary-json details no-details anonymous no-anonymous excel-safe no-excel-safe warnings-as-success no-warnings-as-success fail-on-changes no-fail-on-changes",
-            "validate-map" => ProfileOpts + " " + Map + " search diagnostics-csv diagnostics-kind excel-safe no-excel-safe strict no-strict",
-            "filter-map" => ProfileOpts + " " + Map + " input-encoding source-range target-range include-common no-include-common sort output output-header output-no-header report excel-safe no-excel-safe dry-run",
-            "merge-map" => ProfileOpts + " base base-header base-no-header override override-header override-no-header output output-header output-no-header on-conflict sort dry-run exclude-self-ref keep-self-ref show-excluded-self-ref hide-excluded-self-ref resolve-chains no-resolve-chains",
-            "diff-map" => ProfileOpts + " old old-header old-no-header new new-header new-no-header output format excel-safe no-excel-safe exclude-self-ref keep-self-ref show-excluded-self-ref hide-excluded-self-ref resolve-chains no-resolve-chains",
-            "inspect-char" => ProfileOpts + " " + Map + " " + Target + " char codepoint",
-            "export-charset" => "charset output",
-            "export-map" => "output",
-            "profile" => SubCommand switch
-            {
-                "init" => "output minimal overwrite no-overwrite",
-                "validate" => "profile",
-                "show" => ProfileOpts + " minimal",
-                _ => ""
-            },
-            "version" or "help" => "",
-            _ => throw new ArgumentException("不明なコマンド。help を参照")
-        };
+            if (args.Length < 2) throw new ArgumentException("completion の対象シェル（powershell / bash / zsh）を指定してください");
+            if (args[1] == "--help") { Command = "help"; return; }
+            SubCommand = args[1].ToLowerInvariant();
+            if (SubCommand != "powershell" && SubCommand != "bash" && SubCommand != "zsh")
+                throw new ArgumentException("不明なシェル: " + args[1] + "（powershell / bash / zsh を指定してください）");
+            startIndex = 2;
+        }
+        string allowed = AllowedFor(Command, SubCommand);
         var allowedSet = new HashSet<string>((allowed + " quiet summary verbose").Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries));
         var flagSet = new HashSet<string>(Flags.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries));
         for (int i = startIndex; i < args.Length; i++)
@@ -146,12 +136,55 @@ internal sealed class Arguments
             (Has("warnings-as-success") && Has("no-warnings-as-success")) ||
             (Has("fail-on-changes") && Has("no-fail-on-changes")) ||
             (Has("stream") && Has("no-stream")) ||
+            (Has("rerun-failed") && (Has("input") || Has("input-dir") || Has("text") || Has("text-base64"))) ||
             (Command != "profile" && Has("overwrite") && (Has("output") || Has("output-dir") || Has("collision"))))
             throw new ArgumentException("競合する指定です");
         if (Has("keep-self-ref") && Has("hide-excluded-self-ref"))
             throw new ArgumentException("--hide-excluded-self-ref は --keep-self-ref と併用できません");
         if (Has("diagnostics-kind") && !Has("diagnostics-csv"))
             throw new ArgumentException("--diagnostics-kind は --diagnostics-csv と併用してください");
+    }
+
+    internal static string AllowedFor(string command, string subCommand = null) => command switch
+    {
+        "convert" => Conversion + FileOptions,
+        "convert-text" => TextConversion + " text text-base64",
+        "scan" => ScanOptions,
+        "validate-map" => ProfileOpts + " " + Map + " search diagnostics-csv diagnostics-kind excel-safe no-excel-safe strict no-strict",
+        "filter-map" => ProfileOpts + " " + Map + " input-encoding source-range target-range include-common no-include-common sort output output-header output-no-header report excel-safe no-excel-safe dry-run",
+        "merge-map" => ProfileOpts + " base base-header base-no-header override override-header override-no-header output output-header output-no-header on-conflict sort dry-run exclude-self-ref keep-self-ref show-excluded-self-ref hide-excluded-self-ref resolve-chains no-resolve-chains",
+        "diff-map" => ProfileOpts + " old old-header old-no-header new new-header new-no-header output format excel-safe no-excel-safe exclude-self-ref keep-self-ref show-excluded-self-ref hide-excluded-self-ref resolve-chains no-resolve-chains",
+        "inspect-char" => ProfileOpts + " " + Map + " " + Target + " char codepoint",
+        "export-charset" => "charset output",
+        "export-map" => "output",
+        "completion" => "output",
+        "profile" => subCommand switch
+        {
+            "init" => "output minimal overwrite no-overwrite",
+            "validate" => "profile",
+            "show" => ProfileOpts + " minimal",
+            _ => "output minimal overwrite no-overwrite profile no-profile"
+        },
+        "version" or "help" => "",
+        _ => throw new ArgumentException("不明なコマンド。help を参照")
+    };
+
+    internal static string[] CompletionCommands() => new[]
+    {
+        "convert", "convert-text", "scan", "validate-map", "filter-map",
+        "merge-map", "diff-map", "inspect-char", "export-map", "export-charset",
+        "profile", "completion", "version", "help"
+    };
+
+    internal static string[] CompletionOptions(string command)
+    {
+        var opts = (AllowedFor(command) + " quiet summary verbose help")
+            .Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(x => x, StringComparer.Ordinal)
+            .Select(x => "--" + x)
+            .ToArray();
+        return opts;
     }
 
     public void LoadProfiles(string baseDirectory = null)

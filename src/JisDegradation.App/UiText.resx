@@ -158,4 +158,5 @@
   <data name="DefaultProfileError" xml:space="preserve"><value>既定プロファイル読込エラー（組み込み既定値で起動しました）</value></data>
   <data name="ConfirmSaveDefaultProfile" xml:space="preserve"><value>EXE と同階層に既定プロファイル (JisDegradation.profile.json) を保存します。次回から GUI・CLI とも自動で読み込まれます（共有フォルダーでは他利用者にも影響します）。続行しますか？</value></data>
   <data name="ReleaseUrl" xml:space="preserve"><value>https://github.com/ShutenOishi/jis-degradation/releases</value></data>
+  <data name="RetryFailed" xml:space="preserve"><value>失敗分を再試行</value></data>
 </root>

@@ -99,7 +99,7 @@ function Invoke-Generated([string]$Program, [string]$Parameters) {
 }
 
 function Test-BrokenPipe([string]$Exe) {
-    $start = [Diagnostics.ProcessStartInfo]::new($Exe, 'convert --input cancel-me.txt --quiet')
+    $start = [Diagnostics.ProcessStartInfo]::new($Exe, 'convert --input cancel-me.txt --output - --quiet')
     $start.WorkingDirectory = $root
     $start.UseShellExecute = $false
     $start.CreateNoWindow = $true

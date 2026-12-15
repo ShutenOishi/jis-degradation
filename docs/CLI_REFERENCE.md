@@ -20,9 +20,9 @@ $exe = '.\JisDegradation.Cli.exe'
 
 ## 入出力
 
-- `convert` は `--input`（反復可）または `--input-dir`、保存は `--output`（単一）、`--output-dir`（複数可）または `--overwrite`。単一入力で省略または `-` なら stdin / stdout。バイト入力は `--input-encoding utf8|utf8-bom|cp932`、既定 utf8。必ず元データに合わせる。
-- `convert-text (--text TEXT | --text-base64 BASE64)` は引数文字列を変換し stdout または `--output` へ出す。機密データは引数に入れない。
-- `scan [--text TEXT | --input FILE ... | --input-dir DIR] [--fail-on-changes]` は出力ファイルを一切作成せずに縮退対象・代替対象・エラー件数を事前チェックする（`--fail-on-changes` で 1 件以上の変更・代替検出時に終了コード `1`）。`--profile` / `--no-profile` / `--jobs` / `--log` / `--csv-log` / `--pdf` に対応。
+- `convert` は `--input`（反復可）・`--input-dir`・`--rerun-failed JSON`（A4 `--summary-json` の失敗ファイルのみ再実行）を入力とし、保存は `--output`（単一）・`--output-dir`（複数可）・`--overwrite` のいずれか。**【破壊的変更】ファイル／フォルダー指定時は出力先（`--output` / `--output-dir` / `--overwrite`）の明示が必須**（未指定は終了コード `2`）。標準入力（`--input` 省略または `--input -`）時のみ出力先省略で stdout となる。バイト入力は `--input-encoding utf8|utf8-bom|cp932`、既定 utf8。必ず元データに合わせる。
+- `convert-text (--text TEXT | --text-base64 BASE64)` は引数文字列を変換し stdout または `--output` へ出す。機密データは引数に入れない。**【破壊的変更】単一文字列変換に無関係な `--stream` / `--no-stream` / `--collision` / `--backup` / `--no-backup` は終了コード `2` で拒否する**（許可されるのは `--profile` / `--no-profile` / `--map*` / `--charset` / `--output-encoding` / `--output` / `--on-unmappable` / `--replacement` / `--log` / `--csv-log` / `--pdf*` / `--summary-json` / `--details` / `--anonymous` / `--excel-safe` / `--dry-run` / `--warnings-as-success` / `--quiet` / `--summary` / `--verbose`）。
+- `scan [--text TEXT | --text-base64 BASE64 | --input FILE ... | --input-dir DIR | --rerun-failed JSON] [--fail-on-changes] [--suggest-map-csv CSV]` は出力ファイルを一切作成せずに縮退対象・代替対象・エラー件数を事前チェックする（`--fail-on-changes` で 1 件以上の変更・代替検出時に終了コード `1`、`--suggest-map-csv` で未登録の代替・削除・中断対象文字を `source,target` 雛形 CSV として出力）。`--profile` / `--no-profile` / `--jobs` / `--log` / `--csv-log` / `--pdf` / `--summary-json` に対応。GitHub Actions 向けテンプレートは [docs/ci/jis-degradation-scan.yml](ci/jis-degradation-scan.yml) を参照。
 - `convert --input - --output -` は標準入力から標準出力へ変換し、進捗・診断・サマリーは標準エラーへ分離する。既定では入力不正・`abort` 時の部分出力を防ぐため一時スプール経由で原子性を保ち、`--stream` / `--no-stream` 指定時は一時ファイルなしで直接 `stdout` へ逐次ストリーミング出力する（パイプ切断時は即座に終了コード `6` で停止）。
 - フォルダは既定で直下の *.txt と *.csv。ファイル名に対し `--pattern` と `--exclude` を複数指定可能（* は0個以上、? は1個のスカラー。大文字小文字を区別しない）。`--recursive` で下位を含め、`--flatten` で階層を除く。明示したマップ、ログ、レポート、出力フォルダ、.bak、一時ファイル、リンクは探索対象外。入力重複、出力同士の衝突や自己参照は事前エラー。`--list` で予定を stderr へ表示し終了。`--continue-on-error` で実行中の個別失敗後も続行。
 - `--jobs N`（`1..64`、既定 `1`）は複数ファイル変換の最大並列数を指定する（単一ファイル内チャンク並列は行わない）。`N >= 2` では入力ファイル単位で並列処理しつつ、メインスレッド側で入力インデックス順に確定出力するため、出力ファイル・TXT/CSV/詳細ログ・PDF レポート・`--verbose`（先頭 500 件）・サマリー・終了コードは `--jobs 1` と決定論的に一致する。混在エラー時は `--continue-on-error` 指定なら全ファイルを処理して終了コード `7`、未指定なら最初の失敗を検知した時点で新規ファイルの投入を止め、実行中ファイルの完了後に実行済み分をインデックス順でログへ記録して終了コード `7` を返す（先に確定済みのファイルはファイル単位の安全性不変条件どおりディスクに残る）。
@@ -61,3 +61,7 @@ $exe = '.\JisDegradation.Cli.exe'
 |99|予期しないエラー|
 
 事前エラーは検出時に終了。実行時は個別失敗を警告より優先し、PDF 失敗は 0/1 を 8 に変更する。ログ保存など外側の例外・キャンセルはその時点のエラーを返す。先に確定したファイルは戻さない。
+
+## シェル補完（completion）
+
+- `completion powershell|bash|zsh [--output FILE]` は `Arguments` 定義からサブコマンドとオプション候補の補完スクリプトを生成し、標準出力または `--output FILE` へ出力する（両 CLI 同一仕様）。

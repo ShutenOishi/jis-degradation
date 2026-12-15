@@ -1,0 +1,50 @@
+# GitHub Actions template: Shift_JIS / JIS X 0213 pre-check with `scan --fail-on-changes`
+# Copy this file to `.github/workflows/jis-degradation-scan.yml` in your repository.
+name: JIS Degradation Scan
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  scan:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download JisDegradation CLI
+        env:
+          VERSION: "0.5.0"
+        run: |
+          $zip = "jis-degradation-$env:VERSION-cli-win-x64.zip"
+          $base = "https://github.com/ShutenOishi/jis-degradation/releases/download/v$env:VERSION"
+          Invoke-WebRequest -Uri "$base/$zip" -OutFile $zip
+          Invoke-WebRequest -Uri "$base/SHA256SUMS.txt" -OutFile "SHA256SUMS.txt"
+          $expected = (Select-String -Path "SHA256SUMS.txt" -Pattern ([regex]::Escape($zip))).Line.Split(' ', [System.StringSplitOptions]::RemoveEmptyEntries)[0]
+          $actual = (Get-FileHash $zip -Algorithm SHA256).Hash
+          if ($actual -ne $expected) { throw "SHA-256 mismatch for $zip" }
+          Expand-Archive -Path $zip -DestinationPath ".jis-cli" -Force
+
+      - name: Run scan --fail-on-changes
+        id: scan
+        run: |
+          & ".\.jis-cli\JisDegradation.Cli.exe" scan `
+            --input-dir "src" `
+            --recursive `
+            --pattern "*.txt" --pattern "*.csv" `
+            --charset jis0213 `
+            --output-encoding cp932 `
+            --fail-on-changes `
+            --summary-json "scan-summary.json" `
+            --suggest-map-csv "scan-suggest-map.csv"
+
+      - name: Upload scan report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jis-degradation-scan-report
+          path: |
+            scan-summary.json
+            scan-suggest-map.csv
+          if-no-files-found: ignore

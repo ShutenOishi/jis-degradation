@@ -70,10 +70,11 @@ internal sealed class Arguments
         string raw=Get("diagnostics-kind");
         if(raw==null)return null;
         var set=new HashSet<MapDiagnosticKind>();
+        bool all=false;
         foreach(string part in raw.Split(new[]{',',';'},StringSplitOptions.RemoveEmptyEntries))
         {
             string k=part.Trim().ToLowerInvariant();
-            if(k=="all")return null;
+            if(k=="all"){all=true;continue;}
             set.Add(k switch
             {
                 "error"=>MapDiagnosticKind.Error,
@@ -86,6 +87,7 @@ internal sealed class Arguments
                 _=>throw new ArgumentException("診断種別の指定が不正です: "+part)
             });
         }
+        if(all)return null;
         if(set.Count==0)throw new ArgumentException("診断種別の指定が不正です");
         return set;
     }

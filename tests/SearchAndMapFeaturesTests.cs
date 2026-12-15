@@ -325,4 +325,37 @@ public sealed class SearchAndMapFeaturesTests
         Assert.Equal("乙", exclOffResolve.Map.Entries["甲"]);
         Assert.Equal("乙", exclOffResolve.Map.Entries["乙"]);
     }
+
+    [Fact]
+    public void DiagnosticsKindValidatesAllTokensEvenWithAll()
+    {
+        var allFirst = Run(new[] { "validate-map", "--map", "builtin", "--diagnostics-kind", "all,bogus" });
+        Assert.Equal(2, allFirst.Code);
+        Assert.Contains("bogus", allFirst.Error);
+
+        var bogusFirst = Run(new[] { "validate-map", "--map", "builtin", "--diagnostics-kind", "bogus,all" });
+        Assert.Equal(2, bogusFirst.Code);
+        Assert.Contains("bogus", bogusFirst.Error);
+
+        using var dir = new TempDir();
+        string mapPath = dir.File("diag_all_chain.csv", "縮退元,縮退先\r\n甲,甲\r\n乙,丙\r\n丙,丁\r\n");
+        string csvPath = Path.Combine(dir.Path, "diag_all_chain_out.csv");
+        var validCombo = Run(new[] { "validate-map", "--map", mapPath, "--diagnostics-csv", csvPath, "--diagnostics-kind", "all,chain" });
+        Assert.Equal(0, validCombo.Code);
+        string csv = File.ReadAllText(csvPath, Encoding.UTF8);
+        Assert.Contains("自己参照", csv);
+        Assert.Contains("連鎖", csv);
+    }
+
+    [Fact]
+    public void InspectCharShowsAttributesEvenWithInvalidMapPath()
+    {
+        // 空白パス（BatchPlanner.Safe が ArgumentException を投げるケース）でも文字属性と読込エラーを表示する
+        var blankPath = Run(new[] { "inspect-char", "--char", "髙", "--map", "   " });
+        Assert.Equal(0, blankPath.Code);
+        Assert.Contains("U+9AD9", blankPath.Output);
+        Assert.Contains("マップ 読込エラー", blankPath.Output);
+        Assert.Contains("候補出力可", blankPath.Output);
+        Assert.Equal("", blankPath.Error);
+    }
 }

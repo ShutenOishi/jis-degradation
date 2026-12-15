@@ -250,6 +250,8 @@ JisDegradation.exe でもまったく同じ引数・挙動で使えます。
     --output-encoding utf8-bom | utf8 | cp932
     --charset         jis0213 | jis0208 | unicode
     --map             builtin | <CSVパス>  （--map-header / --map-no-header）
+    --exclude-self-ref / --keep-self-ref      （自己参照除外。既定 ON）
+    --resolve-chains / --no-resolve-chains    （非循環連鎖解決。既定 ON）
     --on-unmappable   replace | abort | remove
     --replacement     〓  （replace 時の代替文字）
     --collision       fail | skip | replace  （別出力の既存ファイル衝突時）
@@ -267,9 +269,12 @@ JisDegradation.exe でもまったく同じ引数・挙動で使えます。
   [内蔵サンプルマップを CSV として書き出す（自作マップの雛形に利用）]
     .\JisDegradation.Cli.exe export-map --output map.csv
 
-  [外部マップ CSV を検証し、登録内容を検索する]
+  [外部マップ CSV を検証・検索し、診断一覧を CSV 出力する]
     .\JisDegradation.Cli.exe validate-map --map map.csv --map-header --search "髙"
-    （※ ヘッダーなし CSV は --map-no-header を指定します）
+    .\JisDegradation.Cli.exe validate-map --map map.csv --diagnostics-csv diag.csv --diagnostics-kind all
+    （※ ヘッダーなし CSV は --map-no-header を指定します。--diagnostics-kind は
+       all または error,self-ref,chain,cycle,cycle-entry,duplicate,outside-0213
+       をカンマ区切りで指定できます）
 
 5. マップの絞り込み・並べ替え（filter-map）
 ------------------------------------------------------------------------------

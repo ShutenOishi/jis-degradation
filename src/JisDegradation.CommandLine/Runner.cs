@@ -219,7 +219,7 @@ version | --version | help | --help    [--quiet | --verbose]
                 map=result.Map;
                 if(map==null)mapFailed=true;
             }
-            catch(Exception e) when(e is IOException||e is UnauthorizedAccessException)
+            catch(Exception e) when(e is IOException||e is UnauthorizedAccessException||e is ArgumentException||e is NotSupportedException)
             {
                 mapFailed=true;
             }

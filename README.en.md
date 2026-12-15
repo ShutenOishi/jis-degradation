@@ -2,7 +2,7 @@
 
 [Download v0.2.3](https://github.com/ShutenOishi/jis-degradation/releases/tag/v0.2.3) · [User Guide (HowToUse.en.txt)](HowToUse.en.txt) · [日本語](README.md)
 
-Convert Unicode text with a one-pass mapping, then check the requested repertoire and encoding independently. The built-in map is **a synthetic example** with just three pairs (髙→高, 﨑→崎, 𠮷→吉). Supply your own validated CSV for production. No network service is required.
+Convert Unicode text with a one-pass mapping (self-references are excluded and non-cyclic chains are statically flattened on map load by default; use `--keep-self-ref` / `--no-resolve-chains` for legacy behavior, and cycles fail validation with exit code 3), then check the requested repertoire and encoding independently. The built-in map is **a synthetic example** with just three pairs (髙→高, 﨑→崎, 𠮷→吉). Supply your own validated CSV for production. No network service is required.
 
 - For interactive use on x64 Windows, open JisDegradation.exe from the Windows ZIP. This Japanese Forms UI and its compatibility CLI require .NET Framework 4.8 or later.
 - For batch processing, choose JisDegradation.Cli.exe or the cli-win-x64 ZIP. It is a self-contained Native AOT executable (no .NET runtime required). Both command lines accept the same options.

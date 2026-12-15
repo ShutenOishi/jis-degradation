@@ -88,9 +88,12 @@
   <data name="External" xml:space="preserve"><value>外部マップを使用</value></data>
   <data name="MapFile" xml:space="preserve"><value>マップ CSV</value></data>
   <data name="Header" xml:space="preserve"><value>ヘッダーあり</value></data>
+  <data name="ExcludeSelfRef" xml:space="preserve"><value>自己参照を除外する</value></data>
+  <data name="ResolveChains" xml:space="preserve"><value>非循環連鎖を解決する</value></data>
   <data name="Search" xml:space="preserve"><value>検索文字（任意）</value></data>
   <data name="Validate" xml:space="preserve"><value>検証・検索(&amp;R)</value></data>
   <data name="Export" xml:space="preserve"><value>内蔵 CSV を書き出す(&amp;S)</value></data>
+  <data name="ExportDiagnostics" xml:space="preserve"><value>診断一覧を出力(&amp;D)</value></data>
   <data name="MapFilterSourceRange" xml:space="preserve"><value>縮退元範囲（入力側）</value></data>
   <data name="MapFilterTargetRange" xml:space="preserve"><value>縮退先範囲（出力側）</value></data>
   <data name="MapFilterIncludeCommon" xml:space="preserve"><value>JIS 範囲に共通許容（ASCII・半角カナ等）を含める(&amp;A)</value></data>
@@ -100,7 +103,7 @@
   <data name="FilterExport" xml:space="preserve"><value>絞り込み CSV を書き出す(&amp;F)</value></data>
   <data name="MapFilterTarget" xml:space="preserve"><value>マップ絞り込み</value></data>
   <data name="MapInfo" xml:space="preserve"><value>マップ情報・検証結果</value></data>
-  <data name="InspectHelp" xml:space="preserve"><value>1 文字、または U+20BB7 のようなコードポイントを指定します。JIS 複合文字にも対応します。</value></data>
+  <data name="InspectHelp" xml:space="preserve"><value>1〜8 文字、または U+20BB7 のようなコードポイント列を指定します。JIS 複合文字・IVS・絵文字等にも対応します。</value></data>
   <data name="Query" xml:space="preserve"><value>調べる文字</value></data>
   <data name="Codepoint" xml:space="preserve"><value>コードポイントで入力</value></data>
   <data name="Inspect" xml:space="preserve"><value>調べる(&amp;R)</value></data>

@@ -33,6 +33,8 @@ namespace JisDegradation.App
             args.Add("--map");
             args.Add(external.Checked ? RequiredPath(mapFile) : "builtin");
             if (external.Checked) args.Add(header.Checked ? "--map-header" : "--map-no-header");
+            if (!excludeSelfRef.Checked) args.Add("--keep-self-ref");
+            if (!resolveChains.Checked) args.Add("--no-resolve-chains");
         }
 
         // The preview and the worker always receive the same vector. Shell-specific
@@ -132,6 +134,17 @@ namespace JisDegradation.App
             Run(args.ToArray(), mapInfo);
         }
 
+        private void ExportMapDiagnostics()
+        {
+            string path = SaveAs(".csv");
+            if (path == null) return;
+            var args = new List<string> { "validate-map" };
+            AddMap(args);
+            args.AddRange(new[] { "--diagnostics-csv", path });
+            if (excel.Checked) args.Add("--excel-safe");
+            Run(args.ToArray(), mapInfo);
+        }
+
         private void ExportMap()
         {
             string path = SaveAs(".csv");
@@ -156,10 +169,22 @@ namespace JisDegradation.App
 
         private void Inspect()
         {
+            character.Clear();
+            string inputQuery = codepoint.Checked ? query.Text.Trim() : query.Text;
             var args = new List<string> { "inspect-char", codepoint.Checked ? "--codepoint" : "--char",
-                query.Text, "--charset", set.Text, "--output-encoding", output.Text };
-            AddMap(args);
-            Run(args.ToArray(), character);
+                inputQuery, "--charset", set.Text, "--output-encoding", output.Text };
+            if (external.Checked && string.IsNullOrWhiteSpace(mapFile.Text))
+            {
+                // 外部マップ未指定でも文字属性自体は表示する（U6=A）
+                args.AddRange(new[] { "--map", Path.Combine(Path.GetTempPath(), "jis-unset-map-" + Guid.NewGuid().ToString("N") + ".csv") });
+                if (!excludeSelfRef.Checked) args.Add("--keep-self-ref");
+                if (!resolveChains.Checked) args.Add("--no-resolve-chains");
+            }
+            else
+            {
+                AddMap(args);
+            }
+            Run(args.ToArray(), character, appendStderrOnSuccess: false, updateResults: false);
         }
 
         private static TextEncoding EncodingOf(string id) => id == "utf8" ? TextEncoding.Utf8 :
@@ -223,7 +248,7 @@ namespace JisDegradation.App
         private static string LinesForDisplay(string text) => text.Replace("\0", "\\u0000")
             .Replace("\r\n", "\n").Replace('\r', '\n').Replace("\n", "\r\n");
 
-        private void Run(string[] args, TextBox view)
+        private void Run(string[] args, TextBox view, bool appendStderrOnSuccess = true, bool updateResults = true)
         {
             TextEncoding encoding = EncodingOf(output.Text);
             bool toText = view == converted;
@@ -245,11 +270,12 @@ namespace JisDegradation.App
                 }
                 else if (!toText)
                 {
-                    value = LinesForDisplay(Encoding.UTF8.GetString(data).TrimStart('\uFEFF')) + details;
+                    string stdoutText = LinesForDisplay(Encoding.UTF8.GetString(data).TrimStart('\uFEFF'));
+                    value = (appendStderrOnSuccess || code != 0) ? stdoutText + details : stdoutText;
                 }
                 return () =>
                 {
-                    results.Text = details;
+                    if (updateResults) results.Text = details;
                     view.Text = value;
                     if (toText && (code == 0 || code == 1)) outputBytes = data;
                     state.Text = S("Exit") + code + (code == 0 ? "  " + S("Done") : "  " + S("CheckResults"));

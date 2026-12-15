@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -25,14 +27,18 @@ convert-text --text TEXT [--output FILE]
 変換共通
   [--charset jis0213|jis0208|unicode] [--output-encoding utf8-bom|utf8|cp932]
   [--map builtin|CSV] [--map-header|--map-no-header] 内蔵はサンプル、外部は既定ヘッダーあり
+  [--exclude-self-ref|--keep-self-ref] [--resolve-chains|--no-resolve-chains] 既定は自己参照除外・非循環連鎖解決
   [--on-unmappable replace|abort|remove] [--replacement 〓] [--dry-run]
   [--collision fail|skip|replace] [--backup|--no-backup] [--warnings-as-success]
   [--log TXT] [--csv-log CSV] [--details] [--excel-safe] [--anonymous] [--pdf PDF] [--pdf-limit 500]
-validate-map --map builtin|CSV [--map-header|--map-no-header] [--search TEXT]
+validate-map --map builtin|CSV [--map-header|--map-no-header] [--exclude-self-ref|--keep-self-ref]
+  [--resolve-chains|--no-resolve-chains] [--search TEXT] [--diagnostics-csv CSV] [--diagnostics-kind KIND] [--excel-safe]
 filter-map [--source-range unicode|jis0213|jis0208|cp932] [--target-range unicode|jis0213|jis0208|cp932]
   [--include-common] [--sort preserve|conversion] [--input-encoding cp932|utf8|utf8-bom] [--map builtin|CSV] [--map-header|--map-no-header]
+  [--exclude-self-ref|--keep-self-ref] [--resolve-chains|--no-resolve-chains]
   [--output FILE] [--output-header|--output-no-header] [--report CSV] [--excel-safe] [--dry-run]
-inspect-char (--char TEXT | --codepoint U+20BB7) [--map CSV] [--charset SET] [--output-encoding ENC]
+inspect-char (--char TEXT | --codepoint U+20BB7) [--map CSV] [--map-header|--map-no-header]
+  [--exclude-self-ref|--keep-self-ref] [--resolve-chains|--no-resolve-chains] [--charset SET] [--output-encoding ENC]
 export-map --output FILE
 export-charset --charset jis0208|jis0213|unicode|一覧名|all --output FILE_OR_DIR
 version | --version | help | --help    [--quiet | --verbose]
@@ -78,8 +84,13 @@ version | --version | help | --help    [--quiet | --verbose]
                     return 0;
                 case "filter-map":
                     return FilterMap(a,error,cancel);
+                case "inspect-char":
+                    return InspectChar(a,Print,cancel);
+                case "validate-map":
+                    return ValidateMap(a,Print,error,cancel);
             }
             string mapping=a.Get("map","builtin");
+            var mapOptions=a.MapLoadOptions();
             DegradationMap map;
             if(mapping=="builtin")map=DegradationMap.Builtin;
             else
@@ -88,37 +99,14 @@ version | --version | help | --help    [--quiet | --verbose]
                 try {bytes=File.ReadAllBytes(BatchPlanner.Safe(mapping));}
                 catch(Exception e) when(e is IOException||e is UnauthorizedAccessException)
                 {error.WriteLine("マップ読込失敗");return 3;}
-                var result=DegradationMap.Validate(bytes,!a.Has("map-no-header"));
+                var result=DegradationMap.Validate(bytes,!a.Has("map-no-header"),mapOptions);
                 if(!a.Has("quiet"))foreach(string warning in result.Warnings)error.WriteLine(warning);
                 foreach(string fault in result.Errors)error.WriteLine(fault);
                 if(result.Map==null)return 3;
                 map=result.Map;
             }
-            string desc=map.Version+" "+map.Entries.Count+"件 SHA-256 "+map.Sha256;
-            if(a.Command=="validate-map")
-            {
-                Print(desc);
-                foreach(var pair in map.OrderedEntries)
-                {
-                    cancel.ThrowIfCancellationRequested();
-                    if(!a.Has("search")||pair.Key.Contains(a.Get("search"))||pair.Value.Contains(a.Get("search")))
-                        Print(Display(pair.Key)+" "+Points(pair.Key)+" → "+Display(pair.Value)+" "+Points(pair.Value));
-                }
-                return 0;
-            }
+            string desc=FormatMapDesc(map,mapping=="builtin"?DegradationMap.Builtin.Version:map.Version);
             if(!a.Has("quiet"))error.WriteLine(desc);
-            if(a.Command=="inspect-char")
-            {
-                if(a.Has("char")==a.Has("codepoint"))throw new ArgumentException("文字またはコードポイント列を指定");
-                string token=a.Get("char")??string.Concat(a.Need("codepoint").Split(new[]{' ',',',';'},StringSplitOptions.RemoveEmptyEntries)
-                    .Select(v=>char.ConvertFromUtf32(Convert.ToInt32(v.StartsWith("U+",StringComparison.OrdinalIgnoreCase)?v.Substring(2):v,16))));
-                if(!IsToken(token))throw new ArgumentException("1文字必要です");
-                Print(CharacterData.Inspect(token));
-                map.Entries.TryGetValue(token,out var to);
-                var opt=a.Options();
-                Print("マップ "+(to??"未登録")+" 候補出力可 "+CanOutput(to??token,opt.TargetCharacterSet,opt.OutputEncoding));
-                return 0;
-            }
             return new Conversion(a,map,input,output,error,cancel,progress).Run();
         }
         catch(Exception e)
@@ -127,6 +115,150 @@ version | --version | help | --help    [--quiet | --verbose]
             error.WriteLine(code+" "+(a?.Has("anonymous")==true && !(e is ConversionException)?e.GetType().Name:e.Message));
             return code;
         }
+    }
+
+    private static string FormatMapDesc(DegradationMap map,string version)
+    {
+        var sb=new StringBuilder();
+        sb.Append(version).Append(' ').Append(map.Entries.Count).Append("件 SHA-256 ").Append(map.Sha256);
+        if(map.ExcludedSelfReferenceCount>0 || map.ResolvedChainCount>0)
+        {
+            sb.Append(" (");
+            if(map.ExcludedSelfReferenceCount>0)
+                sb.Append("自己参照除外 ").Append(map.ExcludedSelfReferenceCount).Append("件");
+            if(map.ExcludedSelfReferenceCount>0 && map.ResolvedChainCount>0)
+                sb.Append(" / ");
+            if(map.ResolvedChainCount>0)
+                sb.Append("連鎖解決 ").Append(map.ResolvedChainCount).Append("件");
+            sb.Append(')');
+        }
+        return sb.ToString();
+    }
+
+    private static int ValidateMap(Arguments a,Action<string> print,TextWriter error,CancellationToken cancel)
+    {
+        string mapping=a.Get("map","builtin");
+        bool isBuiltin=mapping=="builtin";
+        var mapOptions=a.MapLoadOptions();
+        string diagPath=a.Get("diagnostics-csv");
+        var diagKinds=a.DiagnosticKinds();
+        if(diagPath!=null)
+        {
+            var reserved=new[]{a.ArgumentFile,isBuiltin?null:mapping}.Where(x=>x!=null).ToArray();
+            BatchPlanner.ValidateOutputPaths(new[]{diagPath},reserved);
+            if(File.Exists(BatchPlanner.Safe(diagPath)))throw new IOException("出力先が既に存在します");
+        }
+        byte[] bytes;
+        if(isBuiltin)bytes=DegradationMap.BuiltinBytes();
+        else
+        {
+            try {bytes=File.ReadAllBytes(BatchPlanner.Safe(mapping));}
+            catch(Exception e) when(e is IOException||e is UnauthorizedAccessException)
+            {error.WriteLine("マップ読込失敗");return 3;}
+        }
+        var result=DegradationMap.Validate(bytes,isBuiltin || !a.Has("map-no-header"),mapOptions);
+        if(diagPath!=null)
+        {
+            int written;
+            using(var save=new AtomicFile(diagPath))
+            {
+                written=result.WriteDiagnosticsCsv(save.Stream,diagKinds,a.Has("excel-safe"));
+                save.Commit(cancel);
+            }
+            if(!a.Has("quiet"))error.WriteLine("診断CSV "+written+"件保存 "+diagPath);
+        }
+        if(!a.Has("quiet"))foreach(string warning in result.Warnings)error.WriteLine(warning);
+        foreach(string fault in result.Errors)error.WriteLine(fault);
+        if(result.Map==null)return 3;
+        var map=result.Map;
+        string desc=FormatMapDesc(map,isBuiltin?DegradationMap.Builtin.Version:map.Version);
+        print(desc);
+        print(result.FormatDiagnosticSummary());
+        string q=a.Get("search");
+        int matches=0;
+        foreach(var pair in map.OrderedEntries)
+        {
+            cancel.ThrowIfCancellationRequested();
+            if(q==null || MatchesSearch(pair.Key,pair.Value,q))
+            {
+                print(Display(pair.Key)+" "+Points(pair.Key)+" → "+Display(pair.Value)+" "+Points(pair.Value));
+                matches++;
+            }
+        }
+        if(q!=null)print("検索 \""+q+"\" 一致 "+matches+"件");
+        return 0;
+    }
+
+    private static bool MatchesSearch(string key,string value,string query) =>
+        key.Contains(query) || value.Contains(query) ||
+        Points(key).IndexOf(query,StringComparison.OrdinalIgnoreCase)>=0 ||
+        Points(value).IndexOf(query,StringComparison.OrdinalIgnoreCase)>=0;
+
+    private static int InspectChar(Arguments a,Action<string> print,CancellationToken cancel)
+    {
+        cancel.ThrowIfCancellationRequested();
+        if(a.Has("char")==a.Has("codepoint"))throw new ArgumentException("文字またはコードポイント列を指定");
+        string token=a.Has("char") ? a.Get("char") : ParseCodepoints(a.Need("codepoint"));
+        int scalarCount=CountScalars(token);
+        if(scalarCount<1 || scalarCount>MaxSourceScalars)
+            throw new ArgumentException("1〜"+MaxSourceScalars+"文字（Unicodeスカラー）を指定してください");
+        var opt=a.Options();
+        print(CharacterData.InspectSequence(token));
+
+        string mapping=a.Get("map","builtin");
+        var mapOptions=a.MapLoadOptions();
+        DegradationMap map=null;
+        bool mapFailed=false;
+        if(mapping=="builtin") map=DegradationMap.Builtin;
+        else
+        {
+            try
+            {
+                byte[] bytes=File.ReadAllBytes(BatchPlanner.Safe(mapping));
+                var result=DegradationMap.Validate(bytes,!a.Has("map-no-header"),mapOptions);
+                map=result.Map;
+                if(map==null)mapFailed=true;
+            }
+            catch(Exception e) when(e is IOException||e is UnauthorizedAccessException)
+            {
+                mapFailed=true;
+            }
+        }
+        if(mapFailed)
+        {
+            bool canOut=CanOutputCandidate(token,opt.TargetCharacterSet,opt.OutputEncoding);
+            print("マップ 読込エラー（マップタブまたは validate-map で詳細を確認） 候補出力可 "+canOut);
+            return 0;
+        }
+        map.Entries.TryGetValue(token,out var to);
+        string mapLabel;
+        if(to!=null && map.ChainPaths.TryGetValue(token,out var chainPath))
+            mapLabel=to+" (連鎖解決: "+chainPath+")";
+        else
+            mapLabel=to??"未登録";
+        bool ok=CanOutputCandidate(to??token,opt.TargetCharacterSet,opt.OutputEncoding);
+        print("マップ "+mapLabel+" 候補出力可 "+ok);
+        return 0;
+    }
+
+    private static string ParseCodepoints(string raw)
+    {
+        var parts=raw.Split(new[]{' ',',',';'},StringSplitOptions.RemoveEmptyEntries);
+        if(parts.Length==0)throw new ArgumentException("コードポイントを指定してください");
+        var sb=new StringBuilder();
+        foreach(string part in parts)
+        {
+            string hex=part.Trim();
+            if(hex.StartsWith("U+",StringComparison.OrdinalIgnoreCase) ||
+               hex.StartsWith("0x",StringComparison.OrdinalIgnoreCase))
+                hex=hex.Substring(2);
+            if(hex.Length==0 || !int.TryParse(hex,NumberStyles.AllowHexSpecifier,CultureInfo.InvariantCulture,out int cp))
+                throw new ArgumentException("コードポイントが不正です: "+part);
+            if(cp<0 || cp>0x10FFFF || (cp>=0xD800 && cp<=0xDFFF))
+                throw new ArgumentException("有効な Unicode スカラー範囲外です（0x0000〜0x10FFFF、サロゲート不可）: "+part);
+            sb.Append(char.ConvertFromUtf32(cp));
+        }
+        return sb.ToString();
     }
 
     private static int FilterMap(Arguments a,TextWriter error,CancellationToken cancel)
@@ -138,7 +270,9 @@ version | --version | help | --help    [--quiet | --verbose]
             TargetRange=a.Has("target-range") ? Arguments.RangeOf(a.Get("target-range")) : MapTokenRange.Unicode,
             IncludeCommonInSource=a.Has("include-common"),
             IncludeCommonInTarget=a.Has("include-common"),
-            SortOrder=a.Has("sort") ? Arguments.SortOf(a.Get("sort")) : MapSortOrder.Preserve
+            SortOrder=a.Has("sort") ? Arguments.SortOf(a.Get("sort")) : MapSortOrder.Preserve,
+            ExcludeSelfReferences=!a.Has("keep-self-ref"),
+            ResolveChains=!a.Has("no-resolve-chains")
         };
         if(a.Has("source-range")) options.SourceRange=Arguments.RangeOf(a.Get("source-range"));
         else if(a.Has("input-encoding")) options.InputEncoding=Arguments.EncodingOf(a.Get("input-encoding"));
@@ -176,8 +310,12 @@ version | --version | help | --help    [--quiet | --verbose]
             if(!a.Has("quiet"))
             {
                 string srcVersion=isBuiltin ? DegradationMap.Builtin.Version : result.SourceMap.Version;
-                string dupNote=result.DuplicateCount>0 ? " (重複集約 "+result.DuplicateCount+"件)" : "";
-                error.WriteLine("入力 "+srcVersion+" "+result.SourceEntryCount+"件"+dupNote+" SHA-256 "+result.SourceMap.Sha256);
+                var notes=new List<string>();
+                if(result.DuplicateCount>0)notes.Add("重複集約 "+result.DuplicateCount+"件");
+                if(result.ExcludedSelfReferenceCount>0)notes.Add("自己参照除外 "+result.ExcludedSelfReferenceCount+"件");
+                if(result.ResolvedChainCount>0)notes.Add("連鎖解決 "+result.ResolvedChainCount+"件");
+                string note=notes.Count>0 ? " ("+string.Join(" / ",notes)+")" : "";
+                error.WriteLine("入力 "+srcVersion+" "+result.SourceEntryCount+"件"+note+" SHA-256 "+result.SourceMap.Sha256);
             }
             if(a.Has("verbose"))
             {

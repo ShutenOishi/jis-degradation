@@ -13,9 +13,9 @@ namespace JisDegradation.Tests;
 public sealed class CoreConversionTests
 {
     static byte[] Csv(string body) => Encoding.UTF8.GetBytes("\uFEFF" + body);
-    static DegradationMap Map(string body)
+    static DegradationMap Map(string body, MapLoadOptions options = null)
     {
-        var r = DegradationMap.Validate(Csv(body), false);
+        var r = DegradationMap.Validate(Csv(body), false, options);
         Assert.Empty(r.Errors);
         return r.Map;
     }
@@ -77,9 +77,9 @@ public sealed class CoreConversionTests
     [Fact]
     public void CyclesChainsAndIdentityAreAppliedOnceEvenInUnicode()
     {
-        var r = DegradationMap.Validate(Csv("髙,高\n高,崎\n崎,高\n吉,吉"), false);
+        var r = DegradationMap.Validate(Csv("髙,高\n高,崎\n崎,高\n吉,吉"), false, new MapLoadOptions { ExcludeSelfReferences = false, ResolveChains = false });
         Assert.Empty(r.Errors);
-        foreach (string warning in new[] { "自己参照", "連鎖", "循環" })
+        foreach (string warning in new[] { "自己参照", "循環合流", "循環" })
             Assert.Contains(r.Warnings, w => w.Contains(warning));
         var result = new DegradationEngine(r.Map).Convert("髙高崎吉😀", new DegradationOptions { TargetCharacterSet = CharacterSet.Unicode });
         Assert.Equal("高崎高吉😀", result.OutputText);
@@ -93,7 +93,7 @@ public sealed class CoreConversionTests
     {
         const string input = "か゚かき゚";
         var options = new DegradationOptions();
-        var whole = new DegradationEngine(Map("か,蚊\nか゚,可\n゚,丸\nき,木\n可,蚊")).Convert(input, options);
+        var whole = new DegradationEngine(Map("か,蚊\nか゚,可\n゚,丸\nき,木\n可,蚊", new MapLoadOptions { ResolveChains = false })).Convert(input, options);
         Assert.Equal("可蚊き゚", whole.OutputText);
         Assert.Equal(3, whole.Statistics.Tokens);
         Assert.Equal(5, whole.Statistics.Scalars);
@@ -118,7 +118,7 @@ public sealed class CoreConversionTests
     [InlineData(UnmappableCharacterAction.Remove, "吉")]
     public void UnencodableMappedCandidateNeverFallsThrough(UnmappableCharacterAction action, string expected)
     {
-        var engine = new DegradationEngine(Map("高,𠂉\n𠂉,吉\n〓,下"));
+        var engine = new DegradationEngine(Map("高,𠂉\n𠂉,吉\n〓,下", new MapLoadOptions { ResolveChains = false }));
         var events = new List<DegradationEvent>();
         var result = engine.Convert("高𠂉", new DegradationOptions
         {
@@ -280,7 +280,7 @@ public sealed class CoreConversionTests
             "AB,乙",
             "ABC,丙",
             "𠮷\u3099,吉"
-        }));
+        }), new MapLoadOptions { ResolveChains = false });
         Assert.Equal(3, map.MaxSourceScalars);
 
         var engine = new DegradationEngine(map);

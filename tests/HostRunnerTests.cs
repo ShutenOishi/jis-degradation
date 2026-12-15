@@ -44,7 +44,8 @@ public class HostRunnerTests : IDisposable
     [InlineData("inspect-char", "--codepoint", "U+D800")]
     [InlineData("inspect-char", "--codepoint", "U+110000")]
     [InlineData("inspect-char", "--codepoint", "U+ZZZZ")]
-    [InlineData("inspect-char", "--char", "AB")]
+    [InlineData("inspect-char", "--char", "123456789")]
+    [InlineData("inspect-char", "--char", "")]
     public void BadArgumentsDoNotProduceData(params string[] args)
     {
         var result = Run(args);

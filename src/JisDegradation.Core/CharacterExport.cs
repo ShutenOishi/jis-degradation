@@ -105,6 +105,52 @@ namespace JisDegradation.Core
             });
         }
 
+        /// <summary>1〜8 スカラー（単一トークンまたは複数スカラー列）の符号・所属・構成スカラー詳細を日本語で表示する。</summary>
+        public static string InspectSequence(string text)
+        {
+            if (CharacterSetValidator.IsToken(text)) return Inspect(text);
+            int count = CharacterSetValidator.CountScalars(text);
+            if (count < 1 || count > CharacterSetValidator.MaxSourceScalars)
+                throw new ArgumentException("Unicode スカラー 1〜" + CharacterSetValidator.MaxSourceScalars + " 個を指定してください。", nameof(text));
+            string utf8 = BitConverter.ToString(Encoding.UTF8.GetBytes(text)).Replace('-', ' ');
+            var utf16Sb = new StringBuilder();
+            for (int i = 0; i < text.Length; i++)
+            {
+                if (i > 0) utf16Sb.Append(' ');
+                utf16Sb.Append(((int)text[i]).ToString("X4", Invariant));
+            }
+            bool cp932 = TextCodec.CanEncode932(text);
+            bool jis0208 = AllConstituentTokensMatch(text, CharacterSet.JisX0208, false);
+            bool jis0213 = AllConstituentTokensMatch(text, CharacterSet.JisX0213, false);
+            bool jis0213Common = AllTokensInSetOrCommon(text, CharacterSet.JisX0213);
+            var displaySb = new StringBuilder();
+            var scalars = new List<string>(count);
+            for (int i = 0; i < text.Length; )
+            {
+                int step = char.IsHighSurrogate(text[i]) ? 2 : 1;
+                string s = text.Substring(i, step);
+                scalars.Add(s);
+                int v = char.ConvertToUtf32(s, 0);
+                string cat = Properties.Lookup(v, out _);
+                bool hide = cat[0] == 'C' || cat[0] == 'Z';
+                displaySb.Append(hide ? "\\u{" + v.ToString("X4", Invariant) + "}" : s);
+                i += step;
+            }
+            var lines = new List<string>
+            {
+                displaySb.ToString() + " " + CharacterSetValidator.Points(text) + " (複数スカラー: " + count + "個)",
+                "UTF-8 " + utf8 + " / UTF-16 " + utf16Sb.ToString(),
+                "CP932 " + (cp932 ? "可" : "不可") + " / JIS X 0208 " + (jis0208 ? "○" : "×")
+                    + " / JIS X 0213 " + (jis0213 ? "○" : "×") + " / 共通許容込みJIS0213 " + (jis0213Common ? "○" : "×")
+            };
+            for (int i = 0; i < scalars.Count; i++)
+            {
+                lines.Add("[" + (i + 1) + "/" + scalars.Count + "]");
+                lines.Add(Inspect(scalars[i]));
+            }
+            return string.Join("\n", lines);
+        }
+
         private static bool Include(string table, Position pos)
         {
             switch (table)

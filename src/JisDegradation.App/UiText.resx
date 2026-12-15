@@ -129,5 +129,18 @@
   <data name="NullText" xml:space="preserve"><value>NUL を含むデータは「ファイル」タブで変換してください。</value></data>
   <data name="FontSize" xml:space="preserve"><value>文字サイズ（ポイント）</value></data>
   <data name="Keyboard" xml:space="preserve"><value>Ctrl + Tab でタブを切り替え、Tab で項目を移動します。処理中は Esc でキャンセルできます。</value></data>
+  <data name="HideExcludedSelfRef" xml:space="preserve"><value>除外自己参照の診断を抑止</value></data>
+  <data name="StrictValidate" xml:space="preserve"><value>警告もエラー扱い (--strict)</value></data>
+  <data name="DiagKind" xml:space="preserve"><value>診断出力の種別</value></data>
+  <data name="DiagCsv" xml:space="preserve"><value>診断一覧 CSV</value></data>
+  <data name="MapValidateTarget" xml:space="preserve"><value>マップ検証</value></data>
+  <data name="Jobs" xml:space="preserve"><value>並列実行数 (--jobs)</value></data>
+  <data name="SaveProfile" xml:space="preserve"><value>プロファイル保存(&amp;P)</value></data>
+  <data name="LoadProfile" xml:space="preserve"><value>プロファイル読込(&amp;L)</value></data>
+  <data name="ConfirmOverwriteProfile" xml:space="preserve"><value>既存のプロファイルファイルを上書きしますか？</value></data>
+  <data name="ConfirmApplyProfile" xml:space="preserve"><value>以下の設定変更を適用しますか？</value></data>
+  <data name="ProfileNoChanges" xml:space="preserve"><value>現在の設定から変更はありません。</value></data>
+  <data name="ProfileLoaded" xml:space="preserve"><value>プロファイルを適用しました</value></data>
+  <data name="ProfileSaved" xml:space="preserve"><value>プロファイルを保存しました</value></data>
   <data name="ReleaseUrl" xml:space="preserve"><value>https://github.com/ShutenOishi/jis-degradation/releases</value></data>
 </root>

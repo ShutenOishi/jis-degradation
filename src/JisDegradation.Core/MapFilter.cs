@@ -76,6 +76,9 @@ public sealed class MapFilterOptions
     /// <summary>非循環連鎖 (a → b, b → c ⇒ a → c) を静的平坦化するか。既定は true。</summary>
     public bool ResolveChains { get; set; } = true;
 
+    /// <summary>自己参照除外時に、除外された自己参照行の警告・診断を抑止するか。既定は false。</summary>
+    public bool SuppressExcludedSelfReferenceDiagnostics { get; set; }
+
     /// <summary>実際に適用される縮退元範囲。</summary>
     public MapTokenRange EffectiveSourceRange =>
         SourceRange ?? (InputEncoding == TextEncoding.Cp932 ? MapTokenRange.Cp932 : MapTokenRange.Unicode);
@@ -218,7 +221,8 @@ public sealed partial class DegradationMap
         var loadOptions = new MapLoadOptions
         {
             ExcludeSelfReferences = options.ExcludeSelfReferences,
-            ResolveChains = options.ResolveChains
+            ResolveChains = options.ResolveChains,
+            SuppressExcludedSelfReferenceDiagnostics = options.SuppressExcludedSelfReferenceDiagnostics
         };
         var validated = Validate(data, hasHeader, loadOptions);
         result.Warnings.AddRange(validated.Warnings);

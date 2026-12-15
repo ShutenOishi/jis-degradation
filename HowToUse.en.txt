@@ -176,19 +176,24 @@ Overview of GUI Tabs
 
   - Settings ("変換設定")
       Configure input/output encodings, target character set, unmappable
-      handling, overwrite/backup (backup is ON by default), collision policy
-      (Fail / Skip / Replace), TXT/CSV/detail logs, PDF report (default detail
-      limit: 500), path anonymization, Excel-safe CSV escaping, and on-screen
-      result verbosity.
+      handling, multi-file parallelism (--jobs 1-64, default 1),
+      overwrite/backup (backup is ON by default), collision policy (Fail /
+      Skip / Replace), TXT/CSV/detail logs, PDF report (default detail limit:
+      500), path anonymization, Excel-safe CSV escaping, and on-screen result
+      verbosity. You can also save/load conversion and map settings as a
+      versioned offline JSON profile (version: 1) with explicit overwrite
+      confirmation and a pre-apply diff preview.
 
   - Map ("マップ")
       Select the built-in sample or an external CSV, check "Exclude
       self-references" and "Resolve non-cyclic chains" (both ON by default),
+      plus optional "Suppress excluded self-ref diagnostics"
+      (--hide-excluded-self-ref) and "Treat warnings as errors" (--strict),
       then click Validate & Search ("検証・検索") to view entry count,
-      SHA-256, diagnostic summary, warnings, and filtered entries. Click
-      Export Diagnostics ("診断一覧を出力") to save all diagnostics
-      (self-references, chains, cycles, duplicates, etc.) as a UTF-8 BOM CSV,
-      or export the built-in CSV as a template.
+      SHA-256, diagnostic summary, warnings, and filtered entries. Choose a
+      diagnostic kind filter (matching CLI --diagnostics-kind) and click
+      Export Diagnostics ("診断一覧を出力") to save a UTF-8 BOM CSV, or
+      export the built-in CSV as a template.
       You can also derive a new map by setting Source Range (default: cp932),
       Target Range (default: unicode), optional "Include common allowed",
       Output Sort Order (preserve / conversion), and output path, then running
@@ -210,7 +215,8 @@ Overview of GUI Tabs
 
   - CLI Command ("CLI コマンド")
       Generates ready-to-run PowerShell or cmd.exe commands for Text, Files,
-      Folder, or Map Filtering, with Copy and Save (TXT / BAT / PS1). Special
+      Folder, Map Filtering, or Map Validation, with Copy and Save (TXT / BAT /
+      PS1). Special
       characters automatically use --packed (Base64), and commands over 7,800
       characters create a companion .args file with --args-file.
       * Encoding is not encryption. Inspect any third-party script or .args
@@ -260,7 +266,10 @@ Always specify a NEW (non-existing) path for --output, --log, --csv-log,
     --charset         jis0213 | jis0208 | unicode
     --map             builtin | <CSV path>  (--map-header / --map-no-header)
     --exclude-self-ref / --keep-self-ref      (exclude self-refs; ON by default)
+    --show-excluded-self-ref / --hide-excluded-self-ref
+                                              (show/suppress excluded self-ref diags)
     --resolve-chains / --no-resolve-chains    (flatten chains; ON by default)
+    --jobs N          Multi-file parallelism (1-64, default 1; deterministic)
     --on-unmappable   replace | abort | remove
     --replacement     〓  (replacement string when using replace)
     --collision       fail | skip | replace  (when separate output exists)
@@ -279,11 +288,12 @@ Always specify a NEW (non-existing) path for --output, --log, --csv-log,
     .\JisDegradation.Cli.exe export-map --output map.csv
 
   [Validate an external map CSV, search entries, and export diagnostics CSV]
-    .\JisDegradation.Cli.exe validate-map --map map.csv --map-header --search "髙"
+    .\JisDegradation.Cli.exe validate-map --map map.csv --map-header --search "髙" --strict
     .\JisDegradation.Cli.exe validate-map --map map.csv --diagnostics-csv diag.csv --diagnostics-kind all
-    (Use --map-no-header for headerless CSV files. --diagnostics-kind accepts
-     all or comma-separated error,self-ref,chain,cycle,cycle-entry,duplicate,
-     outside-0213.)
+    (Use --map-no-header for headerless CSV files. --strict returns exit code
+     1 when validation warnings exist. --diagnostics-kind requires
+     --diagnostics-csv and accepts all or comma-separated error,self-ref,chain,
+     cycle,cycle-entry,duplicate,outside-0213.)
 
 5. Filtering and Sorting Maps (filter-map)
 ------------------------------------------------------------------------------
@@ -405,8 +415,9 @@ Check the exit code via $LASTEXITCODE in PowerShell or %ERRORLEVEL% in cmd.exe.
 
   Code    Meaning
   ------  --------------------------------------------------------------------
-    0     Success, validation warnings only, or skipped
-    1     Completed with replacements or removals (0 with --warnings-as-success)
+    0     Success, validation warnings only (without --strict), or skipped
+    1     Completed with replacements or removals (0 with --warnings-as-success),
+          or validation warnings under validate-map --strict
     2     Invalid arguments or settings
     3     Map error (including 0 remaining entries in filter-map)
     4     Input / decoding error (invalid UTF-8, invalid CP932, BOM mismatch)

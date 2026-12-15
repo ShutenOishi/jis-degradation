@@ -140,6 +140,9 @@ public sealed class MapLoadOptions
     /// <summary>非循環連鎖 (a → b, b → c ⇒ a → c) を読込時に静的平坦化するか。既定は true。</summary>
     public bool ResolveChains { get; set; } = true;
 
+    /// <summary>自己参照除外時に、除外された自己参照行の警告・診断（自己参照（除外）およびその行への JIS0213 範囲外）を抑止するか。既定は false（表示する）。</summary>
+    public bool SuppressExcludedSelfReferenceDiagnostics { get; set; }
+
     internal static readonly MapLoadOptions Default = new MapLoadOptions();
 }
 
@@ -516,7 +519,8 @@ public sealed partial class DegradationMap
                     rawEntries.Add(a,b);
                     rawOrdered.Add(new KeyValuePair<string,string>(a,b));
                     lines.Add(a,row.Key);
-                    if(!CharacterData.AllTokensInJis0213OrCommon(b))
+                    bool suppressSelfRefOutside = a == b && options.ExcludeSelfReferences && options.SuppressExcludedSelfReferenceDiagnostics;
+                    if(!suppressSelfRefOutside && !CharacterData.AllTokensInJis0213OrCommon(b))
                     {
                         result.Warnings.Add(at+"縮退先に JIS X 0213・共通許容外の文字を含む");
                         result.Diagnostics.Add(new MapDiagnostic{ Line=row.Key, Kind=MapDiagnosticKind.TargetOutsideJis0213, Source=a, Target=b, Detail="縮退先に JIS X 0213・共通許容外の文字を含む" });
@@ -550,13 +554,16 @@ public sealed partial class DegradationMap
         {
             if(pair.Key==pair.Value)
             {
-                string detail=options.ExcludeSelfReferences ? "自己参照（除外）" : "自己参照";
-                result.Warnings.Add("行 "+lines[pair.Key]+" "+pair.Key+" "+CharacterSetValidator.Points(pair.Key)+" "+detail);
-                result.Diagnostics.Add(new MapDiagnostic
+                if(!(options.ExcludeSelfReferences && options.SuppressExcludedSelfReferenceDiagnostics))
                 {
-                    Line=lines[pair.Key], Kind=MapDiagnosticKind.SelfReference,
-                    Source=pair.Key, Target=pair.Value, Detail=detail
-                });
+                    string detail=options.ExcludeSelfReferences ? "自己参照（除外）" : "自己参照";
+                    result.Warnings.Add("行 "+lines[pair.Key]+" "+pair.Key+" "+CharacterSetValidator.Points(pair.Key)+" "+detail);
+                    result.Diagnostics.Add(new MapDiagnostic
+                    {
+                        Line=lines[pair.Key], Kind=MapDiagnosticKind.SelfReference,
+                        Source=pair.Key, Target=pair.Value, Detail=detail
+                    });
+                }
                 if(options.ExcludeSelfReferences)
                 {
                     excludedSelfRefs++;

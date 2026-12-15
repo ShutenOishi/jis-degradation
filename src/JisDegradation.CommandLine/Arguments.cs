@@ -7,11 +7,11 @@ namespace JisDegradation.CommandLine;
 
 internal sealed class Arguments
 {
-    const string Flags="map-header map-no-header exclude-self-ref keep-self-ref resolve-chains no-resolve-chains output-header output-no-header include-common recursive flatten overwrite backup no-backup dry-run list quiet verbose details anonymous excel-safe continue-on-error warnings-as-success";
-    const string Map="map map-header map-no-header exclude-self-ref keep-self-ref resolve-chains no-resolve-chains";
+    const string Flags="map-header map-no-header exclude-self-ref keep-self-ref show-excluded-self-ref hide-excluded-self-ref resolve-chains no-resolve-chains strict output-header output-no-header include-common recursive flatten overwrite backup no-backup dry-run list quiet verbose details anonymous excel-safe continue-on-error warnings-as-success";
+    const string Map="map map-header map-no-header exclude-self-ref keep-self-ref show-excluded-self-ref hide-excluded-self-ref resolve-chains no-resolve-chains";
     const string Target="charset output-encoding";
     const string Conversion=Map+" "+Target+" output on-unmappable replacement log csv-log pdf pdf-limit details anonymous excel-safe dry-run warnings-as-success collision backup no-backup";
-    const string FileOptions=" input input-dir input-encoding output-dir overwrite recursive pattern exclude flatten list continue-on-error";
+    const string FileOptions=" input input-dir input-encoding output-dir overwrite recursive pattern exclude flatten list continue-on-error jobs";
     readonly Dictionary<string,List<string>> data=new Dictionary<string,List<string>>();
     public string Command {get;}
     public string ArgumentFile {get;}
@@ -28,7 +28,7 @@ internal sealed class Arguments
         {
             "convert"=>Conversion+FileOptions,
             "convert-text"=>Conversion+" text",
-            "validate-map"=>Map+" search diagnostics-csv diagnostics-kind excel-safe",
+            "validate-map"=>Map+" search diagnostics-csv diagnostics-kind excel-safe strict",
             "filter-map"=>Map+" input-encoding source-range target-range include-common sort output output-header output-no-header report excel-safe dry-run",
             "inspect-char"=>Map+" "+Target+" char codepoint",
             "export-charset"=>"charset output",
@@ -55,19 +55,33 @@ internal sealed class Arguments
             }
         }
         if((Has("quiet")&&Has("verbose"))||(Has("map-header")&&Has("map-no-header"))||
-           (Has("exclude-self-ref")&&Has("keep-self-ref"))||(Has("resolve-chains")&&Has("no-resolve-chains"))||
+           (Has("exclude-self-ref")&&Has("keep-self-ref"))||(Has("show-excluded-self-ref")&&Has("hide-excluded-self-ref"))||
+           (Has("resolve-chains")&&Has("no-resolve-chains"))||
            (Has("output-header")&&Has("output-no-header"))||(Has("input-encoding")&&Has("source-range"))||
            (Has("backup")&&Has("no-backup"))||(Has("overwrite")&&(Has("output")||Has("output-dir")||Has("collision"))))
             throw new ArgumentException("競合する指定です");
+        if(Has("keep-self-ref")&&Has("hide-excluded-self-ref"))
+            throw new ArgumentException("--hide-excluded-self-ref は --keep-self-ref と併用できません");
+        if(Has("diagnostics-kind")&&!Has("diagnostics-csv"))
+            throw new ArgumentException("--diagnostics-kind は --diagnostics-csv と併用してください");
     }
     public MapLoadOptions MapLoadOptions()=>new MapLoadOptions
     {
         ExcludeSelfReferences=!Has("keep-self-ref"),
-        ResolveChains=!Has("no-resolve-chains")
+        ResolveChains=!Has("no-resolve-chains"),
+        SuppressExcludedSelfReferenceDiagnostics=Has("hide-excluded-self-ref")
     };
-    public HashSet<MapDiagnosticKind> DiagnosticKinds()
+    public int Jobs()
     {
-        string raw=Get("diagnostics-kind");
+        string raw=Get("jobs");
+        if(raw==null)return 1;
+        if(!int.TryParse(raw,System.Globalization.NumberStyles.Integer,System.Globalization.CultureInfo.InvariantCulture,out int n)||n<1||n>64)
+            throw new ArgumentException("並列数 --jobs は 1〜64 で指定してください");
+        return n;
+    }
+    public HashSet<MapDiagnosticKind> DiagnosticKinds()=>ParseDiagnosticKinds(Get("diagnostics-kind"));
+    public static HashSet<MapDiagnosticKind> ParseDiagnosticKinds(string raw)
+    {
         if(raw==null)return null;
         var set=new HashSet<MapDiagnosticKind>();
         bool all=false;

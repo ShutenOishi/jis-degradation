@@ -166,18 +166,24 @@ Esc または「キャンセル」で中断できます（完了済みのファ�
       「サブフォルダーを含む」「出力を 1 フォルダーにまとめる」も設定可能。
 
   - 「変換設定」
-      入力符号化・出力符号化・出力文字集合・縮退不能時の動作、上書き・
-      バックアップ（既定で有効）、同名ファイル衝突時の動作（エラー /
-      スキップ / 置き換える）、TXT ログ・CSV ログ・詳細ログ・PDF レポート
-      （明細上限の既定 500 件）・パス匿名化・Excel 向け CSV 安全化・画面の
-      処理結果表示量（変換例と集計 / 集計 / エラーのみ）を設定します。
+      入力符号化・出力符号化・出力文字集合・縮退不能時の動作、複数ファイル
+      並列数（1〜64、既定 1）、上書き・バックアップ（既定で有効）、同名
+      ファイル衝突時の動作（エラー / スキップ / 置き換える）、TXT ログ・
+      CSV ログ・詳細ログ・PDF レポート（明細上限の既定 500 件）・パス
+      匿名化・Excel 向け CSV 安全化・画面の処理結果表示量（変換例と集計 /
+      集計 / エラーのみ）を設定します。また「設定プロファイルを保存」
+      「設定プロファイルを読み込む」で変換設定・マップ設定をバージョン付き
+      JSON（version: 1）としてオフライン保存・読込できます（上書き前確認・
+      読込前の変更差分確認付き）。
 
   - 「マップ」
       内蔵サンプルまたは外部マップ CSV を選び、「自己参照を除外する」
-      「非循環連鎖を解決する」（既定 ON）を確認して「検証・検索」で件数・
-      SHA-256・診断サマリー・警告・登録内容を確認します。「診断一覧を出力」
-      で自己参照・連鎖・循環・重複等の全診断を CSV 保存でき、「内蔵 CSV を
-      書き出す」で雛形を保存できます。
+      「非循環連鎖を解決する」（既定 ON）、必要に応じ「除外した自己参照の
+      診断・警告を抑止する」「警告もエラー扱い (--strict)」を確認して
+      「検証・検索」で件数・SHA-256・診断サマリー・警告・登録内容を確認
+      します。「診断一覧の種別」で対象種別（CLI --diagnostics-kind と同一）
+      を選び、「診断一覧を出力」で CSV 保存でき、「内蔵 CSV を書き出す」で
+      雛形を保存できます。
       また「縮退元範囲（入力側）」（既定 cp932）、「縮退先範囲（出力側）」
       （既定 unicode）、「JIS 範囲に共通許容（ASCII・半角カナ等）を含める」、
       「出力の並び順」（元順序保持 preserve / 変換優先順 conversion）、
@@ -198,8 +204,9 @@ Esc または「キャンセル」で中断できます（完了済みのファ�
       を指定してください。
 
   - 「CLI コマンド」
-      現在の設定（対象: テキスト / ファイル / フォルダー / マップ絞り込み）
-      から PowerShell または cmd.exe 用の実行コマンドを生成します。
+      現在の設定（対象: テキスト / ファイル / フォルダー / マップ絞り込み /
+      マップ検証）から PowerShell または cmd.exe 用の実行コマンドを生成
+      します。
       コピーや TXT / BAT / PS1 保存が可能です。特殊文字を含む引数は自動で
       --packed（Base64）を使い、7,800 文字を超える場合は .args ファイルと
       --args-file を併設します。
@@ -251,7 +258,10 @@ JisDegradation.exe でもまったく同じ引数・挙動で使えます。
     --charset         jis0213 | jis0208 | unicode
     --map             builtin | <CSVパス>  （--map-header / --map-no-header）
     --exclude-self-ref / --keep-self-ref      （自己参照除外。既定 ON）
+    --show-excluded-self-ref / --hide-excluded-self-ref
+                                              （除外自己参照の診断表示/抑止）
     --resolve-chains / --no-resolve-chains    （非循環連鎖解決。既定 ON）
+    --jobs N          複数ファイル並列数（1〜64、既定 1。結果は --jobs 1 と同一）
     --on-unmappable   replace | abort | remove
     --replacement     〓  （replace 時の代替文字）
     --collision       fail | skip | replace  （別出力の既存ファイル衝突時）
@@ -270,11 +280,12 @@ JisDegradation.exe でもまったく同じ引数・挙動で使えます。
     .\JisDegradation.Cli.exe export-map --output map.csv
 
   [外部マップ CSV を検証・検索し、診断一覧を CSV 出力する]
-    .\JisDegradation.Cli.exe validate-map --map map.csv --map-header --search "髙"
+    .\JisDegradation.Cli.exe validate-map --map map.csv --map-header --search "髙" --strict
     .\JisDegradation.Cli.exe validate-map --map map.csv --diagnostics-csv diag.csv --diagnostics-kind all
-    （※ ヘッダーなし CSV は --map-no-header を指定します。--diagnostics-kind は
-       all または error,self-ref,chain,cycle,cycle-entry,duplicate,outside-0213
-       をカンマ区切りで指定できます）
+    （※ ヘッダーなし CSV は --map-no-header を指定します。--strict 指定時は
+       検証警告が 1 件以上あると終了コード 1 を返します。--diagnostics-kind は
+       --diagnostics-csv と併用し、all または error,self-ref,chain,cycle,
+       cycle-entry,duplicate,outside-0213 をカンマ区切りで指定できます）
 
 5. マップの絞り込み・並べ替え（filter-map）
 ------------------------------------------------------------------------------
@@ -388,8 +399,9 @@ CLI の終了コードは PowerShell で $LASTEXITCODE、cmd.exe で %ERRORLEVEL
 
   コード  意味
   ------  --------------------------------------------------------------------
-    0     成功、検証警告のみ、またはスキップ
-    1     代替または削除を含んで完了（--warnings-as-success 指定時は 0）
+    0     成功、検証警告のみ（validate-map --strict 未指定時）、またはスキップ
+    1     代替または削除を含んで完了（--warnings-as-success 指定時は 0）、
+          または validate-map --strict で検証警告あり
     2     引数・設定のエラー
     3     マップのエラー（filter-map で絞り込み後 0 件になった場合を含む）
     4     入力・復号のエラー（不正 UTF-8、不正 CP932、BOM 不一致など）

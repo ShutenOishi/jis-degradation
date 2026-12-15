@@ -22,7 +22,7 @@ namespace JisDegradation.App
             files = Box("Inputs", 7), destination = Box("Destination"), inputFolder = Box("FromDirectory"),
             outputFolder = Box("ToDirectory"), patterns = Box("Patterns", 3), excludes = Box("Excludes", 3),
             replacement = Box("Replacement"), log = Box("Log"), csv = Box("Csv"), pdf = Box("Pdf"),
-            mapFile = Box("MapFile"), find = Box("Search"), mapFilterOutput = Box("MapFilterOutput"),
+            mapFile = Box("MapFile"), find = Box("Search"), diagCsv = Box("DiagCsv"), mapFilterOutput = Box("MapFilterOutput"),
             mapInfo = Box("MapInfo", 7, true),
             query = Box("Query"), character = Box("Character", 8, true), results = Box("Results", 12, true),
             executable = Box("Executable"), preview = Box("Command", 6, true);
@@ -35,15 +35,18 @@ namespace JisDegradation.App
             mapFilterSource = Combo("MapFilterSourceRange", "cp932", "jis0208", "jis0213", "unicode"),
             mapFilterTarget = Combo("MapFilterTargetRange", "unicode", "jis0213", "jis0208", "cp932"),
             mapFilterSort = Combo("MapFilterSort", "preserve", "conversion"),
+            diagKind = EditableCombo("DiagKind", "all", "error", "self-ref", "chain", "cycle", "cycle-entry", "duplicate", "outside-0213", "cycle,cycle-entry", "chain,cycle,cycle-entry"),
             shell = Combo("Shell", "PowerShell", "cmd.exe"),
-            mode = Combo("Target", S("TextTab"), S("FilesTab"), S("FolderTab"), S("MapFilterTarget")),
+            mode = Combo("Target", S("TextTab"), S("FilesTab"), S("FolderTab"), S("MapFilterTarget"), S("MapValidateTarget")),
             host = Combo("Host", "JisDegradation.Cli.exe", "JisDegradation.exe");
         private readonly CheckBox overwrite = Check("Overwrite"), backup = Check("Backup", true),
             recurse = Check("Recurse"), flatten = Check("Flatten"), keepGoing = Check("Continue"),
             external = Check("External"), header = Check("Header", true),
-            excludeSelfRef = Check("ExcludeSelfRef", true), resolveChains = Check("ResolveChains", true),
+            excludeSelfRef = Check("ExcludeSelfRef", true), hideExcludedSelfRef = Check("HideExcludedSelfRef"),
+            resolveChains = Check("ResolveChains", true), strictValidate = Check("StrictValidate"),
             detailed = Check("Detailed"), anonymous = Check("Anonymous"), excel = Check("Excel"),
             codepoint = Check("Codepoint"), dry = Check("Dry"), warningsOk = Check("WarningsOk"), mapFilterIncludeCommon = Check("MapFilterIncludeCommon");
+        private readonly NumericUpDown jobs = new NumericUpDown { Minimum = 1, Maximum = 64, Value = 1 };
         private readonly NumericUpDown limit = new NumericUpDown { Maximum = 100000, Value = 500 };
         private readonly NumericUpDown fontPoints = new NumericUpDown { Minimum = 8, Maximum = 28, Value = 11 };
         private readonly Label guide = LabelFor("Guide");
@@ -71,7 +74,10 @@ namespace JisDegradation.App
             SettingsPage();
             Page("MapTab", LabelFor("Sample"), external,
                 Field("MapFile", mapFile, ButtonFor("Browse", () => Pick(mapFile))),
-                Row(header, excludeSelfRef, resolveChains), Field("Search", find),
+                Row(header, excludeSelfRef, hideExcludedSelfRef, resolveChains, strictValidate),
+                Field("Search", find),
+                Field("DiagKind", diagKind),
+                Field("DiagCsv", diagCsv, ButtonFor("Browse", () => PickOutput(diagCsv, ".csv"))),
                 Row(ButtonFor("Validate", ValidateMap), ButtonFor("ExportDiagnostics", ExportMapDiagnostics), ButtonFor("Export", ExportMap)),
                 Field("MapFilterSourceRange", mapFilterSource),
                 Field("MapFilterTargetRange", mapFilterTarget),
@@ -119,11 +125,12 @@ namespace JisDegradation.App
             };
             fontPoints.ValueChanged += (s, e) => Font = new Font(Font.FontFamily, (float)fontPoints.Value);
             foreach (var edit in new[] { files, destination, inputFolder, outputFolder, patterns,
-                        excludes, replacement, log, csv, pdf, mapFile, mapFilterOutput, executable, source })
+                        excludes, replacement, log, csv, pdf, mapFile, find, diagCsv, mapFilterOutput, executable, source })
                 edit.TextChanged += (s, e) => UpdateCommand();
-            foreach (var list in new[] { input, output, set, action, collision, mapFilterSource, mapFilterTarget, mapFilterSort, shell, mode, diagnostics })
+            diagKind.TextChanged += (s, e) => UpdateCommand();
+            foreach (var list in new[] { input, output, set, action, collision, mapFilterSource, mapFilterTarget, mapFilterSort, diagKind, shell, mode, diagnostics })
                 list.SelectedIndexChanged += (s, e) => UpdateCommand();
-            foreach (var flag in new[] { overwrite, backup, recurse, flatten, keepGoing, external, header, excludeSelfRef, resolveChains,
+            foreach (var flag in new[] { overwrite, backup, recurse, flatten, keepGoing, external, header, excludeSelfRef, hideExcludedSelfRef, resolveChains, strictValidate,
                         detailed, anonymous, excel, dry, warningsOk, mapFilterIncludeCommon })
                 flag.CheckedChanged += (s, e) => UpdateCommand();
             // Saving always uses bytes captured at conversion time. Never retain them
@@ -135,7 +142,8 @@ namespace JisDegradation.App
             }
             foreach (var edit in new[] { source, replacement, mapFile }) edit.TextChanged += InvalidateResult;
             foreach (var list in new[] { output, set, action }) list.SelectedIndexChanged += InvalidateResult;
-            foreach (var flag in new[] { external, header, excludeSelfRef, resolveChains }) flag.CheckedChanged += InvalidateResult;
+            foreach (var flag in new[] { external, header, excludeSelfRef, hideExcludedSelfRef, resolveChains }) flag.CheckedChanged += InvalidateResult;
+            jobs.ValueChanged += (s, e) => UpdateCommand();
             limit.ValueChanged += (s, e) => UpdateCommand();
             FormClosing += (s, e) =>
             {
@@ -180,12 +188,13 @@ namespace JisDegradation.App
             Page("SettingsTab", LabelFor("EncodingHelp"), Field("InputEncoding", input),
                 Field("OutputEncoding", output), Field("Set", set), Field("Action", action),
                 Field("Replacement", replacement), LabelFor("RemoveWarning"), Row(overwrite, backup, keepGoing),
-                Field("Collision", collision), LabelFor("ReportsHelp"),
+                Field("Collision", collision), Field("Jobs", jobs), LabelFor("ReportsHelp"),
                 Field("Log", log, ButtonFor("Browse", () => PickOutput(log, ".txt"))),
                 Field("Csv", csv, ButtonFor("Browse", () => PickOutput(csv, ".csv"))),
                 Field("Pdf", pdf, ButtonFor("Browse", () => PickOutput(pdf, ".pdf"))),
                 Field("Limit", limit), Row(detailed, anonymous, excel),
-                Field("Diagnostics", diagnostics), warningsOk);
+                Field("Diagnostics", diagnostics), warningsOk,
+                Row(ButtonFor("SaveProfile", SaveProfile), ButtonFor("LoadProfile", LoadProfile)));
         }
 
         private static TextBox Box(string key, int lines = 1, bool readOnly = false)
@@ -203,6 +212,18 @@ namespace JisDegradation.App
             var box = new ComboBox
             {
                 Name = key, AccessibleName = S(key), DropDownStyle = ComboBoxStyle.DropDownList,
+                Dock = DockStyle.Fill, MinimumSize = new Size(160, 0)
+            };
+            box.Items.AddRange(entries);
+            box.SelectedIndex = 0;
+            return box;
+        }
+
+        private static ComboBox EditableCombo(string key, params string[] entries)
+        {
+            var box = new ComboBox
+            {
+                Name = key, AccessibleName = S(key), DropDownStyle = ComboBoxStyle.DropDown,
                 Dock = DockStyle.Fill, MinimumSize = new Size(160, 0)
             };
             box.Items.AddRange(entries);

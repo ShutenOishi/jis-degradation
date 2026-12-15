@@ -329,15 +329,15 @@ public sealed class SearchAndMapFeaturesTests
     [Fact]
     public void DiagnosticsKindValidatesAllTokensEvenWithAll()
     {
-        var allFirst = Run(new[] { "validate-map", "--map", "builtin", "--diagnostics-kind", "all,bogus" });
+        using var dir = new TempDir();
+        string unusedCsv = Path.Combine(dir.Path, "unused.csv");
+        var allFirst = Run(new[] { "validate-map", "--map", "builtin", "--diagnostics-csv", unusedCsv, "--diagnostics-kind", "all,bogus" });
         Assert.Equal(2, allFirst.Code);
         Assert.Contains("bogus", allFirst.Error);
 
-        var bogusFirst = Run(new[] { "validate-map", "--map", "builtin", "--diagnostics-kind", "bogus,all" });
+        var bogusFirst = Run(new[] { "validate-map", "--map", "builtin", "--diagnostics-csv", unusedCsv, "--diagnostics-kind", "bogus,all" });
         Assert.Equal(2, bogusFirst.Code);
         Assert.Contains("bogus", bogusFirst.Error);
-
-        using var dir = new TempDir();
         string mapPath = dir.File("diag_all_chain.csv", "縮退元,縮退先\r\n甲,甲\r\n乙,丙\r\n丙,丁\r\n");
         string csvPath = Path.Combine(dir.Path, "diag_all_chain_out.csv");
         var validCombo = Run(new[] { "validate-map", "--map", mapPath, "--diagnostics-csv", csvPath, "--diagnostics-kind", "all,chain" });

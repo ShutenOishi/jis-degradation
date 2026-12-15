@@ -12,7 +12,7 @@ internal sealed class Arguments
     const string Flags =
         "no-profile map-header map-no-header exclude-self-ref keep-self-ref show-excluded-self-ref hide-excluded-self-ref " +
         "resolve-chains no-resolve-chains strict no-strict output-header output-no-header include-common no-include-common " +
-        "recursive flatten overwrite no-overwrite backup no-backup dry-run list quiet summary verbose " +
+        "minimal recursive flatten overwrite no-overwrite backup no-backup dry-run list quiet summary verbose " +
         "details no-details anonymous no-anonymous excel-safe no-excel-safe continue-on-error no-continue-on-error " +
         "warnings-as-success no-warnings-as-success fail-on-changes no-fail-on-changes";
     const string ProfileOpts = "profile no-profile";
@@ -23,6 +23,7 @@ internal sealed class Arguments
 
     readonly Dictionary<string, List<string>> data = new Dictionary<string, List<string>>();
     public string Command { get; }
+    public string SubCommand { get; }
     public string ArgumentFile { get; }
     public ConversionProfile Profile { get; private set; }
     public List<string> LoadedProfilePaths { get; } = new List<string>();
@@ -35,13 +36,29 @@ internal sealed class Arguments
 
     public bool SupportsProfile =>
         Command == "convert" || Command == "convert-text" || Command == "scan" ||
-        Command == "validate-map" || Command == "filter-map" || Command == "inspect-char";
+        Command == "validate-map" || Command == "filter-map" || Command == "inspect-char" ||
+        (Command == "profile" && SubCommand == "show");
 
     public Arguments(string[] args)
     {
         if (args.Length == 2 && args[0] == "--args-file") ArgumentFile = args[1];
         args = ShellCommand.Expand(args);
         Command = args.Length == 0 || args[0] == "--help" ? "help" : args[0] == "--version" ? "version" : args[0];
+        int startIndex = 1;
+        if (Command == "profile")
+        {
+            if (args.Length < 2) throw new ArgumentException("profile のサブコマンド（init / validate / show）を指定してください");
+            if (args[1] == "--help") { Command = "help"; return; }
+            SubCommand = args[1];
+            if (SubCommand != "init" && SubCommand != "validate" && SubCommand != "show")
+                throw new ArgumentException("不明な profile サブコマンド: " + SubCommand);
+            startIndex = 2;
+            if (SubCommand == "validate" && args.Length >= 3 && !args[2].StartsWith("--", StringComparison.Ordinal))
+            {
+                data["profile-target"] = new List<string> { args[2] };
+                startIndex = 3;
+            }
+        }
         string allowed = Command switch
         {
             "convert" => Conversion + FileOptions,
@@ -52,12 +69,19 @@ internal sealed class Arguments
             "inspect-char" => ProfileOpts + " " + Map + " " + Target + " char codepoint",
             "export-charset" => "charset output",
             "export-map" => "output",
+            "profile" => SubCommand switch
+            {
+                "init" => "output minimal overwrite no-overwrite",
+                "validate" => "profile",
+                "show" => ProfileOpts + " minimal",
+                _ => ""
+            },
             "version" or "help" => "",
             _ => throw new ArgumentException("不明なコマンド。help を参照")
         };
         var allowedSet = new HashSet<string>((allowed + " quiet summary verbose").Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries));
         var flagSet = new HashSet<string>(Flags.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries));
-        for (int i = 1; i < args.Length; i++)
+        for (int i = startIndex; i < args.Length; i++)
         {
             string arg = args[i];
             if (arg == "--help") { Command = "help"; return; }
@@ -94,7 +118,7 @@ internal sealed class Arguments
             (Has("excel-safe") && Has("no-excel-safe")) ||
             (Has("warnings-as-success") && Has("no-warnings-as-success")) ||
             (Has("fail-on-changes") && Has("no-fail-on-changes")) ||
-            (Has("overwrite") && (Has("output") || Has("output-dir") || Has("collision"))))
+            (Command != "profile" && Has("overwrite") && (Has("output") || Has("output-dir") || Has("collision"))))
             throw new ArgumentException("競合する指定です");
         if (Has("keep-self-ref") && Has("hide-excluded-self-ref"))
             throw new ArgumentException("--hide-excluded-self-ref は --keep-self-ref と併用できません");

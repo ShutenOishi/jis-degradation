@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **プロファイル CLI 補助・最小差分保存・読込プレビュー改善（U2 / U3 / U6）**:
+  - **CLI `profile` サブコマンド（U2）**: `profile init [--output FILE] [--minimal] [--overwrite]`（雛形生成）、`profile validate FILE`（JSON・項目値・バージョン検証）、`profile show [--profile JSON | --no-profile] [--minimal]`（適用結果の有効設定表示）を追加。
+  - **最小差分プロファイル保存（U3）**: CLI の `--minimal` 指定に加え、GUI「変換設定」タブへ「既定値との差分のみ保存」チェックボックスを追加し、`version` と既定値から変更した項目のみを保存可能に。
+  - **GUI プロファイル読込プレビュー改善（U6）**: `ConversionProfile.FormatGroupedChanges` により、プロファイル読込時の確認ダイアログと処理結果欄で変更件数／維持件数および「[変換設定]」「[マップ設定]」のグループ別差分を表示。
+
 - **事前チェック専用コマンド `scan` の追加（A1）**:
   - 出力ファイルを一切作成せず、テキスト・ファイル・フォルダー・標準入力の縮退対象・代替対象・エラー件数を走査・集計する `scan` サブコマンドを追加（`--fail-on-changes` 指定時は 1 件以上の縮退・代替検出で終了コード `1`）。GUI「CLI コマンド」タブの対象選択にも「事前チェック (scan)」を追加。
 

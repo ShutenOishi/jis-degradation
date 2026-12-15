@@ -67,7 +67,7 @@ def test(exe, work):
             for extra in re.findall(r"\s\|\s+([a-z][a-z-]+)(?=\s|$)", line):
                 commands.add(extra)
     assert commands, "No commands extracted from help"
-    for guide in ("使い方.txt", "HowToUse.txt"):
+    for guide in ("HowToUse.ja.txt", "HowToUse.en.txt"):
         body = (ROOT / guide).read_text("utf-8-sig")
         assert all(re.search(rf"(?<![A-Za-z0-9-]){re.escape(c)}(?![A-Za-z0-9-])", body) for c in commands), (guide, commands)
     run("export-map", "--output", "map.csv")

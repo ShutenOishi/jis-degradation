@@ -1,6 +1,6 @@
 # JIS 縮退ツール
 
-[Windows 版・SDK をダウンロード](https://github.com/ShutenOishi/jis-degradation/releases/tag/v0.2.2) ・ [使い方ガイド (使い方.txt)](使い方.txt) ・ [English](README.en.md) ・ [変更履歴](CHANGELOG.md)
+[Windows 版・SDK をダウンロード](https://github.com/ShutenOishi/jis-degradation/releases/tag/v0.2.2) ・ [使い方ガイド (HowToUse.ja.txt)](HowToUse.ja.txt) ・ [English](README.en.md) ・ [変更履歴](CHANGELOG.md)
 
 Unicode の異体字などを指定の対応表で一度だけ変換し、出力文字集合と文字コードの両方を検査する。オフラインで利用できる。**内蔵マップは動作確認用の自作サンプル3件**（髙→高、﨑→崎、𠮷→吉）。正式な縮退表は含まない。業務用には権利と内容を確認した外部 CSV を指定する。
 

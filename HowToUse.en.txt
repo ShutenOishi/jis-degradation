@@ -1,7 +1,7 @@
 ﻿==============================================================================
 JIS Degradation Tool - User Guide
 Target version: v0.2.2
-Japanese guide: 使い方.txt
+Japanese guide: HowToUse.ja.txt
 Downloads     : https://github.com/ShutenOishi/jis-degradation/releases/tag/v0.2.2
 ==============================================================================
 
@@ -107,12 +107,11 @@ Executables
 Release Packages (GitHub Releases / ZIP prefix: jis-degradation-0.2.2-)
 ------------------------------------------------------------------------------
   - JisDegradation.exe / JisDegradation.Cli.exe
-      Single-file executables. Standalone EXE users can also download
-      jis-degradation-0.2.2-howtouse.zip (containing 使い方.txt and
-      HowToUse.txt only) from GitHub Releases.
-  - jis-degradation-0.2.2-howtouse.zip
-      Standalone user guides (使い方.txt and HowToUse.txt) for standalone EXE
-      users.
+      Single-file executables.
+  - HowToUse.ja.txt / HowToUse.en.txt
+      Japanese and English user guides (UTF-8 with BOM, CRLF), attached
+      directly to GitHub Releases for standalone EXE users without needing
+      to extract a ZIP (also bundled in the main ZIP archives).
   - jis-degradation-0.2.2-windows.zip
       Both EXEs, samples, all 16 character-set CSVs, this guide, and docs.
   - jis-degradation-0.2.2-cli-win-x64.zip

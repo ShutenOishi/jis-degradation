@@ -1,7 +1,7 @@
 ﻿==============================================================================
 JIS 縮退ツール 使い方ガイド
 対象バージョン: v0.2.2
-English guide : HowToUse.txt
+English guide : HowToUse.en.txt
 ダウンロード  : https://github.com/ShutenOishi/jis-degradation/releases/tag/v0.2.2
 ==============================================================================
 
@@ -100,12 +100,11 @@ English guide : HowToUse.txt
 主な配布物（GitHub Releases / ZIP 先頭: jis-degradation-0.2.2-）
 ------------------------------------------------------------------------------
   - JisDegradation.exe / JisDegradation.Cli.exe
-      単体で動作する EXE。単体利用者向けに、本ガイド 2 点（使い方.txt /
-      HowToUse.txt）のみを収録した jis-degradation-0.2.2-howtouse.zip も
-      Releases に添付しています。
-  - jis-degradation-0.2.2-howtouse.zip
-      ユーザー向け使い方ガイド（使い方.txt / HowToUse.txt）。単体 EXE
-      利用者向け。
+      単体で動作する EXE。
+  - HowToUse.ja.txt / HowToUse.en.txt
+      日本語版・英語版の使い方ガイド（UTF-8 BOM 付き・CRLF）。単体 EXE
+      利用者が ZIP を展開せず直接参照できるよう Releases に添付しています
+      （各 ZIP 内にも同梱）。
   - jis-degradation-0.2.2-windows.zip
       両 EXE、サンプル、文字集合一覧（16 CSV）、本ガイド・詳細文書一式。
   - jis-degradation-0.2.2-cli-win-x64.zip

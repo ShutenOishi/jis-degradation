@@ -1,6 +1,6 @@
 * text=auto eol=lf
-使い方.txt text eol=crlf
-HowToUse.txt text eol=crlf
+HowToUse.ja.txt text eol=crlf
+HowToUse.en.txt text eol=crlf
 data/** -text
 fonts/** -text
 *.ttf binary

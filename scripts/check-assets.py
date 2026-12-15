@@ -9,7 +9,7 @@ files = {f.name: f for f in Path(sys.argv[2]).iterdir()}
 if not __debug__:
     sys.exit("Assertions required")
 assert metadata["isDraft"] == ("--draft" in sys.argv)
-assert len(metadata["assets"]) == len(files) == 12
+assert len(metadata["assets"]) == len(files) == 13
 assert all(name.isascii() for name in files), "GitHub Release asset filenames must be ASCII"
 for asset in metadata["assets"]:
     path = files.pop(asset["name"])
@@ -18,4 +18,4 @@ for asset in metadata["assets"]:
     if asset.get("digest"):
         assert asset["digest"] == "sha256:" + digest(path)
 assert not files
-print("Verified GitHub metadata for all 12 assets")
+print("Verified GitHub metadata for all 13 assets")

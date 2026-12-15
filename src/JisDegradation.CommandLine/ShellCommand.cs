@@ -77,7 +77,7 @@ namespace JisDegradation.CommandLine
 
             if (usePs)
             {
-                int textIndex = args[0] == "convert-text" ? Array.IndexOf(args, "--text") : -1;
+                int textIndex = (args[0] == "convert-text" || args[0] == "scan") ? Array.IndexOf(args, "--text") : -1;
                 if (textIndex >= 0 && textIndex + 1 < args.Length && !Plain(args[textIndex + 1], true, script))
                 {
                     var rewritten = (string[])args.Clone();

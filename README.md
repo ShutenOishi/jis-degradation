@@ -34,3 +34,7 @@ $LASTEXITCODE
 - [要件](docs/REQUIREMENTS.md) ・ [設計](docs/ARCHITECTURE.md) ・ [ビルド](docs/BUILD.md) ・ [検証](docs/TESTING.md) ・ [測定](docs/BENCHMARKS.md) ・ [配布](docs/RELEASE.md) ・ [安全性](docs/SECURITY.md)
 
 [自作部分・生成ツールは MIT](LICENSE)。MJ 縮退マップ CSV および検証レポートは [CC BY-SA 2.1 JP](licenses/CC-BY-SA-2.1-JP.txt)。[第三者資料の条件](THIRD-PARTY-NOTICES.md) を保持する。パッケージから読む場合は [同じ版のオンライン文書](https://github.com/ShutenOishi/jis-degradation/tree/v0.5.0/docs) を参照。
+
+## CI 連携・補完・追加マップ雛形
+
+- `scan --fail-on-changes` 向け GitHub Actions テンプレートを [docs/ci/jis-degradation-scan.yml](docs/ci/jis-degradation-scan.yml) に同梱しています（`scan --suggest-map-csv` で未登録文字の最小追加マップ雛形、`--rerun-failed` で失敗ファイルのみ再実行、`completion powershell|bash|zsh` でシェル補完を生成可能）。

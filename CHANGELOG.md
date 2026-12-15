@@ -1,5 +1,22 @@
 # 変更履歴
 
+## Unreleased
+
+- **【破壊的変更】`convert` 出力先の必須化（P5）**:
+  - `--input FILE` または `--input-dir DIR` 指定時は `--output` / `--output-dir` / `--overwrite` の明示を必須化（未指定は終了コード `2`）。標準入力（`--input` 省略または `--input -`）時のみ出力先省略で `stdout` を維持。
+- **【破壊的変更】`convert-text` オプションの厳格化**:
+  - 単一文字列変換に無関係な `--stream` / `--no-stream` / `--collision` / `--backup` / `--no-backup` を終了コード `2` で拒否。
+- **`scan --text-base64` 追加・ShellCommand 退避対応**:
+  - `scan` でも `--text-base64` を受理し、`ShellCommand.Format` の安全退避対象に `scan --text` を追加。
+- **失敗ファイルのみ再実行 `--rerun-failed` と GUI 再試行導線（P1）**:
+  - `convert` / `scan` に `--rerun-failed JSON` を追加し、`--summary-json` の失敗ファイル一覧のみを再実行可能に（0 件時は正常終了、匿名化サマリーは拒否）。GUI「処理結果」タブにも「失敗分を再試行」ボタンを追加。
+- **`scan --fail-on-changes` 向け GitHub Actions テンプレート同梱（P2）**:
+  - `docs/ci/jis-degradation-scan.yml` を追加し、ドキュメントへ使い方を追記。
+- **シェル補完スクリプト生成 `completion powershell|bash|zsh`（P3）**:
+  - `Arguments` 定義から PowerShell / bash / zsh 向け補完スクリプトを生成する `completion` コマンドを追加（`--output FILE` 対応、両 CLI 同一仕様）。
+- **未登録文字の最小追加マップ雛形出力 `scan --suggest-map-csv`（P4）**:
+  - `scan` で検出された未登録の代替・削除・中断対象文字を `source,target` 形式の CSV 雛形として決定論的に出力（`--excel-safe` 対応、`merge-map` への橋渡し）。
+
 ## 0.5.0 (2026-12-16)
 
 - **GUI / CLI 統一プロファイル（`version: 2`、破壊的変更）と `--profile` / 既定プロファイル自動読込**:

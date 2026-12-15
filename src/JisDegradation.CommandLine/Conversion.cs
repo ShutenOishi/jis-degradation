@@ -25,6 +25,7 @@ internal sealed class Conversion : IProgress<long>
     readonly Report report;
     readonly string[] reserved;
     readonly List<SummaryJson.FileEntry> jsonEntries;
+    readonly HashSet<string> suggestTokens;
     readonly bool dry,isScan,failOnChanges,anonymous,verbose;
     readonly int jobsCount;
     int shown;
@@ -36,12 +37,12 @@ internal sealed class Conversion : IProgress<long>
         a.Jobs();
         a.PdfLimit();
         string mapPath=a.MapPath();
-        var reserved=new[]{a.ArgumentFile,mapPath=="builtin"?null:mapPath,a.Get("log"),a.Get("csv-log"),a.Get("pdf"),a.Get("summary-json")}
+        var reserved=new[]{a.ArgumentFile,mapPath=="builtin"?null:mapPath,a.Get("log"),a.Get("csv-log"),a.Get("pdf"),a.Get("summary-json"),a.Get("suggest-map-csv"),a.Get("rerun-failed")}
             .Concat(a.LoadedProfilePaths)
             .Where(x=>x!=null).Select(BatchPlanner.Safe).ToArray();
         if(reserved.Distinct(StringComparer.OrdinalIgnoreCase).Count()!=reserved.Length)throw new ArgumentException("予約パス重複");
-        if(a.Command=="convert-text")a.TextInput();
-        if(a.Command=="scan" && a.Has("text") && (a.Has("input") || a.Has("input-dir")))
+        if(a.Command=="convert-text" || (a.Command=="scan" && (a.Has("text") || a.Has("text-base64"))))a.TextInput();
+        if(a.Command=="scan" && (a.Has("text") || a.Has("text-base64")) && (a.Has("input") || a.Has("input-dir")))
             throw new ArgumentException("入出力の指定が不正です");
     }
 
@@ -58,15 +59,16 @@ internal sealed class Conversion : IProgress<long>
         anonymous=a.IsAnonymous;verbose=a.IsVerbose;
         jobsCount=a.Jobs();
         int limit=a.PdfLimit();
-        bool isTextInput=a.Command=="convert-text" || (isScan && a.Has("text"));
+        bool isTextInput=a.Command=="convert-text" || (isScan && (a.Has("text") || a.Has("text-base64")));
         jsonEntries=a.Has("summary-json")?new List<SummaryJson.FileEntry>():null;
+        suggestTokens=a.Has("suggest-map-csv")?new HashSet<string>(StringComparer.Ordinal):null;
         report=new Report{DetailLimit=limit,Version=Runner.Version,Runtime=Runner.Runtime,CharsetVersion=CharacterData.Version,
             Map=map.Version,MapHash=map.Sha256,Conditions=(isTextInput?"Text":encoding.ToString())+" → "+
                 (isScan?"Scan":options.OutputEncoding.ToString())+" / "+options.TargetCharacterSet+" / "+options.UnmappableAction+
                 (options.UnmappableAction==UnmappableCharacterAction.Replace?" "+CharacterSetValidator.Points(options.ReplacementCharacter):"")+
                 (isScan?" / Scan":dry?" / Dry Run":"")};
         string mapPath=a.MapPath();
-        reserved=new[]{a.ArgumentFile,mapPath=="builtin"?null:mapPath,a.Get("log"),a.Get("csv-log"),a.Get("pdf"),a.Get("summary-json")}
+        reserved=new[]{a.ArgumentFile,mapPath=="builtin"?null:mapPath,a.Get("log"),a.Get("csv-log"),a.Get("pdf"),a.Get("summary-json"),a.Get("suggest-map-csv"),a.Get("rerun-failed")}
             .Concat(a.LoadedProfilePaths)
             .Where(x=>x!=null).Select(BatchPlanner.Safe).ToArray();
         if(reserved.Distinct(StringComparer.OrdinalIgnoreCase).Count()!=reserved.Length)throw new ArgumentException("予約パス重複");
@@ -76,16 +78,19 @@ internal sealed class Conversion : IProgress<long>
 
     public int Run()
     {
-        var files=a.All("input");
+        bool hasRerun=a.Has("rerun-failed");
+        var files=hasRerun?SummaryJson.ReadFailedPaths(a.Get("rerun-failed")):a.All("input");
         string folder=a.Get("input-dir");
-        bool text=a.Command=="convert-text" || (isScan && a.Has("text"));
-        if(a.Command=="convert-text")a.TextInput();
-        if(isScan && text && (files.Length>0 || folder!=null))throw new ArgumentException("入出力の指定が不正です");
+        bool text=a.Command=="convert-text" || (isScan && (a.Has("text") || a.Has("text-base64")));
+        if(text)a.TextInput();
+        if(isScan && text && (files.Length>0 || folder!=null || hasRerun))throw new ArgumentException("入出力の指定が不正です");
         bool overwrite=!text && !isScan && a.IsOverwrite;
         if(overwrite && (a.Has("output") || a.Has("output-dir") || a.Has("collision")))
             throw new ArgumentException("競合する指定です（プロファイルの overwrite を無効にするには --no-overwrite を指定してください）");
+        bool stdin=folder==null&&((files.Length==0 && !hasRerun)||files.Contains("-"));
+        if(a.Command=="convert" && !stdin && !a.Has("output") && !a.Has("output-dir") && !overwrite)
+            throw new ArgumentException("ファイル・フォルダー変換では出力先（--output / --output-dir / --overwrite）を指定してください（事前検査のみ行う場合は scan を使用してください）");
         string target=isScan?"-":a.Get("output",a.Has("output-dir")||overwrite?null:"-");
-        bool stdin=folder==null&&(files.Length==0||files.Contains("-"));
         bool stdout=!isScan && target=="-";
         bool simple=isScan ? (stdin || text) : (stdin || stdout);
         if((files.Contains("-") && (files.Length!=1 || folder!=null)) ||
@@ -100,6 +105,18 @@ internal sealed class Conversion : IProgress<long>
         bool backup=a.IsBackup;
         IReadOnlyList<FileConversion> jobs=null;
         string source=stdin?(text?"<text>":"<stdin>"):folder==null?files[0]:folder;
+        if(hasRerun && files.Length==0)
+        {
+            if(!a.IsQuiet)error.WriteLine("再実行対象の失敗ファイルはありません（0件）。");
+            if(a.Has("summary-json"))
+            {
+                using var js=new AtomicFile(a.Get("summary-json"));
+                SummaryJson.Write(js.Stream,a.Command,0,dry,map,report.Conditions,jsonEntries,cancel);
+                js.Commit(cancel);
+            }
+            if(suggestTokens!=null)WriteSuggestMapCsv();
+            return 0;
+        }
         if(!simple)
         {
             var plan=new BatchConversionOptions{Inputs=files,InputDirectory=folder,Output=isScan?null:target,OutputDirectory=isScan?null:a.Get("output-dir"),
@@ -157,6 +174,7 @@ internal sealed class Conversion : IProgress<long>
                     long bytes=-1;
                     void Event(DegradationEvent e)
                     {
+                        if(suggestTokens!=null && e.Type!=DegradationEventType.Converted)suggestTokens.Add(e.Source);
                         if(a.Has("pdf"))report.AddDetail(current,e);
                         if(a.IsDetailed){log?.Detail(current,e);table?.Detail(current,e);}
                         if(verbose && shown<500)
@@ -166,7 +184,7 @@ internal sealed class Conversion : IProgress<long>
                                 Runner.Display(e.Output)+" "+e.Type+" "+e.Reason);
                         }
                     }
-                    Action<DegradationEvent> detail=verbose||a.Has("pdf")||a.IsDetailed?Event:null;
+                    Action<DegradationEvent> detail=verbose||a.Has("pdf")||a.IsDetailed||suggestTokens!=null?Event:null;
                     try
                     {
                         if(!stdin && File.Exists(file))bytes=new FileInfo(file).Length;
@@ -247,6 +265,18 @@ internal sealed class Conversion : IProgress<long>
                 if(code<=1)code=8;
             }
         }
+        if(suggestTokens!=null)
+        {
+            try
+            {
+                WriteSuggestMapCsv();
+            }
+            catch(Exception e) when(!(e is OperationCanceledException))
+            {
+                error.WriteLine("提案マップCSV作成失敗 "+(anonymous?e.GetType().Name:e.Message));
+                if(code<=1)code=8;
+            }
+        }
         return code;
     }
     private sealed class JobOutcome
@@ -267,7 +297,7 @@ internal sealed class Conversion : IProgress<long>
         int count=jobs.Count;
         int workerCount=Math.Min(jobsCount,count);
         bool continueOnError=a.IsContinueOnError;
-        bool needAllEvents=a.Has("pdf")||a.IsDetailed;
+        bool needAllEvents=a.Has("pdf")||a.IsDetailed||suggestTokens!=null;
         bool needEvents=needAllEvents||verbose;
         var outcomes=new JobOutcome[count];
         var gate=new object();
@@ -370,6 +400,7 @@ internal sealed class Conversion : IProgress<long>
             {
                 foreach(var e in o.Events)
                 {
+                    if(suggestTokens!=null && e.Type!=DegradationEventType.Converted)suggestTokens.Add(e.Source);
                     if(a.Has("pdf"))report.AddDetail(o.Current,e);
                     if(a.IsDetailed){log?.Detail(o.Current,e);table?.Detail(o.Current,e);}
                     if(verbose && shown<500)
@@ -401,6 +432,31 @@ internal sealed class Conversion : IProgress<long>
         if(fatal!=null)ExceptionDispatchInfo.Capture(fatal).Throw();
         cancel.ThrowIfCancellationRequested();
         return code;
+    }
+
+    private void WriteSuggestMapCsv()
+    {
+        using var csvFile=new AtomicFile(a.Get("suggest-map-csv"));
+        using var writer=new StreamWriter(csvFile.Stream,new System.Text.UTF8Encoding(false),4096,leaveOpen:true);
+        writer.Write("source,target\r\n");
+        bool excelSafe=a.IsExcelSafe;
+        foreach(string token in suggestTokens.OrderBy(x=>x,StringComparer.Ordinal))
+        {
+            writer.Write(CsvCell(token,excelSafe));
+            writer.Write(",\r\n");
+        }
+        writer.Flush();
+        csvFile.Commit(cancel);
+    }
+
+    private static string CsvCell(string value,bool excelSafe)
+    {
+        string s=value??"";
+        if(excelSafe && s.Length>0 && (s[0]=='='||s[0]=='+'||s[0]=='-'||s[0]=='@'||s[0]=='\t'||s[0]=='\r'))
+            s="'"+s;
+        if(s.IndexOfAny(new[]{',','"','\r','\n'})>=0)
+            return "\""+s.Replace("\"","\"\"")+"\"";
+        return s;
     }
 
     static Stream Open(string path)

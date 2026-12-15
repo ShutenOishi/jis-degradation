@@ -20,11 +20,12 @@ public static class Runner
     public static readonly string Runtime=".NET "+Environment.Version;
 #endif
     public const string Help=@"JisDegradation  Windows 文字縮退・検査
-convert [--input FILE ... | --input-dir DIR] [--output FILE | --output-dir DIR | --overwrite]
+convert [--input FILE ... | --input-dir DIR | --rerun-failed JSON] [--output FILE | --output-dir DIR | --overwrite]
   [--input-encoding utf8|utf8-bom|cp932] [--recursive] [--pattern GLOB ...] [--exclude GLOB ...]
-  [--flatten] [--continue-on-error] [--jobs 1..64] [--list]    標準入力・出力は - で指定
-convert-text (--text TEXT | --text-base64 BASE64) [--output FILE]
-scan [--text TEXT | --input FILE ... | --input-dir DIR] [--fail-on-changes]（出力ファイルを書かず事前チェックのみ）
+  [--flatten] [--continue-on-error] [--jobs 1..64] [--list]    標準入力・出力は - で指定（ファイル変換時は出力先必須）
+convert-text (--text TEXT | --text-base64 BASE64) [--output FILE]（--stream / --collision / --backup は使用不可）
+scan [--text TEXT | --text-base64 BASE64 | --input FILE ... | --input-dir DIR | --rerun-failed JSON]
+  [--fail-on-changes] [--suggest-map-csv CSV]（出力ファイルを書かず事前チェックのみ）
 変換共通
   [--charset jis0213|jis0208|unicode] [--output-encoding utf8-bom|utf8|cp932]
   [--map builtin|CSV] [--map-header|--map-no-header] 内蔵は MJ縮退マップ 1.2.0、外部は既定ヘッダーあり
@@ -56,6 +57,7 @@ diff-map --old builtin|CSV [--old-header|--old-no-header] --new builtin|CSV [--n
   [--output FILE] [--format txt|csv] [--excel-safe|--no-excel-safe]
 export-map --output FILE
 export-charset --charset jis0208|jis0213|unicode|一覧名|all --output FILE_OR_DIR
+completion powershell|bash|zsh [--output FILE]
 version | --version | help | --help    [--quiet | --summary | --verbose]
 --args-file PATH   7,800 文字超コマンド退避用引数一式（--packed は廃止）";
     public static int Run(string[] args,Stream input,Stream output,TextWriter error,CancellationToken cancel=default,IProgress<string> progress=null,string baseDirectory=null)
@@ -118,6 +120,8 @@ version | --version | help | --help    [--quiet | --summary | --verbose]
                     return ValidateMap(a,Print,error,cancel);
                 case "profile":
                     return ProfileCommand(a,output,error,cancel);
+                case "completion":
+                    return CompletionCommand(a,output,cancel);
             }
             Conversion.ValidateArguments(a);
             string mapping=a.MapPath();
@@ -558,6 +562,25 @@ version | --version | help | --help    [--quiet | --summary | --verbose]
         return 0;
     }
 
+
+    private static int CompletionCommand(Arguments a,Stream output,CancellationToken cancel)
+    {
+        cancel.ThrowIfCancellationRequested();
+        string script=CompletionScript.Generate(a.SubCommand);
+        byte[] bytes=new UTF8Encoding(false,true).GetBytes(script);
+        string outPath=a.Get("output");
+        if(outPath!=null)
+        {
+            using var save=new AtomicFile(outPath);
+            save.Stream.Write(bytes,0,bytes.Length);
+            save.Commit(cancel);
+        }
+        else
+        {
+            output.Write(bytes,0,bytes.Length);
+        }
+        return 0;
+    }
     private static int ProfileCommand(Arguments a,Stream output,TextWriter error,CancellationToken cancel)
     {
         cancel.ThrowIfCancellationRequested();

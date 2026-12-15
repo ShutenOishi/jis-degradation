@@ -290,9 +290,15 @@ JisDegradation.exe でもまったく同じ引数・挙動で使えます。
   .\JisDegradation.Cli.exe convert-text --text "髙﨑𠮷" --output hello.txt
   （※ 機密データはコマンドライン引数に直接入れないでください）
 
-4. 事前チェック専用モード（scan）
-  出力ファイルを書かずに縮退・代替対象件数だけを検査できます。
-    .\JisDegradation.Cli.exe scan --input-dir .\input --recursive --fail-on-changes --summary-json scan.json
+4. 事前チェック・再試行・補完（scan / --rerun-failed / completion）
+  出力ファイルを書かずに縮退・代替対象件数だけを検査できます（--text-base64 / --suggest-map-csv 対応）。
+    .\JisDegradation.Cli.exe scan --input-dir .\input --recursive --fail-on-changes --summary-json scan.json --suggest-map-csv suggest.csv
+  --summary-json の失敗ファイルのみを再実行する場合:
+    .\JisDegradation.Cli.exe convert --rerun-failed summary.json --output-dir .\out
+  シェル補完スクリプト（powershell / bash / zsh）の生成:
+    .\JisDegradation.Cli.exe completion powershell --output jis-degradation.ps1
+  ※ ファイル／フォルダー変換では出力先（--output / --output-dir / --overwrite）の明示が必須です。
+  ※ convert-text では --stream / --collision / --backup は使用できません。
 
 5. マップの書き出しと検証（export-map / validate-map）
 ------------------------------------------------------------------------------

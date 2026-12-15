@@ -92,6 +92,7 @@ version | --version | help | --help    [--quiet | --verbose]
                 case "validate-map":
                     return ValidateMap(a,Print,error,cancel);
             }
+            Conversion.ValidateArguments(a);
             string mapping=a.Get("map","builtin");
             var mapOptions=a.MapLoadOptions();
             DegradationMap map;

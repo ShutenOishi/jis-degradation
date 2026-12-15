@@ -51,8 +51,8 @@ public sealed class ConversionProfile
         RequireIn(OutputEncoding, "outputEncoding", "utf8", "utf8-bom", "cp932");
         RequireIn(Charset, "charset", "jis0213", "jis0208", "unicode");
         RequireIn(UnmappableAction, "unmappableAction", "replace", "abort", "remove");
-        if (string.IsNullOrEmpty(Replacement) || Replacement.IndexOf('\0') >= 0 || CharacterSetValidator.CountScalars(Replacement) < 1)
-            throw new ArgumentException("replacement が不正です");
+        if (string.IsNullOrEmpty(Replacement) || Replacement.IndexOf('\0') >= 0 || !CharacterSetValidator.IsToken(Replacement))
+            throw new ArgumentException("replacement は 1 文字（単一スカラーまたは JIS X 0213 複合文字）にしてください");
         RequireIn(Collision, "collision", "fail", "skip", "replace");
         if (Jobs < 1 || Jobs > 64)
             throw new ArgumentException("jobs は 1〜64 の範囲で指定してください: " + Jobs);

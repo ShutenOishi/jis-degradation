@@ -339,6 +339,7 @@ namespace JisDegradation.App
             replacement.Enabled = action.SelectedIndex == 0;
             destination.Enabled = outputFolder.Enabled = collision.Enabled = !overwrite.Checked;
             backup.Enabled = overwrite.Checked || collision.SelectedIndex == 2;
+            dry.Enabled = mode.SelectedIndex != 4;
             if (tabs.SelectedTab != commandTab) return;
             guide.Text = S("Guide");
             try

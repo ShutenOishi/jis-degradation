@@ -147,6 +147,8 @@ def sbom():
     add("app", APP, "application", VERSION, ["framework", "commands"], DIST / APP)
     add("cli", CLI, "application", VERSION, ["runtime", "commands"], DIST / CLI)
     add("sdk", "SDK net48, netstandard2.0, net10.0", "library", VERSION, ["core", "report"])
+    add("mj-map-pack", PREFIX + "mj-map.zip", "data", VERSION, ["map"], DIST / (PREFIX + "mj-map.zip"))
+    components[-1]["licenses"] = [{"license": {"id": "CC-BY-SA-2.1-JP"}}]
     return dict(bomFormat="CycloneDX", specVersion="1.5", version=1, components=components, dependencies=deps)
 
 
@@ -186,6 +188,20 @@ def package():
     archive("sample-mappings", {n: p for n, p in common.items() if n.startswith("data/mappings/") or
                                 n in ("LICENSE", "THIRD-PARTY-NOTICES.md",
                                       "licenses/CC-BY-SA-2.1-JP.txt", "docs/MAPPING_FORMAT.md")})
+    mj_dir = ROOT / "data/mappings/mj-1.2.0"
+    archive("mj-map", {
+        "README.txt": mj_dir / "README.txt",
+        "mj-degradation-1.2.0.csv": ROOT / "data/mappings/mj-degradation-1.2.0.csv",
+        "mj-degradation-1.2.0-raw.csv": mj_dir / "mj-degradation-1.2.0-raw.csv",
+        "mj-degradation-1.2.0-metadata.csv": mj_dir / "mj-degradation-1.2.0-metadata.csv",
+        "duplicates-report.md": mj_dir / "duplicates-report.md",
+        "validation-report.md": mj_dir / "validation-report.md",
+        "conflicts.csv": mj_dir / "conflicts.csv",
+        "excluded.csv": mj_dir / "excluded.csv",
+        "LICENSE": ROOT / "LICENSE",
+        "THIRD-PARTY-NOTICES.md": ROOT / "THIRD-PARTY-NOTICES.md",
+        "licenses/CC-BY-SA-2.1-JP.txt": ROOT / "licenses/CC-BY-SA-2.1-JP.txt",
+    })
     (DIST / "sbom.cdx.json").write_text(json.dumps(sbom(), indent=2, ensure_ascii=False), "utf8")
     with (DIST / "SHA256SUMS.txt").open("x", encoding="ascii", newline="\n") as sums:
         for f in sorted(DIST.iterdir()):
@@ -202,7 +218,7 @@ def verify(folder):
     if not __debug__:
         sys.exit("Assertions required")
     names = {APP, CLI, PACKAGE, *HOWTO, "sample-report.pdf", "sbom.cdx.json"}
-    names.update(PREFIX + s + ".zip" for s in ("windows", "cli-win-x64", "sdk", "character-sets", "sample-mappings"))
+    names.update(PREFIX + s + ".zip" for s in ("windows", "cli-win-x64", "sdk", "character-sets", "sample-mappings", "mj-map"))
     assert all(n.isascii() for n in names)
     sums = (folder / "SHA256SUMS.txt").read_text("ascii").splitlines()
     expected = {s[66:]: s[:64] for s in sums}
@@ -242,6 +258,21 @@ def verify(folder):
                         "THIRD-PARTY-NOTICES.md",
                         "docs/MAPPING_FORMAT.md",
                     } <= members
+                elif name.endswith("mj-map.zip"):
+                    assert {
+                        "README.txt",
+                        "mj-degradation-1.2.0.csv",
+                        "mj-degradation-1.2.0-raw.csv",
+                        "mj-degradation-1.2.0-metadata.csv",
+                        "duplicates-report.md",
+                        "validation-report.md",
+                        "conflicts.csv",
+                        "excluded.csv",
+                        "LICENSE",
+                        "THIRD-PARTY-NOTICES.md",
+                        "licenses/CC-BY-SA-2.1-JP.txt",
+                    } == members
+                    assert hashlib.sha256(z.read("mj-degradation-1.2.0.csv")).hexdigest() == digest(ROOT / "data/mappings/mj-degradation-1.2.0.csv")
                 elif name != PACKAGE:
                     manifest = json.loads(z.read("character-sets/manifest.json"))
                     assert len(manifest["csvSha256"]) == 16
@@ -258,7 +289,7 @@ def verify(folder):
                             assert hash_stream(f) == expected[exe]
     bom = json.loads((folder / "sbom.cdx.json").read_text("utf8"))
     refs = {c["bom-ref"] for c in bom["components"]}
-    assert {"app", "cli", "runtime", "sdk", "framework"} <= refs
+    assert {"app", "cli", "runtime", "sdk", "framework", "mj-map-pack"} <= refs
     assert all(set(d["dependsOn"]) <= refs for d in bom["dependencies"])
 
 

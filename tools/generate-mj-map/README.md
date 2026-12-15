@@ -41,14 +41,18 @@ python3 tools/generate-mj-map/generate.py \
   --check
 ```
 
-出力先の既存ファイル（`data/mappings/mj-degradation-1.2.0.csv`、`data/mappings/mj-1.2.0/conflicts.csv`、`excluded.csv`、`validation-report.md`）と 1 バイトでも異なれば終了コード 1 を返します。
+出力先の既存ファイル（`data/mappings/mj-degradation-1.2.0.csv` および `data/mappings/mj-1.2.0/` 配下の全 7 ファイル）と 1 バイトでも異なれば終了コード 1 を返します。
 
 ## 出力ファイル
 
-- `data/mappings/mj-degradation-1.2.0.csv`: 縮退マップ本体（UTF-8 BOM / CRLF / RFC 4180 / 2列 / ヘッダー `縮退元,縮退先` / 符号位置列昇順）
+- `data/mappings/mj-degradation-1.2.0.csv`: 縮退マップ本体・最小限 CSV（21,623 件、UTF-8 BOM / CRLF / RFC 4180 / 2列 / ヘッダー `縮退元,縮退先` / 符号位置列昇順）
+- `data/mappings/mj-1.2.0/mj-degradation-1.2.0-raw.csv`: 自己変換 10,054 件も含む 2 列 CSV（31,677 件、完全重複 101 件は集約済み）
+- `data/mappings/mj-1.2.0/mj-degradation-1.2.0-metadata.csv`: 全 58,862 MJ 文字図形を網羅した 10 列メタデータ CSV（64,200 行、`採用状態`・`除外理由` 付き）
+- `data/mappings/mj-1.2.0/duplicates-report.md`: 最小限 CSV・Raw CSV から除去した完全重複 101 件（89 ペア）の件数・出典（MJ 文字図形名・縮退元種別）およびメタデータ CSV `excluded_duplicate` 行との 1 対 1 対応一覧
 - `data/mappings/mj-1.2.0/validation-report.md`: 件数内訳・JIS規格範囲・連鎖検証・SHA-256 レポート
 - `data/mappings/mj-1.2.0/conflicts.csv`: 競合候補ログ（自己変換除外より前に検証）
 - `data/mappings/mj-1.2.0/excluded.csv`: 除外された候補の全件ログ
+- `data/mappings/mj-1.2.0/README.txt`: MJ 専用 ZIP（`jis-degradation-<version>-mj-map.zip`）ルート同梱の利用案内（UTF-8 BOM / CRLF）
 
 ## テスト実行
 

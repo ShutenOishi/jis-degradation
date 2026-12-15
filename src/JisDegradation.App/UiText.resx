@@ -142,6 +142,7 @@
   <data name="ConfirmApplyProfile" xml:space="preserve"><value>以下の設定変更を適用しますか？</value></data>
   <data name="ProfileNoChanges" xml:space="preserve"><value>現在の設定から変更はありません。</value></data>
   <data name="ProfileLoaded" xml:space="preserve"><value>プロファイルを適用しました</value></data>
+  <data name="SaveMinimalProfile" xml:space="preserve"><value>既定値との差分のみ保存(&amp;M)</value></data>
   <data name="ProfileSaved" xml:space="preserve"><value>プロファイルを保存しました</value></data>
   <data name="UseProfileInCommand" xml:space="preserve"><value>プロファイル指定で短いコマンドを生成 (--profile)</value></data>
   <data name="CommandProfilePath" xml:space="preserve"><value>コマンド用プロファイル JSON</value></data>

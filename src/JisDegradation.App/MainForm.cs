@@ -46,7 +46,7 @@ namespace JisDegradation.App
             excludeSelfRef = Check("ExcludeSelfRef", true), hideExcludedSelfRef = Check("HideExcludedSelfRef"),
             resolveChains = Check("ResolveChains", true), strictValidate = Check("StrictValidate"),
             detailed = Check("Detailed"), anonymous = Check("Anonymous"), excel = Check("Excel"),
-            codepoint = Check("Codepoint"), dry = Check("Dry"), warningsOk = Check("WarningsOk"), mapFilterIncludeCommon = Check("MapFilterIncludeCommon"),
+            codepoint = Check("Codepoint"), dry = Check("Dry"), warningsOk = Check("WarningsOk"), saveMinimalProfile = Check("SaveMinimalProfile"), mapFilterIncludeCommon = Check("MapFilterIncludeCommon"),
             useProfileInCommand = Check("UseProfileInCommand");
         private readonly NumericUpDown jobs = new NumericUpDown { Minimum = 1, Maximum = 64, Value = 1 };
         private readonly NumericUpDown limit = new NumericUpDown { Maximum = 100000, Value = 500 };
@@ -202,7 +202,7 @@ namespace JisDegradation.App
                 Field("Pdf", pdf, ButtonFor("Browse", () => PickOutput(pdf, ".pdf"))),
                 Field("Limit", limit), Row(detailed, anonymous, excel),
                 Field("Diagnostics", diagnostics), warningsOk,
-                Row(ButtonFor("SaveProfile", SaveProfile), ButtonFor("LoadProfile", LoadProfile)));
+                Row(ButtonFor("SaveProfile", SaveProfile), ButtonFor("LoadProfile", LoadProfile), saveMinimalProfile));
         }
 
         private static TextBox Box(string key, int lines = 1, bool readOnly = false)

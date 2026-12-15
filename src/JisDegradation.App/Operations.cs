@@ -781,7 +781,7 @@ namespace JisDegradation.App
         private void SaveProfile()
         {
             var captured = CaptureProfile();
-            string json = captured.ToJson();
+            string json = captured.ToJson(compact: saveMinimalProfile.Checked);
             string defaultPath = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, ConversionProfile.DefaultFileName));
             using var dialog = new SaveFileDialog
             {
@@ -826,14 +826,13 @@ namespace JisDegradation.App
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
             string fullPath = Path.GetFullPath(dialog.FileName);
             var loaded = ConversionProfile.LoadFile(fullPath);
-            var changes = ConversionProfile.DescribeChanges(CaptureProfile(), loaded);
-            if (changes.Count == 0)
+            string summaryText = ConversionProfile.FormatGroupedChanges(CaptureProfile(), loaded, out int changedCount, out _);
+            if (changedCount == 0)
             {
                 MessageBox.Show(this, S("ProfileNoChanges"), Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
                 state.Text = S("ProfileNoChanges");
                 return;
             }
-            string summaryText = string.Join(Environment.NewLine, changes);
             if (MessageBox.Show(this, S("ConfirmApplyProfile") + Environment.NewLine + Environment.NewLine + summaryText, Text,
                 MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK)
                 return;

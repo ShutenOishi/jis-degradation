@@ -37,6 +37,9 @@ scan [--text TEXT | --input FILE ... | --input-dir DIR] [--fail-on-changes]（�
   [--anonymous|--no-anonymous] [--pdf PDF] [--pdf-limit 500] [--summary-json JSON]
 設定ファイル（convert / convert-text / validate-map / filter-map / inspect-char 共通）
   [--profile JSON | --no-profile] 優先順位: 既定値 < EXE同階層 JisDegradation.profile.json < --profile < CLI明示指定
+profile init [--output FILE] [--minimal] [--overwrite]
+profile validate FILE
+profile show [--profile JSON | --no-profile] [--minimal]
 validate-map [--map builtin|CSV] [--map-header|--map-no-header] [--exclude-self-ref|--keep-self-ref]
   [--show-excluded-self-ref|--hide-excluded-self-ref] [--resolve-chains|--no-resolve-chains]
   [--search TEXT] [--diagnostics-csv CSV] [--diagnostics-kind KIND] [--excel-safe|--no-excel-safe] [--strict|--no-strict]
@@ -113,6 +116,8 @@ version | --version | help | --help    [--quiet | --summary | --verbose]
                     return InspectChar(a,Print,cancel);
                 case "validate-map":
                     return ValidateMap(a,Print,error,cancel);
+                case "profile":
+                    return ProfileCommand(a,output,error,cancel);
             }
             Conversion.ValidateArguments(a);
             string mapping=a.MapPath();
@@ -551,6 +556,59 @@ version | --version | help | --help    [--quiet | --summary | --verbose]
             else WriteText(output);
         }
         return 0;
+    private static int ProfileCommand(Arguments a,Stream output,TextWriter error,CancellationToken cancel)
+    {
+        cancel.ThrowIfCancellationRequested();
+        switch(a.SubCommand)
+        {
+            case "init":
+            {
+                string outPath=a.Get("output",ConversionProfile.DefaultFileName);
+                bool minimal=a.Has("minimal");
+                bool overwrite=a.Has("overwrite");
+                string safe=BatchPlanner.Safe(outPath);
+                if(!overwrite && File.Exists(safe))throw new IOException("出力先が既に存在します");
+                var profile=new ConversionProfile();
+                string json=profile.ToJson(compact:minimal);
+                byte[] bytes=new UTF8Encoding(false,true).GetBytes(json);
+                using(var save=new AtomicFile(outPath,replace:overwrite,backup:false))
+                {
+                    save.Stream.Write(bytes,0,bytes.Length);
+                    save.Commit(cancel);
+                }
+                if(!a.IsQuiet)error.WriteLine("プロファイル雛形作成: "+outPath+(minimal?" (最小差分)":""));
+                return 0;
+            }
+            case "validate":
+            {
+                string targetPath=a.Get("profile-target")??a.Get("profile");
+                if(string.IsNullOrWhiteSpace(targetPath))
+                    throw new ArgumentException("検証するプロファイル JSON のパスを指定してください");
+                string fullPath=Path.GetFullPath(targetPath);
+                if(!File.Exists(BatchPlanner.Safe(fullPath)))
+                    throw new IOException("プロファイルが見つかりません: "+fullPath);
+                var loaded=ConversionProfile.LoadFile(fullPath);
+                var changes=ConversionProfile.DescribeChanges(new ConversionProfile(),loaded);
+                if(!a.IsQuiet)
+                {
+                    byte[] msg=Encoding.UTF8.GetBytes("OK version="+loaded.Version+" (既定値との差分 "+changes.Count+"件)\r\n");
+                    output.Write(msg,0,msg.Length);
+                }
+                return 0;
+            }
+            case "show":
+            {
+                var effective=a.Profile??new ConversionProfile();
+                string json=effective.ToJson(compact:a.Has("minimal"));
+                byte[] bytes=new UTF8Encoding(false,true).GetBytes(json);
+                output.Write(bytes,0,bytes.Length);
+                if(!a.IsQuiet && a.LoadedProfilePaths.Count==0)
+                    error.WriteLine("プロファイル読込: なし（組み込み既定値のみ）");
+                return 0;
+            }
+            default:
+                throw new ArgumentException("不明な profile サブコマンド: "+a.SubCommand);
+        }
     }
 
     private static string RangeName(MapTokenRange r)=>r switch

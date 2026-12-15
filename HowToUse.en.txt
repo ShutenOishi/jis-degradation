@@ -189,6 +189,8 @@ Overview of GUI Tabs
       confirmation and a pre-apply diff preview. Placing JisDegradation.profile.json
       next to the EXE auto-loads it in both GUI and CLI (watch out on shared
       folders; pass --no-profile in CLI to bypass).
+      In the CLI, use profile init [--minimal], profile validate, and
+      profile show to create, validate, and inspect effective profiles.
 
   - Map ("マップ")
       Select the built-in MJ map or an external CSV, check "Exclude

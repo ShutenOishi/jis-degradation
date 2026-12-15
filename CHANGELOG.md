@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **プロファイル CLI 補助・最小差分保存・読込プレビュー改善（U2 / U3 / U6）**:
+  - **CLI `profile` サブコマンド（U2）**: `profile init [--output FILE] [--minimal] [--overwrite]`（雛形生成）、`profile validate FILE`（JSON・項目値・バージョン検証）、`profile show [--profile JSON | --no-profile] [--minimal]`（適用結果の有効設定表示）を追加。
+  - **最小差分プロファイル保存（U3）**: CLI の `--minimal` 指定に加え、GUI「変換設定」タブへ「既定値との差分のみ保存」チェックボックスを追加し、`version` と既定値から変更した項目のみを保存可能に。
+  - **GUI プロファイル読込プレビュー改善（U6）**: `ConversionProfile.FormatGroupedChanges` により、プロファイル読込時の確認ダイアログと処理結果欄で変更件数／維持件数および「[変換設定]」「[マップ設定]」のグループ別差分を表示。
 - **カスタムマップの統合・差分比較コマンド追加（A5）**:
   - `merge-map`: ベースマップ（既定 `builtin`、または `--base CSV`）へ 1 つ以上の `--override CSV` を統合して検証済み CSV を出力。`--on-conflict override|error`（既定 `override`、異なる縮退先の競合時にエラー化可）、`--sort preserve|conversion`、`--dry-run`、および統合後の自己参照除外・非循環連鎖解決に対応。
   - `diff-map`: 2 つのマップ（`--old builtin|CSV` と `--new builtin|CSV`）を比較し、追加・削除・変更エントリをテキスト（`--format txt`）または CSV（`--format csv`、`--excel-safe` 対応）で標準出力または `--output FILE` へ出力。

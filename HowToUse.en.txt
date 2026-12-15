@@ -369,8 +369,13 @@ Validation & Runtime Semantics
   - Any invalid row rejects the entire mapping file (exit code 3).
   - Exact duplicate pairs emit a warning and deduplicate to the first entry.
     Conflicting targets for the same source are an error.
-  - Self-mappings (A,A), chains (A,B and B,C), and cycles emit warnings but
-    still load; conversion always applies at most one step.
+  - By default on map load, self-mappings (A,A) are excluded with a warning
+    (recorded in diagnostics), and non-cyclic chains (A,B and B,C) are
+    statically flattened to their terminal target (A,C). Cycles and
+    cycle-entry branches fail validation (exit code 3) when chain resolution
+    is enabled. Pass --keep-self-ref / --no-resolve-chains to restore legacy
+    behavior. Use validate-map --diagnostics-csv (with optional
+    --diagnostics-kind) to export all diagnostics to a UTF-8 BOM CSV.
   - Targets containing characters outside JIS X 0213 (strict + common) emit a
     warning on load and are verified strictly against --charset and
     --output-encoding at conversion time.

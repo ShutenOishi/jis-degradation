@@ -7,8 +7,8 @@ namespace JisDegradation.CommandLine;
 
 internal sealed class Arguments
 {
-    const string Flags="map-header map-no-header output-header output-no-header include-common recursive flatten overwrite backup no-backup dry-run list quiet verbose details anonymous excel-safe continue-on-error warnings-as-success";
-    const string Map="map map-header map-no-header";
+    const string Flags="map-header map-no-header exclude-self-ref keep-self-ref resolve-chains no-resolve-chains output-header output-no-header include-common recursive flatten overwrite backup no-backup dry-run list quiet verbose details anonymous excel-safe continue-on-error warnings-as-success";
+    const string Map="map map-header map-no-header exclude-self-ref keep-self-ref resolve-chains no-resolve-chains";
     const string Target="charset output-encoding";
     const string Conversion=Map+" "+Target+" output on-unmappable replacement log csv-log pdf pdf-limit details anonymous excel-safe dry-run warnings-as-success collision backup no-backup";
     const string FileOptions=" input input-dir input-encoding output-dir overwrite recursive pattern exclude flatten list continue-on-error";
@@ -28,7 +28,7 @@ internal sealed class Arguments
         {
             "convert"=>Conversion+FileOptions,
             "convert-text"=>Conversion+" text",
-            "validate-map"=>Map+" search",
+            "validate-map"=>Map+" search diagnostics-csv diagnostics-kind excel-safe",
             "filter-map"=>Map+" input-encoding source-range target-range include-common sort output output-header output-no-header report excel-safe dry-run",
             "inspect-char"=>Map+" "+Target+" char codepoint",
             "export-charset"=>"charset output",
@@ -49,15 +49,45 @@ internal sealed class Arguments
             if(Flags.Split(' ').Contains(name))data[name].Add("true");
             else
             {
-                if(++i>=args.Length || (name!="text" && name!="char" && (args[i].Length==0 || args[i].StartsWith("--",StringComparison.Ordinal))))
+                if(++i>=args.Length || (name!="text" && name!="char" && name!="search" && (args[i].Length==0 || args[i].StartsWith("--",StringComparison.Ordinal))))
                     throw new ArgumentException(arg+" の値が必要です");
                 data[name].Add(args[i]);
             }
         }
         if((Has("quiet")&&Has("verbose"))||(Has("map-header")&&Has("map-no-header"))||
+           (Has("exclude-self-ref")&&Has("keep-self-ref"))||(Has("resolve-chains")&&Has("no-resolve-chains"))||
            (Has("output-header")&&Has("output-no-header"))||(Has("input-encoding")&&Has("source-range"))||
            (Has("backup")&&Has("no-backup"))||(Has("overwrite")&&(Has("output")||Has("output-dir")||Has("collision"))))
             throw new ArgumentException("競合する指定です");
+    }
+    public MapLoadOptions MapLoadOptions()=>new MapLoadOptions
+    {
+        ExcludeSelfReferences=!Has("keep-self-ref"),
+        ResolveChains=!Has("no-resolve-chains")
+    };
+    public HashSet<MapDiagnosticKind> DiagnosticKinds()
+    {
+        string raw=Get("diagnostics-kind");
+        if(raw==null)return null;
+        var set=new HashSet<MapDiagnosticKind>();
+        foreach(string part in raw.Split(new[]{',',';'},StringSplitOptions.RemoveEmptyEntries))
+        {
+            string k=part.Trim().ToLowerInvariant();
+            if(k=="all")return null;
+            set.Add(k switch
+            {
+                "error"=>MapDiagnosticKind.Error,
+                "self-ref"=>MapDiagnosticKind.SelfReference,
+                "chain"=>MapDiagnosticKind.Chain,
+                "cycle"=>MapDiagnosticKind.Cycle,
+                "cycle-entry"=>MapDiagnosticKind.CycleEntry,
+                "duplicate"=>MapDiagnosticKind.Duplicate,
+                "outside-0213"=>MapDiagnosticKind.TargetOutsideJis0213,
+                _=>throw new ArgumentException("診断種別の指定が不正です: "+part)
+            });
+        }
+        if(set.Count==0)throw new ArgumentException("診断種別の指定が不正です");
+        return set;
     }
     public static TextEncoding EncodingOf(string s)=>s switch
     {

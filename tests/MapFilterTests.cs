@@ -116,7 +116,7 @@ public class MapFilterTests : IDisposable
             ""
         });
         byte[] raw = Utf8BomBytes(csv);
-        var filtered = DegradationMap.Filter(raw, true, new MapFilterOptions { InputEncoding = TextEncoding.Cp932, IncludeHeader = true });
+        var filtered = DegradationMap.Filter(raw, true, new MapFilterOptions { InputEncoding = TextEncoding.Cp932, IncludeHeader = true, ExcludeSelfReferences = false, ResolveChains = false });
 
         Assert.Empty(filtered.Errors);
         Assert.NotNull(filtered.FilteredMap);
@@ -426,7 +426,8 @@ public class MapFilterTests : IDisposable
             SourceRange = MapTokenRange.JisX0208,
             TargetRange = MapTokenRange.JisX0208,
             IncludeCommonInSource = false,
-            IncludeHeader = true
+            IncludeHeader = true,
+            ResolveChains = false
         });
         Assert.Empty(r0208.Errors);
         // Kept: 亜->阿, 以->〜 (2)
@@ -454,7 +455,8 @@ public class MapFilterTests : IDisposable
             SourceRange = MapTokenRange.JisX0208,
             TargetRange = MapTokenRange.JisX0208,
             IncludeCommonInSource = true,
-            IncludeHeader = true
+            IncludeHeader = true,
+            ResolveChains = false
         });
         Assert.Equal(3, r0208Common.KeptCount);
         Assert.True(r0208Common.FilteredMap.Entries.ContainsKey("A"));
@@ -465,7 +467,8 @@ public class MapFilterTests : IDisposable
         {
             SourceRange = MapTokenRange.Cp932,
             TargetRange = MapTokenRange.Cp932,
-            IncludeHeader = true
+            IncludeHeader = true,
+            ResolveChains = false
         });
         Assert.Empty(rCp932.Errors);
         Assert.Contains(rCp932.RemovedEntries, e => e.Source == "以" && e.Side == MapFilterRemovalSide.Target && e.Reason == "縮退先がCP932符号化不可");
@@ -477,7 +480,8 @@ public class MapFilterTests : IDisposable
         {
             SourceRange = MapTokenRange.Unicode,
             TargetRange = MapTokenRange.JisX0208,
-            IncludeHeader = true
+            IncludeHeader = true,
+            ResolveChains = false
         });
         Assert.Equal(5, rUni0208.KeptCount);
         Assert.Equal(0, rUni0208.RemovedBySourceCount);

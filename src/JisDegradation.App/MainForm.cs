@@ -41,6 +41,7 @@ namespace JisDegradation.App
         private readonly CheckBox overwrite = Check("Overwrite"), backup = Check("Backup", true),
             recurse = Check("Recurse"), flatten = Check("Flatten"), keepGoing = Check("Continue"),
             external = Check("External"), header = Check("Header", true),
+            excludeSelfRef = Check("ExcludeSelfRef", true), resolveChains = Check("ResolveChains", true),
             detailed = Check("Detailed"), anonymous = Check("Anonymous"), excel = Check("Excel"),
             codepoint = Check("Codepoint"), dry = Check("Dry"), warningsOk = Check("WarningsOk"), mapFilterIncludeCommon = Check("MapFilterIncludeCommon");
         private readonly NumericUpDown limit = new NumericUpDown { Maximum = 100000, Value = 500 };
@@ -70,8 +71,8 @@ namespace JisDegradation.App
             SettingsPage();
             Page("MapTab", LabelFor("Sample"), external,
                 Field("MapFile", mapFile, ButtonFor("Browse", () => Pick(mapFile))),
-                header, Field("Search", find),
-                Row(ButtonFor("Validate", ValidateMap), ButtonFor("Export", ExportMap)),
+                Row(header, excludeSelfRef, resolveChains), Field("Search", find),
+                Row(ButtonFor("Validate", ValidateMap), ButtonFor("ExportDiagnostics", ExportMapDiagnostics), ButtonFor("Export", ExportMap)),
                 Field("MapFilterSourceRange", mapFilterSource),
                 Field("MapFilterTargetRange", mapFilterTarget),
                 mapFilterIncludeCommon,
@@ -122,7 +123,7 @@ namespace JisDegradation.App
                 edit.TextChanged += (s, e) => UpdateCommand();
             foreach (var list in new[] { input, output, set, action, collision, mapFilterSource, mapFilterTarget, mapFilterSort, shell, mode, diagnostics })
                 list.SelectedIndexChanged += (s, e) => UpdateCommand();
-            foreach (var flag in new[] { overwrite, backup, recurse, flatten, keepGoing, external, header,
+            foreach (var flag in new[] { overwrite, backup, recurse, flatten, keepGoing, external, header, excludeSelfRef, resolveChains,
                         detailed, anonymous, excel, dry, warningsOk, mapFilterIncludeCommon })
                 flag.CheckedChanged += (s, e) => UpdateCommand();
             // Saving always uses bytes captured at conversion time. Never retain them
@@ -134,7 +135,7 @@ namespace JisDegradation.App
             }
             foreach (var edit in new[] { source, replacement, mapFile }) edit.TextChanged += InvalidateResult;
             foreach (var list in new[] { output, set, action }) list.SelectedIndexChanged += InvalidateResult;
-            foreach (var flag in new[] { external, header }) flag.CheckedChanged += InvalidateResult;
+            foreach (var flag in new[] { external, header, excludeSelfRef, resolveChains }) flag.CheckedChanged += InvalidateResult;
             limit.ValueChanged += (s, e) => UpdateCommand();
             FormClosing += (s, e) =>
             {

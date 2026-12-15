@@ -70,6 +70,12 @@ public sealed class MapFilterOptions
     /// <summary>出力 CSV にヘッダー行を含めるか。</summary>
     public bool IncludeHeader { get; set; } = true;
 
+    /// <summary>自己参照 (a → a) を除外するか。既定は true。</summary>
+    public bool ExcludeSelfReferences { get; set; } = true;
+
+    /// <summary>非循環連鎖 (a → b, b → c ⇒ a → c) を静的平坦化するか。既定は true。</summary>
+    public bool ResolveChains { get; set; } = true;
+
     /// <summary>実際に適用される縮退元範囲。</summary>
     public MapTokenRange EffectiveSourceRange =>
         SourceRange ?? (InputEncoding == TextEncoding.Cp932 ? MapTokenRange.Cp932 : MapTokenRange.Unicode);
@@ -136,6 +142,15 @@ public sealed class DegradationMapFilterResult
     /// <summary>入力マップの検証警告。</summary>
     public List<string> Warnings { get; } = new List<string>();
 
+    /// <summary>入力マップの構造化診断一覧。</summary>
+    public List<MapDiagnostic> Diagnostics { get; } = new List<MapDiagnostic>();
+
+    /// <summary>除外された自己参照の件数。</summary>
+    public int ExcludedSelfReferenceCount { get; internal set; }
+
+    /// <summary>静的平坦化された非循環連鎖の件数。</summary>
+    public int ResolvedChainCount { get; internal set; }
+
     /// <summary>除去されたエントリ一覧を UTF-8 BOM 付き CRLF CSV として書き出す。ストリームは閉じない。</summary>
     public void WriteRemovedReportCsv(Stream output, bool excelSafe = false)
     {
@@ -200,9 +215,17 @@ public sealed partial class DegradationMap
         var targetRange = options.TargetRange;
 
         var result = new DegradationMapFilterResult();
-        var validated = Validate(data, hasHeader);
+        var loadOptions = new MapLoadOptions
+        {
+            ExcludeSelfReferences = options.ExcludeSelfReferences,
+            ResolveChains = options.ResolveChains
+        };
+        var validated = Validate(data, hasHeader, loadOptions);
         result.Warnings.AddRange(validated.Warnings);
         result.Errors.AddRange(validated.Errors);
+        result.Diagnostics.AddRange(validated.Diagnostics);
+        result.ExcludedSelfReferenceCount = validated.ExcludedSelfReferenceCount;
+        result.ResolvedChainCount = validated.ResolvedChainCount;
         if (validated.Map == null) return result;
 
         var source = validated.Map;
@@ -291,7 +314,7 @@ public sealed partial class DegradationMap
         }
         cancel.ThrowIfCancellationRequested();
 
-        var revalidated = Validate(outputBytes, options.IncludeHeader);
+        var revalidated = Validate(outputBytes, options.IncludeHeader, loadOptions);
         if (revalidated.Map == null)
         {
             result.Errors.AddRange(revalidated.Errors);

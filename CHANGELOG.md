@@ -1,5 +1,19 @@
 # 変更履歴
 
+## Unreleased
+
+- **文字検索の不具合修正・拡張（`docs/SEARCH_AND_MAP_DESIGN.md`）**:
+  - `inspect-char` および GUI「文字検索」タブで 1〜8 Unicode スカラー（JIS 複合文字・IVS 異体字・絵文字+VS16・NFD 結合文字・複数スカラー縮退元等）を受理し、構成スカラーごとの詳細と全体のマップ照合・連鎖解決経路を表示するよう拡張（不具合 1 / B-01・U5=A）。
+  - GUI「文字検索」欄にマップ検証の警告・概要行が混入し「処理結果」タブも上書きされる不具合を修正（不具合 2 / B-02）。
+  - 複数スカラー縮退先（例: `㈱→(株)`）が `候補出力可 False` と誤判定される不具合を修正（B-03）。
+  - 外部マップにエラーや未指定がある場合でも文字属性自体は常に表示し、マップ欄に読込エラーを明示するよう改善（B-04 / U6=A）。
+  - `--codepoint` の範囲外・サロゲート入力に対する日本語エラー化（B-05）、`validate-map --search` の `--` 始まり引数対応（B-06）・コードポイント検索および一致件数表示（B-07）を追加。
+- **マップ診断一覧の CSV 出力（U4=A / B-08）**:
+  - Core に構造化診断モデル `MapDiagnostic` と 3 色 DFS による分類（エラー・自己参照・連鎖・循環・循環合流・重複・JIS0213範囲外）を導入し、`validate-map --diagnostics-csv`（`--diagnostics-kind` 種別フィルタ・`--excel-safe` 対応・上書き禁止）および GUI マップタブの「診断一覧を出力」ボタンを追加。
+- **自己参照除外（既定 ON・U1=B）および非循環連鎖の読込時静的平坦化（既定 ON・U2=B・U3=A）**:
+  - マップ読込時の既定動作として、先に自己参照（`a→a`）を除外し、続いて非循環連鎖（完全一致の `a→b`, `b→c` ⇒ `a→c`）を静的に平坦化（循環・循環合流がある場合は検証エラー・終了コード 3）。変換エンジン本体の 1 パス・非再帰不変条件および高速パスは維持。
+  - 従来挙動に戻す無効化オプション `--keep-self-ref` / `--no-resolve-chains`（および対称の `--exclude-self-ref` / `--resolve-chains`）を CLI（`convert` / `convert-text` / `validate-map` / `filter-map` / `inspect-char`）と GUI マップタブ・CLI コマンド生成へ追加。除外・解決件数は診断行・サマリーに明示。
+
 ## 0.2.3 (2026-12-15)
 
 - 単体 EXE 利用者向けのオフライン使い方ガイド `HowToUse.ja.txt`（日本語版）・`HowToUse.en.txt`（英語版、いずれも UTF-8 BOM 付き・CRLF）を追加し、GitHub Releases 添付物（計 13 点、`SHA256SUMS.txt` 対象 12 点）および配布 ZIP（`windows.zip` / `cli-win-x64.zip` / `sdk.zip`）に収録。あわせて `scripts/package.py --check-howtouse` および CI・スモーク検証を追加。

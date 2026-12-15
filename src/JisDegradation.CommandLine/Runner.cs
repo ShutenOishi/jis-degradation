@@ -34,7 +34,7 @@ scan [--text TEXT | --input FILE ... | --input-dir DIR] [--fail-on-changes]（�
   [--collision fail|skip|replace] [--backup|--no-backup] [--warnings-as-success|--no-warnings-as-success]
   [--overwrite|--no-overwrite] [--continue-on-error|--no-continue-on-error]
   [--log TXT] [--csv-log CSV] [--details|--no-details] [--excel-safe|--no-excel-safe]
-  [--anonymous|--no-anonymous] [--pdf PDF] [--pdf-limit 500]
+  [--anonymous|--no-anonymous] [--pdf PDF] [--pdf-limit 500] [--summary-json JSON]
 設定ファイル（convert / convert-text / validate-map / filter-map / inspect-char 共通）
   [--profile JSON | --no-profile] 優先順位: 既定値 < EXE同階層 JisDegradation.profile.json < --profile < CLI明示指定
 validate-map [--map builtin|CSV] [--map-header|--map-no-header] [--exclude-self-ref|--keep-self-ref]

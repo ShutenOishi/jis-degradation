@@ -205,7 +205,7 @@ namespace JisDegradation.App
                 if (baseProfile == null || pdfLim != baseProfile.PdfLimit)
                     a.AddRange(new[] { "--pdf-limit", pdfLim.ToString(CultureInfo.InvariantCulture) });
             }
-            AddFlag(a, detailed.Checked, baseProfile?.Details, "--details", "--no-details");
+            AddFlag(a, detailed.Checked, baseProfile?.Detailed, "--details", "--no-details");
             AddFlag(a, anonymous.Checked, baseProfile?.Anonymous, "--anonymous", "--no-anonymous");
             AddFlag(a, excel.Checked, baseProfile?.ExcelSafe, "--excel-safe", "--no-excel-safe");
             if (diagnostics.SelectedIndex == 0) a.Add("--verbose");

@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Resources;
 using System.Windows.Forms;
+using JisDegradation.CommandLine;
 
 namespace JisDegradation.App
 {
@@ -55,6 +56,7 @@ namespace JisDegradation.App
         private readonly Label guide = LabelFor("Guide"), profileDiffInfo = LabelFor("ProfileDiffInfo"), resultsStats = LabelFor("ResultsStats");
         private string rawResultsText = "";
         private string loadedProfileBanner;
+        private readonly GuiUiState uiState = GuiUiState.Load();
 
         /// <summary>画面を作成する。変換、検査、書出しは操作時に開始する。</summary>
         public MainForm()
@@ -62,9 +64,13 @@ namespace JisDegradation.App
             SuspendLayout();
             Text = S("Title");
             AutoScaleMode = AutoScaleMode.Font;
+            if (uiState.FontSize >= 8 && uiState.FontSize <= 28)
+                fontPoints.Value = uiState.FontSize;
             Font = new Font(SystemFonts.MessageBoxFont.FontFamily, (float)fontPoints.Value);
             var area = Screen.FromControl(this).WorkingArea;
-            Size = new Size(Math.Min(area.Width, Font.Height * 53), Math.Min(area.Height, Font.Height * 38));
+            int w = uiState.WindowWidth >= 400 ? uiState.WindowWidth : Font.Height * 53;
+            int h = uiState.WindowHeight >= 300 ? uiState.WindowHeight : Font.Height * 38;
+            Size = new Size(Math.Min(area.Width, w), Math.Min(area.Height, h));
             MinimumSize = new Size(420, 360);
             StartPosition = FormStartPosition.CenterScreen;
             Padding = new Padding(8);
@@ -78,7 +84,7 @@ namespace JisDegradation.App
             FilePages();
             SettingsPage();
             Page("MapTab", LabelFor("Sample"), external,
-                Field("MapFile", mapFile, ButtonFor("Browse", () => Pick(mapFile))),
+                Field("MapFile", mapFile, Row(ButtonFor("Browse", () => Pick(mapFile)), HistoryButton("MapFile", () => uiState.RecentMaps, p => { external.Checked = true; mapFile.Text = p; }))),
                 Row(header, excludeSelfRef, hideExcludedSelfRef, resolveChains, strictValidate),
                 Field("Search", find),
                 Field("DiagKind", diagKind),
@@ -99,7 +105,7 @@ namespace JisDegradation.App
                 Row(ButtonFor("Inspect", Inspect)), LabelFor("Character"), character);
             commandTab = Page("CommandTab", Field("Target", mode), Field("Host", host), Field("Executable", executable,
                     ButtonFor("Browse", () => Pick(executable))), guide, Field("Shell", shell), dry,
-                useProfileInCommand, Field("CommandProfilePath", commandProfilePath, ButtonFor("Browse", () => PickProfile(commandProfilePath))),
+                useProfileInCommand, Field("CommandProfilePath", commandProfilePath, Row(ButtonFor("Browse", () => PickProfile(commandProfilePath)), HistoryButton("CommandProfilePath", () => uiState.RecentProfiles, LoadProfileFromPath))),
                 profileDiffInfo,
                 LabelFor("Secret"), preview, Row(ButtonFor("CopyCommand", CopyCommand),
                     ButtonFor("SaveTxt", () => SaveCommand(".txt")), ButtonFor("SaveBat", () => SaveCommand(".bat")),
@@ -122,10 +128,38 @@ namespace JisDegradation.App
             AddRow(root, Row(stop, busy, state));
             Controls.Add(root);
 
-            files.AllowDrop = true;
-            files.DragEnter += (s, e) => e.Effect = e.Data.GetDataPresent(DataFormats.FileDrop)
-                ? DragDropEffects.Copy : DragDropEffects.None;
-            files.DragDrop += (s, e) => AppendFiles((string[])e.Data.GetData(DataFormats.FileDrop));
+            SetupDrop(this, HandleFormDrop);
+            SetupDrop(source, paths =>
+            {
+                string first = paths?.FirstOrDefault(File.Exists);
+                if (first != null) LoadTextFromPath(first);
+            });
+            SetupDrop(files, AppendFiles);
+            SetupDrop(destination, paths =>
+            {
+                string dir = paths?.FirstOrDefault(Directory.Exists);
+                if (dir != null) { destination.Text = dir; GuiUiState.AddRecent(uiState.RecentOutputFolders, dir); }
+            });
+            SetupDrop(inputFolder, paths =>
+            {
+                string dir = paths?.FirstOrDefault(Directory.Exists);
+                if (dir != null) { inputFolder.Text = dir; GuiUiState.AddRecent(uiState.RecentInputFolders, dir); }
+            });
+            SetupDrop(outputFolder, paths =>
+            {
+                string dir = paths?.FirstOrDefault(Directory.Exists);
+                if (dir != null) { outputFolder.Text = dir; GuiUiState.AddRecent(uiState.RecentOutputFolders, dir); }
+            });
+            SetupDrop(mapFile, paths =>
+            {
+                string file = paths?.FirstOrDefault(File.Exists);
+                if (file != null) { external.Checked = true; mapFile.Text = file; GuiUiState.AddRecent(uiState.RecentMaps, file); }
+            });
+            SetupDrop(commandProfilePath, paths =>
+            {
+                string file = paths?.FirstOrDefault(File.Exists);
+                if (file != null) LoadProfileFromPath(file);
+            });
             host.SelectedIndexChanged += (s, e) => executable.Text = DefaultExe();
             tabs.SelectedIndexChanged += (s, e) =>
             {
@@ -158,10 +192,20 @@ namespace JisDegradation.App
             limit.ValueChanged += (s, e) => UpdateCommand();
             FormClosing += (s, e) =>
             {
-                if (cancel == null) return;
-                e.Cancel = true;
-                closeRequested = true;
-                cancel.Cancel();
+                if (cancel != null)
+                {
+                    e.Cancel = true;
+                    closeRequested = true;
+                    cancel.Cancel();
+                    return;
+                }
+                uiState.FontSize = (int)fontPoints.Value;
+                if (WindowState == FormWindowState.Normal)
+                {
+                    uiState.WindowWidth = Size.Width;
+                    uiState.WindowHeight = Size.Height;
+                }
+                try { uiState.Save(); } catch { }
             };
             LoadDefaultProfileOnStartup();
             UpdateCommand();
@@ -183,10 +227,10 @@ namespace JisDegradation.App
         {
             filesTab = Page("FilesTab", LabelFor("Inputs"),
                 Row(ButtonFor("Add", ChooseFiles), ButtonFor("Clear", files.Clear)), files,
-                Field("Destination", destination, ButtonFor("ChooseDirectory", () => Folder(destination))),
+                Field("Destination", destination, Row(ButtonFor("ChooseDirectory", () => Folder(destination)), HistoryButton("Destination", () => uiState.RecentOutputFolders, p => destination.Text = p))),
                 LabelFor("OutputHelp"), RunButtons(1));
-            folderTab = Page("FolderTab", Field("FromDirectory", inputFolder, ButtonFor("Browse", () => Folder(inputFolder))),
-                Field("ToDirectory", outputFolder, ButtonFor("Browse", () => Folder(outputFolder))),
+            folderTab = Page("FolderTab", Field("FromDirectory", inputFolder, Row(ButtonFor("Browse", () => Folder(inputFolder)), HistoryButton("FromDirectory", () => uiState.RecentInputFolders, p => inputFolder.Text = p))),
+                Field("ToDirectory", outputFolder, Row(ButtonFor("Browse", () => Folder(outputFolder)), HistoryButton("ToDirectory", () => uiState.RecentOutputFolders, p => outputFolder.Text = p))),
                 Row(recurse, flatten), LabelFor("Patterns"), patterns, LabelFor("Excludes"), excludes, RunButtons(2));
         }
 
@@ -280,7 +324,7 @@ namespace JisDegradation.App
             table.Controls.Add(control, 0, table.RowCount++);
         }
 
-        private static TableLayoutPanel Field(string key, Control field, Button browse = null)
+        private static TableLayoutPanel Field(string key, Control field, Control browse = null)
         {
             var table = Grid(browse == null ? 2 : 3);
             table.AutoSize = true;
@@ -297,7 +341,7 @@ namespace JisDegradation.App
             table.Controls.Add(field, 1, 0);
             if (browse != null)
             {
-                browse.AccessibleName = S(key) + " " + browse.Text;
+                if (browse is Button) browse.AccessibleName = S(key) + " " + browse.Text;
                 browse.TabIndex = 2;
                 table.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
                 table.Controls.Add(browse, 2, 0);

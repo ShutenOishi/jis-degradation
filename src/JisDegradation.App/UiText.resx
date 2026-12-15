@@ -47,6 +47,8 @@
   <data name="Settings" xml:space="preserve"><value>変換設定(&amp;S)</value></data>
   <data name="FromDirectory" xml:space="preserve"><value>入力フォルダー</value></data>
   <data name="ToDirectory" xml:space="preserve"><value>出力フォルダー</value></data>
+  <data name="History" xml:space="preserve"><value>履歴</value></data>
+  <data name="NoHistory" xml:space="preserve"><value>（履歴なし）</value></data>
   <data name="Browse" xml:space="preserve"><value>参照…</value></data>
   <data name="Recurse" xml:space="preserve"><value>サブフォルダーを含む</value></data>
   <data name="Flatten" xml:space="preserve"><value>出力を 1 フォルダーにまとめる</value></data>

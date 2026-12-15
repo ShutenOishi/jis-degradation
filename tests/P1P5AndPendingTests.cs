@@ -158,6 +158,13 @@ public sealed class P1P5AndPendingTests : IDisposable
 
         // Refuses overwrite
         Assert.Equal(8, RunCli("scan", "--no-profile", "--input", f1, "--suggest-map-csv", csv1).Code);
+
+        // Zero-failed --rerun-failed also returns 8 when --suggest-map-csv refuses overwrite
+        string okFile = PathOf("ok.txt");
+        File.WriteAllText(okFile, "あ", new UTF8Encoding(false));
+        string zeroSummary = PathOf("zero-summary.json");
+        Assert.Equal(0, RunCli("scan", "--no-profile", "--input", okFile, "--summary-json", zeroSummary).Code);
+        Assert.Equal(8, RunCli("scan", "--no-profile", "--rerun-failed", zeroSummary, "--suggest-map-csv", csv1).Code);
     }
 
     [Fact]

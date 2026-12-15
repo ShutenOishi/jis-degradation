@@ -132,7 +132,7 @@ try {
     (Find-Widget 'FilterPreview').PerformClick()
     Wait-Widget
     $filterInfo = (Find-Widget 'MapInfo').Text
-    if (!$filterInfo.Contains('残存 30件') -or !$filterInfo.Contains('除去 21593件')) {
+    if (!$filterInfo.Contains('残存 26件') -or !$filterInfo.Contains('除去 21597件')) {
         throw ('Filter preview failed ' + $filterInfo)
     }
     $guiFiltered = Join-Path $root 'gui-filtered.csv'

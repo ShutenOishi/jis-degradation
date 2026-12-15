@@ -1,17 +1,17 @@
 # JIS 縮退ツール
 
-[Windows 版・SDK をダウンロード](https://github.com/ShutenOishi/jis-degradation/releases/tag/v0.3.0) ・ [使い方ガイド (HowToUse.ja.txt)](HowToUse.ja.txt) ・ [English](README.en.md) ・ [変更履歴](CHANGELOG.md)
+[Windows 版・SDK をダウンロード](https://github.com/ShutenOishi/jis-degradation/releases/tag/v0.4.0) ・ [使い方ガイド (HowToUse.ja.txt)](HowToUse.ja.txt) ・ [English](README.en.md) ・ [変更履歴](CHANGELOG.md)
 
 Unicode の異体字などを指定の対応表で一度だけ変換し、出力文字集合と文字コードの両方を検査する。オフラインで利用できる。**内蔵マップ（`builtin`）には公式の MJ 縮退マップ Ver.1.2.0（IPA / 一般社団法人文字情報技術促進協議会、CC BY-SA 2.1 JP）から生成した 21,623 件を収録**している（単一スカラー 12,561 + IVS 8,973 + SVS 89、縮退先は全件 JIS X 0213 内、再生成ツールは `tools/generate-mj-map/`）。業務要件に応じて外部 CSV も指定できる。
 
-|目的|v0.3.0 の選び方|
+|目的|v0.4.0 の選び方|
 |---|---|
 |画面で試す・互換 CLI を使う|windows.zip または JisDegradation.exe。Windows x64 と .NET Framework 4.8 以降が必要。ダブルクリックで GUI|
 |大量ファイルの処理を自動化する|cli-win-x64.zip または JisDegradation.Cli.exe。Windows x64、Native AOT（ランタイム導入不要）。引数なしでヘルプ|
 |C# に組み込む|sdk.zip の Core DLL（net48、netstandard2.0、net10.0）、または Core の nupkg。PDF は別の Reporting DLL|
 |対応を調べる|character-sets.zip の16一覧と manifest。サンプル・MJ マップ CSV は sample-mappings.zip|
 
-ZIP 名の先頭は `jis-degradation-0.3.0-`。単体 EXE はそれぞれ1ファイルで動く。ダウンロード後に `Get-FileHash .\JisDegradation.Cli.exe` 等で SHA256SUMS.txt と照合する。配布対象と [制約](docs/KNOWN_LIMITATIONS.md) を確認する。
+ZIP 名の先頭は `jis-degradation-0.4.0-`。単体 EXE はそれぞれ1ファイルで動く。ダウンロード後に `Get-FileHash .\JisDegradation.Cli.exe` 等で SHA256SUMS.txt と照合する。配布対象と [制約](docs/KNOWN_LIMITATIONS.md) を確認する。
 
 ## 最初の変換
 
@@ -32,4 +32,4 @@ $LASTEXITCODE
 - [マップ作成](docs/MAPPING_FORMAT.md) ・ [MJ 縮退マップ再生成](tools/generate-mj-map/README.md) ・ [MJ 検証レポート](data/mappings/mj-1.2.0/validation-report.md) ・ [マップ絞り込み設計](docs/MAP_FILTER_DESIGN.md) ・ [入出力範囲指定設計](docs/MAP_FILTER_RANGE_DESIGN.md) ・ [複数スカラー・ソート設計](docs/MAP_MULTI_SCALAR_DESIGN.md) ・ [縮退規則](docs/DEGRADATION_ALGORITHM.md) ・ [文字集合](docs/CHARACTER_SETS.md) ・ [符号化](docs/ENCODING.md) ・ [出典](docs/DATA_PROVENANCE.md)
 - [要件](docs/REQUIREMENTS.md) ・ [設計](docs/ARCHITECTURE.md) ・ [ビルド](docs/BUILD.md) ・ [検証](docs/TESTING.md) ・ [測定](docs/BENCHMARKS.md) ・ [配布](docs/RELEASE.md) ・ [安全性](docs/SECURITY.md)
 
-[自作部分・生成ツールは MIT](LICENSE)。MJ 縮退マップ CSV および検証レポートは [CC BY-SA 2.1 JP](licenses/CC-BY-SA-2.1-JP.txt)。[第三者資料の条件](THIRD-PARTY-NOTICES.md) を保持する。パッケージから読む場合は [同じ版のオンライン文書](https://github.com/ShutenOishi/jis-degradation/tree/v0.3.0/docs) を参照。
+[自作部分・生成ツールは MIT](LICENSE)。MJ 縮退マップ CSV および検証レポートは [CC BY-SA 2.1 JP](licenses/CC-BY-SA-2.1-JP.txt)。[第三者資料の条件](THIRD-PARTY-NOTICES.md) を保持する。パッケージから読む場合は [同じ版のオンライン文書](https://github.com/ShutenOishi/jis-degradation/tree/v0.4.0/docs) を参照。

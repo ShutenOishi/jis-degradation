@@ -1,6 +1,6 @@
 # 変更履歴
 
-## Unreleased
+## 0.4.0 (2026-12-15)
 
 - **内蔵マップの MJ 縮退マップ 1.2.0（21,623 件）組み込み**:
   - 標準内蔵マップ（`builtin`）を自作サンプル 3 件から、公式の MJ 縮退マップ 一意な変換表 Ver.1.2.0（`MJSU.1.2.0.json`）および MJ 文字情報一覧表 Ver.006.02（`mji.00602.xlsx`）から生成した `data/mappings/mj-degradation-1.2.0.csv`（21,623 件、単一スカラー 12,561 + IVS 8,973 + SVS 89、全縮退先 JIS X 0213 内、診断 0 件、CC BY-SA 2.1 JP）へ置き換え、`Deflate` 圧縮埋め込みリソースとして同梱（`export-map` で原本バイト一致 CSV を取り出し可能、`licenses/CC-BY-SA-2.1-JP.txt` を各配布物・NuGet パッケージに同梱）。旧 `data/mappings/builtin.csv`（サンプル 3 件）は廃止。

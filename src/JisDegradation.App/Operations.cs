@@ -575,8 +575,7 @@ namespace JisDegradation.App
             if (!path.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
                 throw new ArgumentException(S("Extension") + ".json");
             bool exists = File.Exists(path);
-            if (exists && MessageBox.Show(this, S("ConfirmOverwriteProfile") + "
-" + path, Text,
+            if (exists && MessageBox.Show(this, S("ConfirmOverwriteProfile") + Environment.NewLine + path, Text,
                 MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
                 return;
             byte[] bytes = new UTF8Encoding(false, true).GetBytes(json);
@@ -607,16 +606,12 @@ namespace JisDegradation.App
                 state.Text = S("ProfileNoChanges");
                 return;
             }
-            string summaryText = string.Join("
-", changes);
-            if (MessageBox.Show(this, S("ConfirmApplyProfile") + "
-
-" + summaryText, Text,
+            string summaryText = string.Join(Environment.NewLine, changes);
+            if (MessageBox.Show(this, S("ConfirmApplyProfile") + Environment.NewLine + Environment.NewLine + summaryText, Text,
                 MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK)
                 return;
             ApplyProfile(loaded);
-            results.Text = S("ProfileLoaded") + "
-" + summaryText;
+            results.Text = S("ProfileLoaded") + Environment.NewLine + summaryText;
             state.Text = S("ProfileLoaded");
         }
 

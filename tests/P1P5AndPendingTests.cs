@@ -126,7 +126,8 @@ public sealed class P1P5AndPendingTests : IDisposable
 
         // Anonymous summary cannot be rerun
         string anonSummary = PathOf("anon.json");
-        RunCli("scan", "--no-profile", "--input", bad, "--on-unmappable", "abort", "--anonymous", "--summary-json", anonSummary);
+        File.WriteAllText(bad, "😀", new UTF8Encoding(false));
+        Assert.Equal(5, RunCli("scan", "--no-profile", "--input", bad, "--on-unmappable", "abort", "--anonymous", "--summary-json", anonSummary).Code);
         Assert.Equal(2, RunCli("convert", "--no-profile", "--rerun-failed", anonSummary, "--output-dir", PathOf("out4")).Code);
 
         // Conflict with --input
@@ -156,7 +157,7 @@ public sealed class P1P5AndPendingTests : IDisposable
         Assert.Contains("🍺,\r\n", content);
 
         // Refuses overwrite
-        Assert.Equal(6, RunCli("scan", "--no-profile", "--input", f1, "--suggest-map-csv", csv1).Code);
+        Assert.Equal(8, RunCli("scan", "--no-profile", "--input", f1, "--suggest-map-csv", csv1).Code);
     }
 
     [Fact]

@@ -499,7 +499,7 @@ namespace JisDegradation.App
         private void RetryFailedFiles()
         {
             if (lastFailedFiles.Length == 0) return;
-            files.Items.Clear();
+            files.Clear();
             AppendFiles(lastFailedFiles);
             if (lastFailedFromFolder && string.IsNullOrWhiteSpace(destination.Text) && !string.IsNullOrWhiteSpace(outputFolder.Text))
                 destination.Text = outputFolder.Text;

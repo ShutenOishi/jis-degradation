@@ -51,7 +51,7 @@ def test(exe, work):
         return p.stdout
 
     version = run("version").decode()
-    assert "0.3.0" in version and "サンプル" in version
+    assert "0.3.0" in version and "MJ縮退マップ 1.2.0" in version
     help_text = run("help")
     if exe.name == CLI:
         assert "10.0.16" in version and run() == help_text
@@ -71,14 +71,17 @@ def test(exe, work):
         body = (ROOT / guide).read_text("utf-8-sig")
         assert all(re.search(rf"(?<![A-Za-z0-9-]){re.escape(c)}(?![A-Za-z0-9-])", body) for c in commands), (guide, commands)
     run("export-map", "--output", "map.csv")
-    assert (work / "map.csv").read_bytes() == (ROOT / "data/mappings/builtin.csv").read_bytes()
-    assert "髙" in run("validate-map", "--map", "map.csv", "--map-header").decode()
+    assert (work / "map.csv").read_bytes() == (ROOT / "data/mappings/mj-degradation-1.2.0.csv").read_bytes()
+    val_out = run("validate-map", "--map", "map.csv", "--map-header", "--strict").decode()
+    assert "髙" in val_out and "診断: エラー 0 / 自己参照 0 / 連鎖 0 / 循環 0 / 循環合流 0 / 重複 0 / JIS0213外 0" in val_out
+    builtin_val = run("validate-map", "--map", "builtin", "--strict").decode()
+    assert "21623件" in builtin_val and "診断: エラー 0 / 自己参照 0 / 連鎖 0 / 循環 0 / 循環合流 0 / 重複 0 / JIS0213外 0" in builtin_val
     run("filter-map", "--input-encoding", "cp932", "--map", "map.csv",
         "--output", "map-cp932.csv", "--report", "removed.csv", "--verbose")
     observed.append((work / "map-cp932.csv").read_bytes())
     observed.append((work / "removed.csv").read_bytes())
     filtered_listing = run("validate-map", "--map", "map-cp932.csv", "--map-header").decode()
-    assert "髙" in filtered_listing and "﨑" in filtered_listing and "𠮷" not in filtered_listing
+    assert "髙" in filtered_listing and "﨑" not in filtered_listing and "𠮷" not in filtered_listing
     assert run("convert", "--input-encoding", "cp932", "--output-encoding", "cp932",
                "--map", "map-cp932.csv", data=bytes.fromhex("EEE0FBFC")) == "高高".encode("cp932")
     run("filter-map", "--input-encoding", "cp932", "--output", "map-cp932.csv", code=6)
@@ -134,14 +137,14 @@ def test(exe, work):
     assert not (work / "out/bad").exists()
     run("convert", "--input", "日本 語.txt", "--charset", "jis0208", "--output", "result",
         "--csv-log", "log.csv", "--log", "log.txt", "--pdf", "report.pdf", "--anonymous", "--details", code=1)
-    assert (work / "result").read_bytes() == ("高崎吉〓〓〓\r\n" * 15).encode("utf-8-sig")
+    assert (work / "result").read_bytes() == ("高〓吉〓〓〓\r\n" * 15).encode("utf-8-sig")
     assert "Tokens=120" in (work / "log.txt").read_text("utf-8-sig")
     with (work / "log.csv").open(encoding="utf-8-sig", newline="") as f:
         rows = list(csv.DictReader(f))
     for row in rows:
         for key in ("Runtime", "Time", "ElapsedMs"):
             del row[key]
-    assert len(rows) == 91 and rows[-1]["Replaced"] == "45" and rows[-1]["Mapped"] == "45"
+    assert len(rows) == 91 and rows[-1]["Replaced"] == "60" and rows[-1]["Mapped"] == "30"
     observed.append(rows)
     sp.run([sys.executable, ROOT / "scripts/test-pdf.py", work / "report.pdf",
             "--min-pages", "2", "--expect", "か゚", "--expect", "𠀋", "--expect", "U+20BB7"], check=True)

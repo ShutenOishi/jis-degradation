@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
@@ -300,23 +301,40 @@ public sealed partial class DegradationMap
         internal string Key;
     }
 
+    /// <summary>内蔵マップの版表記。</summary>
+    public const string BuiltinVersion = "builtin MJ縮退マップ 1.2.0";
+
+    private static readonly Lazy<byte[]> BuiltinRawBytes = new Lazy<byte[]>(LoadBuiltinBytes);
+
+    private static byte[] LoadBuiltinBytes()
+    {
+        var asm = typeof(DegradationMap).Assembly;
+        using var compressed = asm.GetManifestResourceStream("builtin.csv.deflate");
+        if (compressed != null)
+        {
+            using var deflate = new DeflateStream(compressed, CompressionMode.Decompress);
+            using var ms = new MemoryStream();
+            deflate.CopyTo(ms);
+            return ms.ToArray();
+        }
+        using var source = asm.GetManifestResourceStream("builtin.csv");
+        if (source == null) throw new InvalidDataException("Missing embedded builtin map resource.");
+        using var rawMs = new MemoryStream();
+        source.CopyTo(rawMs);
+        return rawMs.ToArray();
+    }
+
     private static readonly Lazy<DegradationMap> Sample=new Lazy<DegradationMap>(() =>
     {
-        var result=Validate(BuiltinBytes(),true);
+        var result=Validate(BuiltinRawBytes.Value,true);
         if(result.Map==null)throw new InvalidDataException(string.Join("\n",result.Errors));
-        result.Map.Version="builtin サンプル 1";
+        result.Map.Version=BuiltinVersion;
         return result.Map;
     });
-    /// <summary>内蔵の公開用サンプル。</summary>
+    /// <summary>内蔵の MJ 縮退マップ 1.2.0。</summary>
     public static DegradationMap Builtin => Sample.Value;
     /// <summary>原本バイト列のコピー。</summary>
-    public static byte[] BuiltinBytes()
-    {
-        using var source=typeof(DegradationMap).Assembly.GetManifestResourceStream("builtin.csv");
-        using var ms=new MemoryStream();
-        source.CopyTo(ms);
-        return ms.ToArray();
-    }
+    public static byte[] BuiltinBytes() => (byte[])BuiltinRawBytes.Value.Clone();
     /// <summary>種別と版。外部マップはハッシュで識別。</summary>
     public string Version { get; private set; }="external";
     /// <summary>BOM 込み SHA-256。</summary>
@@ -338,6 +356,7 @@ public sealed partial class DegradationMap
     private readonly HashSet<int> multiPrefixes;
     internal TrieNode Root { get; }
     internal bool HasMultiScalar => Root != null;
+    internal bool MultiScalarSecondIsOnlyVariationSelector { get; }
     internal bool IsMultiScalarPrefix(int scalar) => multiPrefixes != null && multiPrefixes.Contains(scalar);
 
     private DegradationMap(Dictionary<string,string> entries,List<KeyValuePair<string,string>> ordered,
@@ -354,6 +373,7 @@ public sealed partial class DegradationMap
         int maxScalars = 1;
         TrieNode trieRoot = null;
         HashSet<int> prefixes = null;
+        bool multiOnlyVs = true;
         foreach (var pair in ordered)
         {
             int count = CharacterSetValidator.CountScalars(pair.Key);
@@ -380,8 +400,29 @@ public sealed partial class DegradationMap
                 node.Key = pair.Key;
             }
         }
+        if (trieRoot != null)
+        {
+            foreach (var pair in ordered)
+            {
+                if (CharacterSetValidator.CountScalars(pair.Key) < 2) continue;
+                int firstLen = char.IsHighSurrogate(pair.Key[0]) ? 2 : 1;
+                int second = char.ConvertToUtf32(pair.Key, firstLen);
+                int secondLen = second > 0xFFFF ? 2 : 1;
+                if (firstLen + secondLen != pair.Key.Length ||
+                    !((second >= 0xFE00 && second <= 0xFE0F) || (second >= 0xE0100 && second <= 0xE01EF)))
+                {
+                    multiOnlyVs = false;
+                    break;
+                }
+            }
+        }
+        else
+        {
+            multiOnlyVs = false;
+        }
         MaxSourceScalars = maxScalars;
         Root = trieRoot;
+        MultiScalarSecondIsOnlyVariationSelector = multiOnlyVs;
         multiPrefixes = prefixes;
         using var sha=SHA256.Create();
         Sha256=BitConverter.ToString(sha.ComputeHash(data)).Replace("-","").ToLowerInvariant();

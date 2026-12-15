@@ -66,7 +66,7 @@ public class HostRunnerTests : IDisposable
         var version = Run(new[] { "--version" });
         Assert.Equal(version.Output, Run(new[] { "version" }).Output);
         Assert.Contains(Runner.Version, Utf8.GetString(version.Output));
-        Assert.Contains("サンプル", Utf8.GetString(version.Output));
+        Assert.Contains("builtin MJ縮退マップ 1.2.0", Utf8.GetString(version.Output));
     }
 
     [Fact]

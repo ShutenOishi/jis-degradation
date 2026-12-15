@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **内蔵マップの MJ 縮退マップ 1.2.0（21,623 件）組み込み**:
+  - 標準内蔵マップ（`builtin`）を自作サンプル 3 件から、公式の MJ 縮退マップ 一意な変換表 Ver.1.2.0（`MJSU.1.2.0.json`）および MJ 文字情報一覧表 Ver.006.02（`mji.00602.xlsx`）から生成した `data/mappings/mj-degradation-1.2.0.csv`（21,623 件、単一スカラー 12,561 + IVS 8,973 + SVS 89、全縮退先 JIS X 0213 内、診断 0 件、CC BY-SA 2.1 JP）へ置き換え、`Deflate` 圧縮埋め込みリソースとして同梱（`export-map` で原本バイト一致 CSV を取り出し可能、`licenses/CC-BY-SA-2.1-JP.txt` を各配布物・NuGet パッケージに同梱）。旧 `data/mappings/builtin.csv`（サンプル 3 件）は廃止。
+  - 未登録の IVS / SVS（`U+E0100..U+E01EF` / `U+FE00..U+FE0F`）が入力された際に基底文字だけを単独消費して異体字セレクタを取り残さないようトークン化を改善し、あわせて 2 スカラー縮退元が IVS / SVS のみで構成されるマップ向けの高速パス最適化を追加。
+
 - **GUI「マップ」タブの診断種別フィルタ・検証オプション拡張**:
   - 「診断一覧を出力」で診断種別（`all` または `error` / `self-ref` / `chain` / `cycle` / `cycle-entry` / `duplicate` / `outside-0213` のカンマ区切り、CLI `--diagnostics-kind` と同一仕様）を選べるようにし、診断一覧 CSV の保存先指定と合わせて「CLI コマンド」タブに「マップ検証（`validate-map`）」対象を追加。
 - **`validate-map --strict` の追加**:

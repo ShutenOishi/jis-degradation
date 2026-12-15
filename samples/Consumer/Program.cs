@@ -10,7 +10,7 @@ var engine = new DegradationEngine(map);
 var options = new DegradationOptions { TargetCharacterSet = CharacterSet.JisX0213 };
 var result = engine.Convert("髙﨑𠮷か゚😀", options);
 Console.WriteLine(result.OutputText);
-if (result.OutputText != "高崎吉か゚〓" || result.Statistics.Converted != 3 ||
+if (result.OutputText != "高﨑吉か゚〓" || result.Statistics.Converted != 2 ||
     result.Statistics.Replaced != 1 || result.Statistics.Tokens != 5)
     throw new InvalidDataException("Unexpected conversion");
 #if REPORT

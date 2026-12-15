@@ -83,8 +83,8 @@
   <data name="Quiet" xml:space="preserve"><value>エラーのみ</value></data>
   <data name="WarningsOk" xml:space="preserve"><value>代替・削除があっても終了コードを 0 にする</value></data>
   <data name="Excel" xml:space="preserve"><value>Excel 向け CSV 安全化</value></data>
-  <data name="Sample" xml:space="preserve"><value>内蔵マップはサンプルです。業務用の正式マップは別途指定してください。</value></data>
-  <data name="SampleShort" xml:space="preserve"><value>内蔵サンプル</value></data>
+  <data name="Sample" xml:space="preserve"><value>内蔵マップは MJ縮退マップ 1.2.0（21,623件、CC BY-SA 2.1 JP）です。業務要件に応じて外部 CSV も指定できます。</value></data>
+  <data name="SampleShort" xml:space="preserve"><value>内蔵 MJ縮退マップ 1.2.0</value></data>
   <data name="External" xml:space="preserve"><value>外部マップを使用</value></data>
   <data name="MapFile" xml:space="preserve"><value>マップ CSV</value></data>
   <data name="Header" xml:space="preserve"><value>ヘッダーあり</value></data>

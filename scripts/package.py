@@ -136,7 +136,7 @@ def sbom():
     add("runtime", "Microsoft.NETCore.App.Runtime.NativeAOT.win-x64", "framework", RUNTIME, license_id="MIT")
     components[-1]["purl"] = "pkg:nuget/Microsoft.NETCore.App.Runtime.NativeAOT.win-x64@" + RUNTIME
     add("font", "BIZ UDGothic Regular", "file", "1.05", file=ROOT / "fonts/Report.ttf", license_id="OFL-1.1")
-    add("map", "Builtin sample", "file", "1", file=ROOT / "data/mappings/builtin.csv", license_id="MIT")
+    add("map", "MJ Degradation Map 1.2.0", "file", "1.2.0", file=ROOT / "data/mappings/mj-degradation-1.2.0.csv", license_id="CC-BY-SA-2.1-JP")
     sources = json.loads((ROOT / "data/charsets/manifest.json").read_text("utf8"))["sources"]
     for src in sources:
         add(src["file"], src["name"], "file", src["retrievedUtc"], file=ROOT / "data/upstream" / src["file"])
@@ -226,7 +226,7 @@ def verify(folder):
                 assert all(m.isascii() for m in members), f"{name} contains non-ASCII member"
                 if name == PACKAGE:
                     assert ET.fromstring(z.read("JisDegradation.Core.nuspec")).findtext(".//{*}version") == VERSION
-                    assert {"LICENSE", "NOTICES.md", "data/manifest.json", "README.md"} <= members
+                    assert {"LICENSE", "NOTICES.md", "THIRD-PARTY-NOTICES.md", "CC-BY-SA-2.1-JP.txt", "data/manifest.json", "README.md"} <= members
                     assert not any(n.endswith(".dll") and not n.endswith("/JisDegradation.Core.dll") for n in members)
                 if name == PACKAGE or name.endswith("-sdk.zip"):
                     for lib, _ in library_paths():
@@ -236,10 +236,10 @@ def verify(folder):
                         assert libraries.setdefault(lib, h) == h
                 if name.endswith("sample-mappings.zip"):
                     assert {
-                        "data/mappings/builtin.csv",
                         "data/mappings/no-header.csv",
                         "data/mappings/mj-degradation-1.2.0.csv",
                         "licenses/CC-BY-SA-2.1-JP.txt",
+                        "THIRD-PARTY-NOTICES.md",
                         "docs/MAPPING_FORMAT.md",
                     } <= members
                 elif name != PACKAGE:

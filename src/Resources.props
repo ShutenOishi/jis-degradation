@@ -6,6 +6,7 @@
     <CompressedEmbeddedResource Include="../../data/charsets/ucd.bin" LogicalName="Data.ucd.bin.deflate" />
     <EmbeddedResource Include="../../data/charsets/manifest.json;../../data/charsets/README.md;../../data/charsets/NOTICES.md" LogicalName="Data.%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../LICENSE;../../THIRD-PARTY-NOTICES.md" LogicalName="Legal.%(Filename)%(Extension)" />
-    <EmbeddedResource Include="../../data/mappings/builtin.csv" LogicalName="builtin.csv" />
+    <CompressedEmbeddedResource Include="../../data/mappings/mj-degradation-1.2.0.csv" LogicalName="builtin.csv.deflate" />
+    <EmbeddedResource Include="../../licenses/CC-BY-SA-2.1-JP.txt" LogicalName="Legal.CC-BY-SA-2.1-JP.txt" />
   </ItemGroup>
 </Project>

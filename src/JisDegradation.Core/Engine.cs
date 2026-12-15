@@ -87,6 +87,15 @@ public sealed class DegradationEngine
         return char.ConvertFromUtf32(scalar);
 #endif
     }
+    static bool IsVariationSelector(int scalar)
+        => (scalar >= 0xFE00 && scalar <= 0xFE0F) || (scalar >= 0xE0100 && scalar <= 0xE01EF);
+    static bool MayStartVariationSelector(byte[] buf, int idx, int end)
+    {
+        byte b0 = buf[idx];
+        if (b0 == 0xEF) return idx + 1 >= end || buf[idx + 1] == 0xB8;
+        if (b0 == 0xF3) return idx + 1 >= end || buf[idx + 1] == 0xA0;
+        return false;
+    }
 
 #if NET10_0_OR_GREATER
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
@@ -102,6 +111,7 @@ public sealed class DegradationEngine
         long basePos=reader.Position;
         bool isCp932=reader.IsCp932;
         bool rejectBom=reader.RejectBom;
+        bool multiOnlyVs=map.MultiScalarSecondIsOnlyVariationSelector;
         bool abortUnmappable=o.UnmappableAction==UnmappableCharacterAction.Abort;
         bool replaceUnmappable=o.UnmappableAction==UnmappableCharacterAction.Replace;
         int outLen=outBuf.Length;
@@ -137,7 +147,10 @@ public sealed class DegradationEngine
                         if(nd==null || nd.Scalar!=nb || !nd.AsciiBulkSafe)break;
                         inIdx++;
                     }
+                    if(!isCp932 && inIdx>runStart && (inIdx>=inEnd || MayStartVariationSelector(inBuf,inIdx,inEnd)))
+                        inIdx--;
                     int run=inIdx-runStart;
+                    if(run==0)break;
                     if(run==1)outBuf[used++]=(byte)b;
                     else
                     {
@@ -167,6 +180,7 @@ public sealed class DegradationEngine
                     continue;
                 }
                 if(d.NeedsLookahead || (d.Reason!=null && abortUnmappable))break;
+                if(!isCp932 && b!=10 && b!=13 && (inIdx+1>=inEnd || MayStartVariationSelector(inBuf,inIdx+1,inEnd)))break;
                 locTokens++;
                 locScalars++;
                 if(d.Target!=null)locMapped++;
@@ -248,7 +262,12 @@ public sealed class DegradationEngine
             int slot=v&8191;
             var dec=cache[slot];
             if(dec==null || dec.Scalar!=v)dec=cache[slot]=Decide(v,Scalar(v),o,stringOutput);
-            if(dec.NeedsLookahead || (dec.Reason!=null && abortUnmappable))break;
+            if((dec.NeedsLookahead && (dec.Prefix || !multiOnlyVs)) || (dec.Reason!=null && abortUnmappable))break;
+            if(!isCp932 && !IsVariationSelector(v))
+            {
+                int nextIdx=inIdx+byteStep;
+                if(nextIdx>=inEnd || MayStartVariationSelector(inBuf,nextIdx,inEnd))break;
+            }
 
             locTokens++;
             locScalars++;
@@ -356,21 +375,36 @@ public sealed class DegradationEngine
                     if(d==null || d.Scalar!=v)d=cache[slot]=Decide(v,Scalar(v),o,stringOutput);
                     int consumed=1;
 
-                    if(d.Prefix)
+                    bool checkVs=!IsVariationSelector(v) && v!=10 && v!=13;
+                    if(d.Prefix || checkVs)
                     {
                         nextStart=reader.Position;
                         nextScalar=reader.Next();
                         if(nextScalar>=0)
                         {
-                            long key=((long)v<<21)+nextScalar;
-                            if(!pairs.TryGetValue(key,out var pair))
+                            if(d.Prefix)
                             {
-                                string token=d.Source+Scalar(nextScalar);
-                                if(CharacterData.Composite(token))pair=Decide(v,token,o,stringOutput);
-                                if(pairs.Count<1024)pairs.Add(key,pair);
+                                long key=((long)v<<21)+nextScalar;
+                                if(!pairs.TryGetValue(key,out var pair))
+                                {
+                                    string token=d.Source+Scalar(nextScalar);
+                                    if(CharacterData.Composite(token))pair=Decide(v,token,o,stringOutput);
+                                    if(pairs.Count<1024)pairs.Add(key,pair);
+                                }
+                                if(pair!=null){d=pair;consumed=2;}
                             }
-                            if(pair!=null){d=pair;consumed=2;}
-                            else hasNext=true;
+                            if(consumed==1 && checkVs && IsVariationSelector(nextScalar))
+                            {
+                                long key=((long)v<<21)+nextScalar;
+                                if(!pairs.TryGetValue(key,out var pair) || pair==null)
+                                {
+                                    pair=Decide(v,d.Source+Scalar(nextScalar),o,stringOutput);
+                                    if(pairs.Count<1024)pairs[key]=pair;
+                                }
+                                d=pair;
+                                consumed=2;
+                            }
+                            if(consumed==1) hasNext=true;
                         }
                     }
 
@@ -509,6 +543,24 @@ public sealed class DegradationEngine
                                 if(pairs.Count<1024)pairs.Add(key,pair);
                             }
                             if(pair!=null){d=pair;consumed=2;}
+                        }
+                    }
+
+                    if(consumed==1 && !IsVariationSelector(v) && v!=10 && v!=13 && Ensure(2))
+                    {
+                        int idx1=head+1;
+                        if(idx1>=maxLookahead)idx1-=maxLookahead;
+                        int v1=lookScalars[idx1];
+                        if(IsVariationSelector(v1))
+                        {
+                            long key=((long)v<<21)+v1;
+                            if(!pairs.TryGetValue(key,out var pair) || pair==null)
+                            {
+                                pair=Decide(v,d.Source+Scalar(v1),o,stringOutput);
+                                if(pairs.Count<1024)pairs[key]=pair;
+                            }
+                            d=pair;
+                            consumed=2;
                         }
                     }
 

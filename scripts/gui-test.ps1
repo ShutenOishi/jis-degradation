@@ -20,6 +20,52 @@ $root = Join-Path ([IO.Path]::GetTempPath()) ('jis-gui-' + [Guid]::NewGuid().ToS
 [void][IO.Directory]::CreateDirectory($root)
 $utf8 = [Text.UTF8Encoding]::new($false, $true)
 
+function Assert-ComboBoxesNotClipped([int]$FontSize) {
+    $tabs.SelectedTab = $tabs.TabPages['AboutTab']
+    (Find-Widget 'FontSize').Value = $FontSize
+    [Windows.Forms.Application]::DoEvents()
+    $checked = 0
+    foreach ($tabName in @('SettingsTab', 'MapTab', 'CommandTab')) {
+        $page = $tabs.TabPages[$tabName]
+        $tabs.SelectedTab = $page
+        $page.PerformLayout()
+        [Windows.Forms.Application]::DoEvents()
+        $queue = [Collections.Generic.Queue[Windows.Forms.Control]]::new()
+        $queue.Enqueue($page)
+        while ($queue.Count -gt 0) {
+            $ctrl = $queue.Dequeue()
+            foreach ($child in $ctrl.Controls) {
+                $queue.Enqueue($child)
+                if ($child -is [Windows.Forms.ComboBox]) {
+                    $checked++
+                    $parent = $child.Parent
+                    $outer = $parent.Parent
+                    if ($child.Height -lt $child.PreferredHeight) {
+                        throw "ComboBox $($child.Name) shrunk at ${FontSize}pt: Height=$($child.Height) < PreferredHeight=$($child.PreferredHeight)"
+                    }
+                    if ($child.Top -lt $parent.Padding.Top) {
+                        throw "ComboBox $($child.Name) clipped at top (${FontSize}pt): Top=$($child.Top) < Padding.Top=$($parent.Padding.Top)"
+                    }
+                    if ($child.Bottom -gt ($parent.ClientSize.Height - $parent.Padding.Bottom)) {
+                        throw "ComboBox $($child.Name) clipped at bottom (${FontSize}pt): Top=$($child.Top) Height=$($child.Height) PreferredHeight=$($child.PreferredHeight) Bottom=$($child.Bottom) Margin=$($child.Margin) ParentClientHeight=$($parent.ClientSize.Height) ParentPadding=$($parent.Padding) ParentMin=$($parent.MinimumSize)"
+                    }
+                    $requiredParentHeight = $child.Height + $child.Margin.Vertical + $parent.Padding.Vertical
+                    if ($parent.Height -lt $requiredParentHeight) {
+                        throw "ComboBox $($child.Name) parent row too short (${FontSize}pt): ParentHeight=$($parent.Height) < Required=$requiredParentHeight"
+                    }
+                    if ($outer -ne $null -and $parent.Bottom -gt $outer.ClientSize.Height) {
+                        throw "ComboBox $($child.Name) row clipped by page table (${FontSize}pt): RowBottom=$($parent.Bottom) > OuterHeight=$($outer.ClientSize.Height)"
+                    }
+                }
+            }
+        }
+    }
+    if ($checked -lt 13) {
+        throw "Expected at least 13 ComboBoxes to be checked at ${FontSize}pt, got $checked"
+    }
+    Write-Output "ComboBox geometry check passed at ${FontSize}pt ($checked ComboBoxes)."
+}
+
 function Find-Widget($Name) {
     $matchesFound = $form.Controls.Find($Name, $true)
     if ($matchesFound.Length -eq 0) { throw "Cannot find $Name" }
@@ -151,8 +197,10 @@ try {
     (Find-Widget 'Inspect').PerformClick()
     Wait-Widget
     if ((Find-Widget 'Character').Text -notmatch '9AD9') { throw 'No code point' }
+    Assert-ComboBoxesNotClipped 11
+    Assert-ComboBoxesNotClipped 20
+    Assert-ComboBoxesNotClipped 14
     $tabs.SelectedTab = $tabs.TabPages['AboutTab']
-    (Find-Widget 'FontSize').Value = 14
     if ($form.Font.SizeInPoints -lt 13) { throw 'Font did not change' }
     $tabs.SelectedTab = $tabs.TabPages['FilesTab']
     $sourcePath = Join-Path $root 'cancel-me.txt'

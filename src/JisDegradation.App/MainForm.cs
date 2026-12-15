@@ -220,7 +220,9 @@ namespace JisDegradation.App
             var box = new ComboBox
             {
                 Name = key, AccessibleName = S(key), DropDownStyle = ComboBoxStyle.DropDownList,
-                Dock = DockStyle.Fill, MinimumSize = new Size(160, 0)
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+                Margin = new Padding(3, 3, 3, 4),
+                MinimumSize = new Size(160, 0)
             };
             box.Items.AddRange(entries);
             box.SelectedIndex = 0;
@@ -232,7 +234,9 @@ namespace JisDegradation.App
             var box = new ComboBox
             {
                 Name = key, AccessibleName = S(key), DropDownStyle = ComboBoxStyle.DropDown,
-                Dock = DockStyle.Fill, MinimumSize = new Size(160, 0)
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+                Margin = new Padding(3, 3, 3, 4),
+                MinimumSize = new Size(160, 0)
             };
             box.Items.AddRange(entries);
             box.SelectedIndex = 0;
@@ -277,7 +281,9 @@ namespace JisDegradation.App
             var table = Grid(browse == null ? 2 : 3);
             table.AutoSize = true;
             table.Dock = DockStyle.Top;
+            table.Padding = new Padding(0, 1, 0, 2);
             table.RowCount = 1;
+            table.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             table.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             table.Controls.Add(LabelFor(key), 0, 0);
@@ -291,6 +297,25 @@ namespace JisDegradation.App
                 browse.TabIndex = 2;
                 table.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
                 table.Controls.Add(browse, 2, 0);
+            }
+            if (field is ComboBox combo)
+            {
+                void SyncHeight()
+                {
+                    int minHeight = Math.Max(combo.PreferredHeight, combo.Height) + combo.Margin.Vertical + table.Padding.Vertical;
+                    if (table.MinimumSize.Height != minHeight)
+                    {
+                        table.MinimumSize = new Size(0, minHeight);
+                    }
+                    table.PerformLayout();
+                    table.Parent?.PerformLayout();
+                }
+                combo.HandleCreated += (s, e) => SyncHeight();
+                combo.FontChanged += (s, e) => SyncHeight();
+                combo.SizeChanged += (s, e) => SyncHeight();
+                table.FontChanged += (s, e) => SyncHeight();
+                table.VisibleChanged += (s, e) => SyncHeight();
+                SyncHeight();
             }
             return table;
         }
@@ -326,7 +351,7 @@ namespace JisDegradation.App
                 int width = Font.Height * 21;
                 int height = controls.Sum(x => x.Margin.Vertical + (x is TextBox t && t.Multiline
                     ? Math.Max(t.MinimumSize.Height, Font.Height * 3)
-                    : x.GetPreferredSize(new Size(Math.Max(width, page.ClientSize.Width - 36), 0)).Height));
+                    : Math.Max(x.MinimumSize.Height, x.GetPreferredSize(new Size(Math.Max(width, page.ClientSize.Width - 36), 0)).Height)));
                 table.MinimumSize = new Size(width, height + 10);
             }
             page.Controls.Add(table);

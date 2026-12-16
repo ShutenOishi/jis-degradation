@@ -71,13 +71,13 @@ public class AgyReviewFixesTests : IDisposable
             UnmappableAction = UnmappableCharacterAction.Replace
         };
 
-        byte[] input = Encoding.UTF8.GetBytes("A\uFE00\uFE00B");
+        byte[] input = Encoding.UTF8.GetBytes("\uFE00\uFE00B");
         using var fastOut = new MemoryStream();
         using var slowOut = new MemoryStream();
         var fastStats = engine.Convert(new MemoryStream(input), fastOut, TextEncoding.Utf8, opts);
         var slowStats = engine.Convert(new MemoryStream(input), slowOut, TextEncoding.Utf8, opts, detail: _ => { });
 
-        Assert.Equal("AXB", Encoding.UTF8.GetString(slowOut.ToArray()));
+        Assert.Equal("XB", Encoding.UTF8.GetString(slowOut.ToArray()));
         Assert.Equal(slowOut.ToArray(), fastOut.ToArray());
         Assert.Equal(slowStats.Converted, fastStats.Converted);
     }

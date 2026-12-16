@@ -19,7 +19,7 @@ jobs:
 
       - name: Download JisDegradation CLI
         env:
-          VERSION: "0.6.0"
+          VERSION: "0.6.1"
         run: |
           $zip = "jis-degradation-$env:VERSION-cli-win-x64.zip"
           $base = "https://github.com/ShutenOishi/jis-degradation/releases/download/v$env:VERSION"

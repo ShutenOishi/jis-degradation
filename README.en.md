@@ -1,6 +1,6 @@
 # JIS Degradation
 
-[Download v0.6.0](https://github.com/ShutenOishi/jis-degradation/releases/tag/v0.6.0) · [User Guide (HowToUse.en.txt)](HowToUse.en.txt) · [日本語](README.md)
+[Download v0.6.1](https://github.com/ShutenOishi/jis-degradation/releases/tag/v0.6.1) · [User Guide (HowToUse.en.txt)](HowToUse.en.txt) · [日本語](README.md)
 
 Convert Unicode text with a one-pass mapping, then check the requested repertoire and encoding independently. No network service is required.
 
@@ -12,7 +12,7 @@ Convert Unicode text with a one-pass mapping, then check the requested repertoir
 - **Windows GUI & Compatibility CLI**: Open `JisDegradation.exe` from the Windows ZIP (requires x64 Windows and .NET Framework 4.8 or later). Includes unified GUI/CLI `version: 2` JSON profile save/load, auto-loading of `JisDegradation.profile.json` next to the EXE, short `--profile` CLI command generation, minimal diff-only profile save, grouped load diff preview, `profile init/validate/show` CLI helpers, and map diagnostics kind filter.
 - **Native AOT Batch CLI**: Choose `JisDegradation.Cli.exe` or `cli-win-x64.zip` (self-contained Native AOT executable, no .NET runtime required). Supports deterministic multi-file parallelism (`--jobs N`) and strict map validation (`validate-map --strict`). Both CLIs accept identical options.
 - **.NET SDK**: Use `sdk.zip` (DLLs, XML documentation, consumer sample) or install `JisDegradation.Core` nupkg from a local source. Core targets `net48`, `netstandard2.0`, and `net10.0`; Reporting targets `net48` and `net10.0`.
-- **Reference Data & MJ Map Pack**: `character-sets.zip` contains 16 repertoire CSVs and `manifest.json`. `sample-mappings.zip` includes sample CSVs and `mj-degradation-1.2.0.csv`. `jis-degradation-0.6.0-mj-map.zip` bundles the minimal CSV (21,623 entries), raw CSV (31,677 entries), full metadata CSV (64,200 rows across 58,862 MJ glyphs), validation/duplicate reports, and CC BY-SA 2.1 JP license texts.
+- **Reference Data & MJ Map Pack**: `character-sets.zip` contains 16 repertoire CSVs and `manifest.json`. `sample-mappings.zip` includes sample CSVs and `mj-degradation-1.2.0.csv`. `jis-degradation-0.6.1-mj-map.zip` bundles the minimal CSV (21,623 entries), raw CSV (31,677 entries), full metadata CSV (64,200 rows across 58,862 MJ glyphs), validation/duplicate reports, and CC BY-SA 2.1 JP license texts.
 - **Checksum Verification**: Verify downloads against `SHA256SUMS.txt` using the bundled `scripts/verify-checksums.ps1`, `sha256sum -c SHA256SUMS.txt` (Linux), `shasum -a 256 -c SHA256SUMS.txt` (macOS), or PowerShell `Get-FileHash`.
 
 ## Quick Start

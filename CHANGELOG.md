@@ -1,5 +1,24 @@
 # 変更履歴
 
+## 0.6.1 (2026-12-16)
+
+- **不具合修正（agy レビュー・再レビュー P0）**:
+  - `scan --output-encoding` 指定を `ScanOptions.Target`・`Conditions`・GUI `ScanArgs`・スモーク試験へ一貫反映。
+  - `scan --suggest-map-csv` の書式を UTF-8 BOM 付き・CRLF・ヘッダー `縮退元,縮退先`・`CsvFormatting` 経由へ統一。
+  - `merge-map` 検証後の `OrderedEntries` から最終 CSV を生成し、`MergedMap.Sha256`・`ResultEntryCount`・`validate-map --strict` との整合を保証。
+  - VS（異体字セレクタ）開始の複数スカラーキー時に `multiOnlyVs = false` とし、高速経路と通常経路の乖離を解消。
+  - `--rerun-failed` / `BatchConversionOptions.ExplicitRelativePaths` で `.`・`..`・空セグメント・ルート・`:` を拒否し、`OutputDirectory` 配下への出力境界検証を追加。あわせて `--overwrite` 由来サマリー（`path == destination`）の衝突を解消し共通親ディレクトリ計算へフォールバック。
+  - `ResultsLineFilter` で既定 `summary` モード集計行（`入力 ... 適用 N 縮退 N 代替 N 削除 N`）をパースし、無変更行の誤包含および代替/削除行の見逃しを修正。
+- **ビルド・セキュリティ・品質改善（agy レビュー・再レビュー P1/P2）**:
+  - PDF 埋め込みフォント（`BIZ UDGothic`）を `FlateDecode` で圧縮し出力サイズを削減（約 3 MiB）。
+  - GUI 既定値を `diagnostics = summary`・`mapFilterSource = unicode` へ統一し、「失敗分を再試行」で一時サマリー JSON 保持による `--rerun-failed` サブフォルダー階層維持に対応。
+  - `ConversionProfile` / `SummaryJson` / `GuiUiState` の JSON パーサーを共通 `JsonMini` へ統合し、空白判定を RFC 8259 準拠（SP / HTAB / CR / LF）に厳格化。
+  - `WriteSideOutputs` で `--summary-json` を最後（`--suggest-map-csv` 後）に書き出すよう変更し、`exitCode` 記録と終了コードを一致させた。
+  - `sbom.cdx.json` の複合配布物ライセンスを SPDX expression（`MIT AND CC-BY-SA-2.1-JP` / `MIT AND OFL-1.1` 等）および CycloneDX 1.5 `metadata.tools.components` 形式へ更新。
+  - Release ジョブへ `actions/attest-build-provenance` を追加し、`docs/RELEASE.md` に `gh attestation verify` 検証手順を追記。
+  - `docs/ci/jis-degradation-scan.yml` へ最小権限 `permissions: { contents: read }` を追加し、同梱 ZIP へ `scripts/verify-checksums.ps1` と CI テンプレートを収録。
+  - `HowToUse` 日英・`GUI_MANUAL.md`・`PDF.md`・`CLI_REFERENCE.md`・`Runner.Help`・`README` 日英の仕様整合と体裁を修正。
+
 ## 0.6.0 (2026-12-16)
 
 - **【破壊的変更】`convert` 出力先の必須化（P5）**:

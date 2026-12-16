@@ -79,7 +79,8 @@ internal sealed class Conversion : IProgress<long>
     public int Run()
     {
         bool hasRerun=a.Has("rerun-failed");
-        var files=hasRerun?SummaryJson.ReadFailedPaths(a.Get("rerun-failed")):a.All("input");
+        var failedEntries=hasRerun?SummaryJson.ReadFailedEntries(a.Get("rerun-failed")):Array.Empty<SummaryJson.FailedFileEntry>();
+        var files=hasRerun?failedEntries.Select(x=>x.Path).ToArray():a.All("input");
         string folder=a.Get("input-dir");
         bool text=a.Command=="convert-text" || (isScan && (a.Has("text") || a.Has("text-base64")));
         if(text)a.TextInput();
@@ -122,6 +123,7 @@ internal sealed class Conversion : IProgress<long>
         if(!simple)
         {
             var plan=new BatchConversionOptions{Inputs=files,InputDirectory=folder,Output=isScan?null:target,OutputDirectory=isScan?null:a.Get("output-dir"),
+                ExplicitRelativePaths=hasRerun&&a.Has("output-dir")?SummaryJson.ComputeRelativePaths(failedEntries):null,
                 Recursive=a.Has("recursive"),Flatten=a.Has("flatten"),Overwrite=overwrite,Backup=backup,
                 Reserved=reserved,Collision=policy,Exclude=a.All("exclude"),ScanOnly=isScan};
             if(a.Has("pattern"))plan.Patterns=a.All("pattern");

@@ -21,6 +21,8 @@ public sealed class BatchConversionOptions
 {
     /// <summary>明示入力。</summary>
     public string[] Inputs { get; set; } = Array.Empty<string>();
+    /// <summary>明示入力に対応する出力相対パス（--rerun-failed での階層復元用、任意）。</summary>
+    public string[] ExplicitRelativePaths { get; set; }
     /// <summary>一括処理するフォルダ。</summary>
     public string InputDirectory { get; set; }
     /// <summary>明示的な単一出力。</summary>
@@ -173,9 +175,12 @@ public static class BatchPlanner
         var sources=new HashSet<string>(inputs,Paths);
         var outputs=new HashSet<string>(Paths);
         if(sources.Count!=inputs.Count || sources.Overlaps(reserved))throw new ArgumentException("入力の重複または予約パスとの競合");
+        if(o.ExplicitRelativePaths!=null && (root!=null || o.ExplicitRelativePaths.Length!=inputs.Count))
+            throw new ArgumentException("相対出力パス指定が入力数と一致しません");
         var jobs=new List<FileConversion>();
-        foreach(string file in inputs)
+        for(int idx=0;idx<inputs.Count;idx++)
         {
+            string file=inputs[idx];
             cancel.ThrowIfCancellationRequested();
             if(!File.Exists(file))throw new ConversionException(4,"入力ファイルがありません");
             if(o.ScanOnly)
@@ -183,8 +188,11 @@ public static class BatchPlanner
                 jobs.Add(new FileConversion{Input=file,Output=null});
                 continue;
             }
-            string target=o.Overwrite?file:Safe(o.Output??Path.Combine(dest,root==null||o.Flatten?
-                Path.GetFileName(file):file.Substring(root.Length)));
+            string relName=o.Flatten?Path.GetFileName(file):
+                o.ExplicitRelativePaths!=null&&!string.IsNullOrEmpty(o.ExplicitRelativePaths[idx])&&!Path.IsPathRooted(o.ExplicitRelativePaths[idx])
+                    ?o.ExplicitRelativePaths[idx]:
+                root==null?Path.GetFileName(file):file.Substring(root.Length);
+            string target=o.Overwrite?file:Safe(o.Output??Path.Combine(dest,relName));
             if(!outputs.Add(target) || reserved.Contains(target) || (!o.Overwrite&&sources.Contains(target)))
                 throw new ArgumentException("出力先の重複または自己参照");
             bool exists=File.Exists(target);

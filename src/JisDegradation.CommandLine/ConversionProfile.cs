@@ -171,7 +171,7 @@ public sealed class ConversionProfile
         var def = new ConversionProfile();
         var items = new List<(string Key, Action<StringBuilder> Write)>();
         void AddInt(string k, int v, int dv, bool force = false) { if (force || !compact || v != dv) items.Add((k, sb => sb.Append(v.ToString(CultureInfo.InvariantCulture)))); }
-        void AddStr(string k, string v, string dv) { if (!compact || v != dv) items.Add((k, sb => AppendJsonString(sb, v ?? ""))); }
+        void AddStr(string k, string v, string dv) { if (!compact || v != dv) items.Add((k, sb => JsonMini.AppendQuoted(sb, v ?? ""))); }
         void AddBool(string k, bool v, bool dv) { if (!compact || v != dv) items.Add((k, sb => sb.Append(v ? "true" : "false"))); }
 
         AddInt("version", Version, def.Version, force: true);
@@ -220,8 +220,7 @@ public sealed class ConversionProfile
     {
         if (string.IsNullOrWhiteSpace(json))
             throw new ArgumentException("プロファイル JSON が空です");
-        var parser = new JsonObjectParser(json);
-        Dictionary<string, object> obj = parser.ParseRootObject();
+        Dictionary<string, object> obj = JsonMini.ParseFlatObject(json, "JSON");
         if (!obj.ContainsKey("version"))
             throw new ArgumentException("プロファイルに version がありません");
         var p = baseProfile != null ? baseProfile.Clone() : new ConversionProfile();
@@ -380,171 +379,4 @@ public sealed class ConversionProfile
     private static int ExpectInt(string key, object value) =>
         value is int n ? n : throw new ArgumentException(key + " は整数である必要があります");
 
-    private static void AppendJsonString(StringBuilder sb, string value)
-    {
-        sb.Append('"');
-        foreach (char c in value)
-        {
-            switch (c)
-            {
-                case '"': sb.Append("\\\""); break;
-                case '\\': sb.Append("\\\\"); break;
-                case '\b': sb.Append("\\b"); break;
-                case '\f': sb.Append("\\f"); break;
-                case '\n': sb.Append("\\n"); break;
-                case '\r': sb.Append("\\r"); break;
-                case '\t': sb.Append("\\t"); break;
-                default:
-                    if (c < 0x20) sb.Append("\\u").Append(((int)c).ToString("x4", CultureInfo.InvariantCulture));
-                    else sb.Append(c);
-                    break;
-            }
-        }
-        sb.Append('"');
-    }
-
-    private sealed class JsonObjectParser
-    {
-        private readonly string s;
-        private int i;
-
-        public JsonObjectParser(string json)
-        {
-            s = json.Length > 0 && json[0] == '\uFEFF' ? json.Substring(1) : json;
-        }
-
-        public Dictionary<string, object> ParseRootObject()
-        {
-            SkipWs();
-            if (i >= s.Length || s[i] != '{')
-                throw new ArgumentException("JSON の先頭がオブジェクト '{' ではありません");
-            i++;
-            var dict = new Dictionary<string, object>(StringComparer.Ordinal);
-            SkipWs();
-            if (i < s.Length && s[i] == '}')
-            {
-                i++;
-                EnsureEnd();
-                return dict;
-            }
-            while (true)
-            {
-                SkipWs();
-                string key = ReadString();
-                if (dict.ContainsKey(key))
-                    throw new ArgumentException("JSON に重複キーがあります: " + key);
-                SkipWs();
-                Expect(':');
-                SkipWs();
-                object value = ReadScalarValue();
-                dict.Add(key, value);
-                SkipWs();
-                if (i >= s.Length) throw new ArgumentException("JSON オブジェクトが閉じていません");
-                if (s[i] == ',') { i++; continue; }
-                if (s[i] == '}') { i++; break; }
-                throw new ArgumentException("JSON 構文エラー（位置 " + i + "）");
-            }
-            EnsureEnd();
-            return dict;
-        }
-
-        private void EnsureEnd()
-        {
-            SkipWs();
-            if (i != s.Length) throw new ArgumentException("JSON の末尾に余分な文字があります（位置 " + i + "）");
-        }
-
-        private void SkipWs()
-        {
-            while (i < s.Length && (s[i] == ' ' || s[i] == '\t' || s[i] == '\r' || s[i] == '\n')) i++;
-        }
-
-        private void Expect(char c)
-        {
-            if (i >= s.Length || s[i] != c)
-                throw new ArgumentException("JSON 構文エラー（'" + c + "' が必要です。位置 " + i + "）");
-            i++;
-        }
-
-        private object ReadScalarValue()
-        {
-            if (i >= s.Length) throw new ArgumentException("JSON 値が途中で終了しました");
-            char c = s[i];
-            if (c == '"') return ReadString();
-            if (c == 't' && MatchLiteral("true")) return true;
-            if (c == 'f' && MatchLiteral("false")) return false;
-            if (c == 'n' && MatchLiteral("null")) return null;
-            if (c == '-' || (c >= '0' && c <= '9')) return ReadInt();
-            throw new ArgumentException("JSON 値が不正です（位置 " + i + "）");
-        }
-
-        private bool MatchLiteral(string literal)
-        {
-            if (i + literal.Length > s.Length) return false;
-            for (int k = 0; k < literal.Length; k++)
-                if (s[i + k] != literal[k]) return false;
-            i += literal.Length;
-            return true;
-        }
-
-        private int ReadInt()
-        {
-            int start = i;
-            if (s[i] == '-') i++;
-            int digitsStart = i;
-            while (i < s.Length && s[i] >= '0' && s[i] <= '9') i++;
-            if (i == digitsStart) throw new ArgumentException("JSON 数値が不正です（位置 " + start + "）");
-            if (i < s.Length && (s[i] == '.' || s[i] == 'e' || s[i] == 'E'))
-                throw new ArgumentException("JSON 数値は整数で指定してください（位置 " + start + "）");
-            string token = s.Substring(start, i - start);
-            if ((token.Length > 1 && token[0] == '0') || (token.Length > 2 && token[0] == '-' && token[1] == '0'))
-                throw new ArgumentException("JSON 数値の先頭 0 は不正です（位置 " + start + "）");
-            if (!int.TryParse(token, NumberStyles.Integer, CultureInfo.InvariantCulture, out int value))
-                throw new ArgumentException("JSON 整数が範囲外です: " + token);
-            return value;
-        }
-
-        private string ReadString()
-        {
-            Expect('"');
-            var sb = new StringBuilder();
-            while (i < s.Length)
-            {
-                char c = s[i++];
-                if (c == '"') return sb.ToString();
-                if (c < 0x20) throw new ArgumentException("JSON 文字列に未エスケープ制御文字があります");
-                if (c == '\\')
-                {
-                    if (i >= s.Length) throw new ArgumentException("JSON エスケープが途中で終了しました");
-                    char e = s[i++];
-                    switch (e)
-                    {
-                        case '"': sb.Append('"'); break;
-                        case '\\': sb.Append('\\'); break;
-                        case '/': sb.Append('/'); break;
-                        case 'b': sb.Append('\b'); break;
-                        case 'f': sb.Append('\f'); break;
-                        case 'n': sb.Append('\n'); break;
-                        case 'r': sb.Append('\r'); break;
-                        case 't': sb.Append('\t'); break;
-                        case 'u':
-                            if (i + 4 > s.Length) throw new ArgumentException("JSON \\u エスケープが途中で終了しました");
-                            string hex = s.Substring(i, 4);
-                            if (!int.TryParse(hex, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out int code))
-                                throw new ArgumentException("JSON \\u エスケープが不正です: \\u" + hex);
-                            sb.Append((char)code);
-                            i += 4;
-                            break;
-                        default:
-                            throw new ArgumentException("JSON エスケープが不正です: \\" + e);
-                    }
-                }
-                else
-                {
-                    sb.Append(c);
-                }
-            }
-            throw new ArgumentException("JSON 文字列が閉じていません");
-        }
-    }
 }

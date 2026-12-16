@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.IO.Compression;
 using System.Text;
 
 namespace JisDegradation.Reporting
@@ -137,9 +138,31 @@ namespace JisDegradation.Reporting
             Object(5, "/Type /FontDescriptor /FontName /BIZUDGothic-Regular /Flags 4 " +
                 "/FontBBox [0 -121 1000 880] /ItalicAngle 0 /Ascent 880 /Descent -121 " +
                 "/CapHeight 765 /StemV 80 /FontFile2 6 0 R");
-            StreamObject(6, font.Bytes, "/Length1 " + font.Bytes.Length);
+            StreamObject(6, ZlibCompress(font.Bytes), "/Filter /FlateDecode /Length1 " + font.Bytes.Length);
             StreamObject(7, glyphMap);
             StreamObject(8, Encoding.ASCII.GetBytes(unicode.ToString()));
+        }
+
+
+        private static byte[] ZlibCompress(byte[] raw)
+        {
+            using var ms = new MemoryStream();
+            ms.WriteByte(0x78);
+            ms.WriteByte(0x9C);
+            using (var ds = new DeflateStream(ms, CompressionLevel.Optimal, leaveOpen: true))
+                ds.Write(raw, 0, raw.Length);
+            uint s1 = 1, s2 = 0;
+            foreach (byte b in raw)
+            {
+                s1 = (s1 + b) % 65521;
+                s2 = (s2 + s1) % 65521;
+            }
+            uint adler = (s2 << 16) | s1;
+            ms.WriteByte((byte)(adler >> 24));
+            ms.WriteByte((byte)(adler >> 16));
+            ms.WriteByte((byte)(adler >> 8));
+            ms.WriteByte((byte)adler);
+            return ms.ToArray();
         }
 
         internal void Finish()

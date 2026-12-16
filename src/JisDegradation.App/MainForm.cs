@@ -268,7 +268,10 @@ namespace JisDegradation.App
         {
             return new TextBox
             {
-                Name = key, AccessibleName = S(key), Dock = DockStyle.Fill, WordWrap = false,
+                Name = key, AccessibleName = S(key),
+                Dock = lines > 1 ? DockStyle.Fill : DockStyle.None,
+                Anchor = lines > 1 ? (AnchorStyles.Top | AnchorStyles.Left) : (AnchorStyles.Left | AnchorStyles.Right),
+                WordWrap = false,
                 Multiline = lines > 1, ScrollBars = lines > 1 ? ScrollBars.Both : ScrollBars.None,
                 ReadOnly = readOnly, MaxLength = 0, MinimumSize = new Size(120, lines > 1 ? lines * 20 : 0)
             };
@@ -349,10 +352,23 @@ namespace JisDegradation.App
             field.Name = key;
             field.AccessibleName = S(key);
             field.TabIndex = 1;
+            if (field is NumericUpDown) field.Anchor = AnchorStyles.Left;
             table.Controls.Add(field, 1, 0);
             if (browse != null)
             {
-                if (browse is Button) browse.AccessibleName = S(key) + " " + browse.Text;
+                if (browse is Button)
+                {
+                    browse.AccessibleName = S(key) + " " + browse.Text;
+                    browse.Anchor = AnchorStyles.Left;
+                }
+                else if (browse is FlowLayoutPanel flp)
+                {
+                    flp.Dock = DockStyle.None;
+                    flp.Anchor = AnchorStyles.Left;
+                    flp.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+                    flp.WrapContents = false;
+                    flp.Margin = Padding.Empty;
+                }
                 browse.TabIndex = 2;
                 table.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
                 table.Controls.Add(browse, 2, 0);

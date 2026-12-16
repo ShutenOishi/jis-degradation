@@ -91,10 +91,10 @@ public class AgyReviewP2Tests : IDisposable
     [Fact]
     public void SharedJsonParser_RoundTripsProfileAndUiState()
     {
-        var profile = new ConversionProfile { MapSource = "external", MapPath = @"C:\tmp\a""b\map.csv", Replacement = "？", Jobs = 4 };
+        var profile = new ConversionProfile { Map = @"C:\tmp\a""b\map.csv", Replacement = "？", Jobs = 4 };
         string profileJson = profile.ToJson();
         var parsedProfile = ConversionProfile.Parse(profileJson);
-        Assert.Equal(@"C:\tmp\a""b\map.csv", parsedProfile.MapPath);
+        Assert.Equal(@"C:\tmp\a""b\map.csv", parsedProfile.Map);
         Assert.Equal("？", parsedProfile.Replacement);
         Assert.Equal(4, parsedProfile.Jobs);
 

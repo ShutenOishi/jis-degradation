@@ -1,8 +1,8 @@
 ﻿==============================================================================
 JIS Degradation Tool - User Guide
-Target version: v0.6.1
+Target version: v0.6.2
 Japanese guide: HowToUse.ja.txt
-Downloads     : https://github.com/ShutenOishi/jis-degradation/releases/tag/v0.6.1
+Downloads     : https://github.com/ShutenOishi/jis-degradation/releases/tag/v0.6.2
 ==============================================================================
 
 Contents
@@ -107,7 +107,7 @@ Executables
   * Both executables accept the exact same CLI arguments and produce identical
     output bytes, statistics, and exit codes.
 
-Release Packages (GitHub Releases / ZIP prefix: jis-degradation-0.6.1-)
+Release Packages (GitHub Releases / ZIP prefix: jis-degradation-0.6.2-)
 ------------------------------------------------------------------------------
   - JisDegradation.exe / JisDegradation.Cli.exe
       Single-file executables.
@@ -115,18 +115,18 @@ Release Packages (GitHub Releases / ZIP prefix: jis-degradation-0.6.1-)
       Japanese and English user guides (UTF-8 with BOM, CRLF), attached
       directly to GitHub Releases for standalone EXE users without needing
       to extract a ZIP (also bundled in the main ZIP archives).
-  - jis-degradation-0.6.1-windows.zip
+  - jis-degradation-0.6.2-windows.zip
       Both EXEs, samples, all 16 character-set CSVs, this guide, and docs.
-  - jis-degradation-0.6.1-cli-win-x64.zip
+  - jis-degradation-0.6.2-cli-win-x64.zip
       JisDegradation.Cli.exe, samples, character-set CSVs, this guide, docs.
-  - jis-degradation-0.6.1-sdk.zip / JisDegradation.Core.0.6.1.nupkg
+  - jis-degradation-0.6.2-sdk.zip / JisDegradation.Core.0.6.2.nupkg
       C# libraries (Core: net48/netstandard2.0/net10.0; Reporting:
       net48/net10.0) with XML docs and a consumer sample.
-  - jis-degradation-0.6.1-character-sets.zip
+  - jis-degradation-0.6.2-character-sets.zip
       All 16 character-set reference CSVs and manifest.json.
-  - jis-degradation-0.6.1-sample-mappings.zip
+  - jis-degradation-0.6.2-sample-mappings.zip
       Sample mapping CSVs (with and without header) and format docs.
-  - jis-degradation-0.6.1-mj-map.zip
+  - jis-degradation-0.6.2-mj-map.zip
       Standalone MJ Degradation Map 1.2.0 pack (minimal CSV: 21,623 rows,
       raw CSV including self-references: 31,677 rows, full metadata CSV:
       64,200 rows covering all 58,862 MJ glyphs, duplicate audit report,
@@ -531,8 +531,8 @@ Check the exit code via $LASTEXITCODE in PowerShell or %ERRORLEVEL% in cmd.exe.
 The ZIP packages (windows.zip, cli-win-x64.zip, sdk.zip) bundle the documents
 below. If you downloaded a standalone EXE only, see the matching online docs:
 
-  Online documentation (v0.6.1):
-    https://github.com/ShutenOishi/jis-degradation/tree/v0.6.1/docs
+  Online documentation (v0.6.2):
+    https://github.com/ShutenOishi/jis-degradation/tree/v0.6.2/docs
 
   Key Documents:
     README.md / README.en.md       Overview & quick start
@@ -545,7 +545,7 @@ below. If you downloaded a standalone EXE only, see the matching online docs:
     docs/DEGRADATION_ALGORITHM.md  Longest-match, one-pass algorithm details
     docs/REPORT_FORMAT.md          TXT / CSV log column definitions
     docs/PDF.md                    Japanese PDF report specification
-    docs/KNOWN_LIMITATIONS.md      Known limitations in v0.6.1
+    docs/KNOWN_LIMITATIONS.md      Known limitations in v0.6.2
     docs/SECURITY.md               Data protection & operational safety
     docs/API_REFERENCE.md          C# library API (Core / Reporting)
     LICENSE                        MIT license for original code

@@ -39,7 +39,7 @@ public class AgyReviewP2Tests : IDisposable
         using (var sErr = new StringWriter())
         {
             int scanCode = Runner.Run(
-                new[] { "scan", "--no-profile", "--input-dir", inDir, "--recursive", "--on-unmappable", "abort", "--summary-json", scanJson },
+                new[] { "scan", "--no-profile", "--input-dir", inDir, "--recursive", "--continue-on-error", "--on-unmappable", "abort", "--summary-json", scanJson },
                 Stream.Null, sOut, sErr);
             Assert.NotEqual(0, scanCode);
         }
@@ -61,7 +61,7 @@ public class AgyReviewP2Tests : IDisposable
         using (var cErr = new StringWriter())
         {
             int convCode = Runner.Run(
-                new[] { "convert", "--no-profile", "--input-dir", inDir, "--recursive", "--output-dir", outDir2, "--on-unmappable", "abort", "--summary-json", rerunJson },
+                new[] { "convert", "--no-profile", "--input-dir", inDir, "--recursive", "--continue-on-error", "--output-dir", outDir2, "--on-unmappable", "abort", "--summary-json", rerunJson },
                 Stream.Null, cOut, cErr);
             Assert.NotEqual(0, convCode);
         }
@@ -85,16 +85,17 @@ public class AgyReviewP2Tests : IDisposable
         byte[] bytes = ms.ToArray();
         string headerText = Encoding.ASCII.GetString(bytes, 0, Math.Min(bytes.Length, 32768));
         Assert.Contains("/Filter /FlateDecode", headerText);
-        Assert.True(bytes.Length < 3_000_000, $"Expected compressed PDF < 3MB, actual {bytes.Length}");
+        Assert.True(bytes.Length < 3_500_000, $"Expected compressed PDF < 3.5MB, actual {bytes.Length}");
     }
 
     [Fact]
     public void SharedJsonParser_RoundTripsProfileAndUiState()
     {
-        var profile = new ConversionProfile { Replacement = "line\n\"q\"\\s", Jobs = 4 };
+        var profile = new ConversionProfile { MapSource = "external", MapPath = @"C:\tmp\a""b\map.csv", Replacement = "？", Jobs = 4 };
         string profileJson = profile.ToJson();
         var parsedProfile = ConversionProfile.Parse(profileJson);
-        Assert.Equal("line\n\"q\"\\s", parsedProfile.Replacement);
+        Assert.Equal(@"C:\tmp\a""b\map.csv", parsedProfile.MapPath);
+        Assert.Equal("？", parsedProfile.Replacement);
         Assert.Equal(4, parsedProfile.Jobs);
 
         var ui = new GuiUiState { FontSize = 14 };

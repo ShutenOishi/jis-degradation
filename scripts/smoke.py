@@ -51,7 +51,7 @@ def test(exe, work):
         return p.stdout
 
     version = run("version").decode()
-    assert "0.6.0" in version and "MJ縮退マップ 1.2.0" in version
+    assert "0.6.1" in version and "MJ縮退マップ 1.2.0" in version
     help_text = run("help")
     if exe.name == CLI:
         assert "10.0.16" in version and run() == help_text

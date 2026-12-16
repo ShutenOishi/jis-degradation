@@ -10,7 +10,7 @@
     <Reference Condition="'$(LibraryTarget)'!='netstandard2.0'" Include="JisDegradation.Reporting" HintPath="../../lib/$(LibraryTarget)/JisDegradation.Reporting.dll" />
   </ItemGroup>
   <ItemGroup Condition="'$(UsePackage)'=='true'">
-    <PackageReference Include="JisDegradation.Core" Version="0.6.0" />
+    <PackageReference Include="JisDegradation.Core" Version="0.6.1" />
   </ItemGroup>
   <PropertyGroup Condition="'$(UsePackage)'!='true' and '$(LibraryTarget)'!='netstandard2.0'">
     <DefineConstants>$(DefineConstants);REPORT</DefineConstants>

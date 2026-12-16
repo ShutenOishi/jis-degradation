@@ -66,6 +66,62 @@ function Assert-ComboBoxesNotClipped([int]$FontSize) {
     Write-Output "ComboBox geometry check passed at ${FontSize}pt ($checked ComboBoxes)."
 }
 
+
+function Assert-FieldLabelsAligned([int]$FontSize) {
+    $tabs.SelectedTab = $tabs.TabPages['AboutTab']
+    (Find-Widget 'FontSize').Value = $FontSize
+    [Windows.Forms.Application]::DoEvents()
+    $checked = 0
+    foreach ($page in $tabs.TabPages) {
+        $tabs.SelectedTab = $page
+        $page.PerformLayout()
+        [Windows.Forms.Application]::DoEvents()
+        $queue = [Collections.Generic.Queue[Windows.Forms.Control]]::new()
+        $queue.Enqueue($page)
+        while ($queue.Count -gt 0) {
+            $ctrl = $queue.Dequeue()
+            foreach ($child in $ctrl.Controls) {
+                $queue.Enqueue($child)
+                if ($child -is [Windows.Forms.TableLayoutPanel] -and $child.RowCount -eq 1 -and $child.ColumnCount -ge 2) {
+                    $label = $child.GetControlFromPosition(0, 0)
+                    $field = $child.GetControlFromPosition(1, 0)
+                    if ($label -is [Windows.Forms.Label] -and $field -ne $null) {
+                        $checked++
+                        $labelCenter = $label.Top + ($label.Height / 2.0)
+                        $fieldCenter = $field.Top + ($field.Height / 2.0)
+                        $diff = [Math]::Abs($labelCenter - $fieldCenter)
+                        if ($diff -gt 4.0) {
+                            throw "Label '$($label.Text)' misaligned with '$($field.Name)' on $($page.Name) (${FontSize}pt): labelCenter=$labelCenter fieldCenter=$fieldCenter diff=$diff"
+                        }
+                        if ($child.ColumnCount -ge 3) {
+                            $browse = $child.GetControlFromPosition(2, 0)
+                            if ($browse -ne $null) {
+                                $browseCenter = $browse.Top + ($browse.Height / 2.0)
+                                $bDiff = [Math]::Abs($browseCenter - $fieldCenter)
+                                if ($bDiff -gt 4.0) {
+                                    throw "Browse control misaligned with '$($field.Name)' on $($page.Name) (${FontSize}pt): browseCenter=$browseCenter fieldCenter=$fieldCenter diff=$bDiff"
+                                }
+                                if ($browse -is [Windows.Forms.FlowLayoutPanel] -and $browse.Controls.Count -gt 1) {
+                                    $firstTop = $browse.Controls[0].Top
+                                    foreach ($bChild in $browse.Controls) {
+                                        if ([Math]::Abs($bChild.Top - $firstTop) -gt 2) {
+                                            throw "Browse FlowLayoutPanel wrapped on '$($field.Name)' (${FontSize}pt)"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if ($checked -lt 20) {
+        throw "Expected at least 20 Field rows to be checked at ${FontSize}pt, got $checked"
+    }
+    Write-Output "Field label alignment check passed at ${FontSize}pt ($checked fields)."
+}
+
 function Find-Widget($Name) {
     $matchesFound = $form.Controls.Find($Name, $true)
     if ($matchesFound.Length -eq 0) { throw "Cannot find $Name" }
@@ -198,8 +254,11 @@ try {
     Wait-Widget
     if ((Find-Widget 'Character').Text -notmatch '9AD9') { throw 'No code point' }
     Assert-ComboBoxesNotClipped 11
+    Assert-FieldLabelsAligned 11
     Assert-ComboBoxesNotClipped 20
+    Assert-FieldLabelsAligned 20
     Assert-ComboBoxesNotClipped 14
+    Assert-FieldLabelsAligned 14
     $tabs.SelectedTab = $tabs.TabPages['AboutTab']
     if ($form.Font.SizeInPoints -lt 13) { throw 'Font did not change' }
     $tabs.SelectedTab = $tabs.TabPages['FilesTab']

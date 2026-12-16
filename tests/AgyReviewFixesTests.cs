@@ -61,25 +61,22 @@ public class AgyReviewFixesTests : IDisposable
     {
         string mapCsv = Path.Combine(dir, "vs-start.csv");
         File.WriteAllText(mapCsv, "縮退元,縮退先\r\n\uFE00\uFE00,X\r\n", new UTF8Encoding(true));
-        var map = DegradationMap.Load(File.ReadAllBytes(mapCsv), hasHeader: true);
+        var map = DegradationMap.Validate(File.ReadAllBytes(mapCsv), true).Map;
         Assert.False(map.MultiScalarSecondIsOnlyVariationSelector);
 
         var engine = new DegradationEngine(map);
         var opts = new DegradationOptions
         {
             OutputEncoding = TextEncoding.Utf8,
-            TargetCharacterSet = CharacterSetKind.Unicode,
+            TargetCharacterSet = CharacterSet.Unicode,
             UnmappableAction = UnmappableCharacterAction.Replace
         };
 
         byte[] input = Encoding.UTF8.GetBytes("A\uFE00\uFE00B");
         using var fastOut = new MemoryStream();
         using var slowOut = new MemoryStream();
-        var fastStats = new DegradationStatistics();
-        var slowStats = new DegradationStatistics();
-
-        engine.Convert(new MemoryStream(input), fastOut, TextEncoding.Utf8, opts, detail: null, stats: fastStats);
-        engine.Convert(new MemoryStream(input), slowOut, TextEncoding.Utf8, opts, detail: _ => { }, stats: slowStats);
+        var fastStats = engine.Convert(new MemoryStream(input), fastOut, TextEncoding.Utf8, opts);
+        var slowStats = engine.Convert(new MemoryStream(input), slowOut, TextEncoding.Utf8, opts, detail: _ => { });
 
         Assert.Equal("AXB", Encoding.UTF8.GetString(slowOut.ToArray()));
         Assert.Equal(slowOut.ToArray(), fastOut.ToArray());

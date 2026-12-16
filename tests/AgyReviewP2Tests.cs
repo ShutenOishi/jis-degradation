@@ -35,7 +35,6 @@ public class AgyReviewP2Tests : IDisposable
         File.WriteAllText(Path.Combine(subA, "dup.txt"), "髙😀", new UTF8Encoding(false));
         File.WriteAllText(Path.Combine(subB, "dup.txt"), "𠮷😀", new UTF8Encoding(false));
 
-        // 1) Scan recursive -> both fail with exit 5 because --on-unmappable abort
         using (var sOut = new MemoryStream())
         using (var sErr = new StringWriter())
         {
@@ -45,7 +44,6 @@ public class AgyReviewP2Tests : IDisposable
             Assert.NotEqual(0, scanCode);
         }
 
-        // 2) Rerun from scan summary into outDir with replace: must preserve a/dup.txt and b/nested/dup.txt without collision
         using (var rOut = new MemoryStream())
         using (var rErr = new StringWriter())
         {
@@ -59,7 +57,6 @@ public class AgyReviewP2Tests : IDisposable
         Assert.Equal("高〓", File.ReadAllText(Path.Combine(outDir, "a", "dup.txt"), new UTF8Encoding(false)));
         Assert.Equal("吉〓", File.ReadAllText(Path.Combine(outDir, "b", "nested", "dup.txt"), new UTF8Encoding(false)));
 
-        // 3) Convert recursive abort -> rerun into outDir2 using destination suffix
         using (var cOut = new MemoryStream())
         using (var cErr = new StringWriter())
         {
@@ -84,25 +81,27 @@ public class AgyReviewP2Tests : IDisposable
     public void PdfReport_CompressesEmbeddedFontWithFlateDecode()
     {
         using var ms = new MemoryStream();
-        PdfReport.Write(ms, new Report { Title = "文字縮退レポート" });
+        PdfReport.Write(ms, new Report());
         byte[] bytes = ms.ToArray();
         string headerText = Encoding.ASCII.GetString(bytes, 0, Math.Min(bytes.Length, 32768));
         Assert.Contains("/Filter /FlateDecode", headerText);
-        // Compressed font + PDF should be well below raw ~4.7MB font size
         Assert.True(bytes.Length < 3_000_000, $"Expected compressed PDF < 3MB, actual {bytes.Length}");
     }
 
     [Fact]
-    public void JsonMini_RoundTripsStringsAndFlatObjects()
+    public void SharedJsonParser_RoundTripsProfileAndUiState()
     {
-        string raw = "line1\nline2\t\"q\"\\s";
-        string quoted = JsonMini.Quote(raw);
-        int idx = 0;
-        Assert.Equal(raw, JsonMini.ReadString(quoted, ref idx, strict: true));
+        var profile = new ConversionProfile { Replacement = "line\n\"q\"\\s", Jobs = 4 };
+        string profileJson = profile.ToJson();
+        var parsedProfile = ConversionProfile.Parse(profileJson);
+        Assert.Equal("line\n\"q\"\\s", parsedProfile.Replacement);
+        Assert.Equal(4, parsedProfile.Jobs);
 
-        var parsed = JsonMini.ParseFlatObject("{\"a\": " + quoted + ", \"b\": 42, \"c\": true}");
-        Assert.Equal(raw, parsed["a"]);
-        Assert.Equal(42, parsed["b"]);
-        Assert.Equal(true, parsed["c"]);
+        var ui = new GuiUiState { FontSize = 14 };
+        ui.RecentMaps.Add(@"C:\tmp\a""b\map.csv");
+        var parsedUi = GuiUiState.Parse(ui.ToJson());
+        Assert.Equal(14, parsedUi.FontSize);
+        Assert.Single(parsedUi.RecentMaps);
+        Assert.Equal(@"C:\tmp\a""b\map.csv", parsedUi.RecentMaps[0]);
     }
 }

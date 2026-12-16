@@ -101,47 +101,47 @@ public sealed class GuiUiState
         var state = new GuiUiState();
         if (string.IsNullOrWhiteSpace(json)) return state;
         int idx = 0;
-        SkipWs(json, ref idx);
+        JsonMini.SkipWs(json, ref idx);
         if (idx >= json.Length || json[idx] != '{') return state;
         idx++;
         while (true)
         {
-            SkipWs(json, ref idx);
+            JsonMini.SkipWs(json, ref idx);
             if (idx >= json.Length || json[idx] == '}') break;
-            string key = ReadString(json, ref idx);
-            SkipWs(json, ref idx);
+            string key = JsonMini.ReadString(json, ref idx, strict: false);
+            JsonMini.SkipWs(json, ref idx);
             if (idx >= json.Length || json[idx] != ':') break;
             idx++;
-            SkipWs(json, ref idx);
+            JsonMini.SkipWs(json, ref idx);
             switch (key)
             {
                 case "fontSize":
-                    int fs = ReadInt(json, ref idx, 11);
+                    int fs = JsonMini.ReadIntOrFallback(json, ref idx, 11);
                     state.FontSize = Math.Max(8, Math.Min(28, fs));
                     break;
                 case "windowWidth":
-                    state.WindowWidth = Math.Max(0, ReadInt(json, ref idx, 0));
+                    state.WindowWidth = Math.Max(0, JsonMini.ReadIntOrFallback(json, ref idx, 0));
                     break;
                 case "windowHeight":
-                    state.WindowHeight = Math.Max(0, ReadInt(json, ref idx, 0));
+                    state.WindowHeight = Math.Max(0, JsonMini.ReadIntOrFallback(json, ref idx, 0));
                     break;
                 case "recentMaps":
-                    state.RecentMaps = ReadStringArray(json, ref idx);
+                    state.RecentMaps = JsonMini.ReadStringArray(json, ref idx, MaxRecentItems);
                     break;
                 case "recentInputFolders":
-                    state.RecentInputFolders = ReadStringArray(json, ref idx);
+                    state.RecentInputFolders = JsonMini.ReadStringArray(json, ref idx, MaxRecentItems);
                     break;
                 case "recentOutputFolders":
-                    state.RecentOutputFolders = ReadStringArray(json, ref idx);
+                    state.RecentOutputFolders = JsonMini.ReadStringArray(json, ref idx, MaxRecentItems);
                     break;
                 case "recentProfiles":
-                    state.RecentProfiles = ReadStringArray(json, ref idx);
+                    state.RecentProfiles = JsonMini.ReadStringArray(json, ref idx, MaxRecentItems);
                     break;
                 default:
-                    SkipValue(json, ref idx);
+                    JsonMini.SkipValue(json, ref idx);
                     break;
             }
-            SkipWs(json, ref idx);
+            JsonMini.SkipWs(json, ref idx);
             if (idx < json.Length && json[idx] == ',') idx++;
         }
         return state;
@@ -156,7 +156,7 @@ public sealed class GuiUiState
             for (int i = 0; i < values.Count; i++)
             {
                 sb.Append("    ");
-                AppendJsonString(sb, values[i] ?? "");
+                JsonMini.AppendQuoted(sb, values[i] ?? "");
                 sb.Append(i + 1 < values.Count ? ",\r\n" : "\r\n");
             }
             sb.Append("  ]");
@@ -167,124 +167,4 @@ public sealed class GuiUiState
         }
     }
 
-    private static void AppendJsonString(StringBuilder sb, string value)
-    {
-        sb.Append('"');
-        foreach (char c in value)
-        {
-            switch (c)
-            {
-                case '"': sb.Append("\\\""); break;
-                case '\\': sb.Append("\\\\"); break;
-                case '\r': sb.Append("\\r"); break;
-                case '\n': sb.Append("\\n"); break;
-                case '\t': sb.Append("\\t"); break;
-                default:
-                    if (c < 0x20) sb.Append("\\u").Append(((int)c).ToString("x4", CultureInfo.InvariantCulture));
-                    else sb.Append(c);
-                    break;
-            }
-        }
-        sb.Append('"');
-    }
-
-    private static void SkipWs(string s, ref int i)
-    {
-        while (i < s.Length && char.IsWhiteSpace(s[i])) i++;
-    }
-
-    private static string ReadString(string s, ref int i)
-    {
-        if (i >= s.Length || s[i] != '"') throw new FormatException();
-        i++;
-        var sb = new StringBuilder();
-        while (i < s.Length)
-        {
-            char c = s[i++];
-            if (c == '"') return sb.ToString();
-            if (c == '\\' && i < s.Length)
-            {
-                char esc = s[i++];
-                switch (esc)
-                {
-                    case '"': sb.Append('"'); break;
-                    case '\\': sb.Append('\\'); break;
-                    case '/': sb.Append('/'); break;
-                    case 'r': sb.Append('\r'); break;
-                    case 'n': sb.Append('\n'); break;
-                    case 't': sb.Append('\t'); break;
-                    case 'u':
-                        if (i + 4 <= s.Length && int.TryParse(s.Substring(i, 4), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out int cp))
-                        {
-                            sb.Append((char)cp);
-                            i += 4;
-                        }
-                        break;
-                    default: sb.Append(esc); break;
-                }
-            }
-            else sb.Append(c);
-        }
-        throw new FormatException();
-    }
-
-    private static int ReadInt(string s, ref int i, int fallback)
-    {
-        int start = i;
-        if (i < s.Length && s[i] == '-') i++;
-        while (i < s.Length && char.IsDigit(s[i])) i++;
-        return int.TryParse(s.Substring(start, i - start), NumberStyles.Integer, CultureInfo.InvariantCulture, out int n) ? n : fallback;
-    }
-
-    private static List<string> ReadStringArray(string s, ref int i)
-    {
-        var list = new List<string>();
-        if (i >= s.Length || s[i] != '[') { SkipValue(s, ref i); return list; }
-        i++;
-        while (true)
-        {
-            SkipWs(s, ref i);
-            if (i >= s.Length || s[i] == ']') { if (i < s.Length) i++; break; }
-            string item = ReadString(s, ref i);
-            if (list.Count < MaxRecentItems && !string.IsNullOrWhiteSpace(item))
-                list.Add(item);
-            SkipWs(s, ref i);
-            if (i < s.Length && s[i] == ',') i++;
-        }
-        return list;
-    }
-
-    private static void SkipValue(string s, ref int i)
-    {
-        SkipWs(s, ref i);
-        if (i >= s.Length) return;
-        if (s[i] == '"') { ReadString(s, ref i); return; }
-        if (s[i] == '{')
-        {
-            i++;
-            int depth = 1;
-            while (i < s.Length && depth > 0)
-            {
-                if (s[i] == '"') ReadString(s, ref i);
-                else if (s[i] == '{') { depth++; i++; }
-                else if (s[i] == '}') { depth--; i++; }
-                else i++;
-            }
-            return;
-        }
-        if (s[i] == '[')
-        {
-            i++;
-            int depth = 1;
-            while (i < s.Length && depth > 0)
-            {
-                if (s[i] == '"') ReadString(s, ref i);
-                else if (s[i] == '[') { depth++; i++; }
-                else if (s[i] == ']') { depth--; i++; }
-                else i++;
-            }
-            return;
-        }
-        while (i < s.Length && s[i] != ',' && s[i] != '}' && s[i] != ']') i++;
-    }
 }

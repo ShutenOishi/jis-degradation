@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Threading;
 using JisDegradation.Core;
@@ -53,14 +54,14 @@ internal static class SummaryJson
         var sb = new StringBuilder();
         sb.Append("{\n");
         sb.Append("  \"version\": 1,\n");
-        sb.Append("  \"command\": ").Append(JsonString(command)).Append(",\n");
+        sb.Append("  \"command\": ").Append(JsonMini.Quote(command)).Append(",\n");
         sb.Append("  \"exitCode\": ").Append(exitCode.ToString(CultureInfo.InvariantCulture)).Append(",\n");
         sb.Append("  \"dryRun\": ").Append(dryRun ? "true" : "false").Append(",\n");
         sb.Append("  \"map\": {\n");
-        sb.Append("    \"version\": ").Append(JsonString(map?.Version ?? "")).Append(",\n");
-        sb.Append("    \"sha256\": ").Append(JsonString(map?.Sha256 ?? "")).Append("\n");
+        sb.Append("    \"version\": ").Append(JsonMini.Quote(map?.Version ?? "")).Append(",\n");
+        sb.Append("    \"sha256\": ").Append(JsonMini.Quote(map?.Sha256 ?? "")).Append("\n");
         sb.Append("  },\n");
-        sb.Append("  \"conditions\": ").Append(JsonString(conditions ?? "")).Append(",\n");
+        sb.Append("  \"conditions\": ").Append(JsonMini.Quote(conditions ?? "")).Append(",\n");
         sb.Append("  \"totals\": {\n");
         sb.Append("    \"files\": ").Append(files.Count.ToString(CultureInfo.InvariantCulture)).Append(",\n");
         sb.Append("    \"succeeded\": ").Append(succeeded.ToString(CultureInfo.InvariantCulture)).Append(",\n");
@@ -80,9 +81,9 @@ internal static class SummaryJson
             var f = files[i];
             var s = f.Statistics ?? new DegradationStatistics();
             sb.Append("    {\n");
-            sb.Append("      \"path\": ").Append(JsonString(f.Path ?? "")).Append(",\n");
-            sb.Append("      \"destination\": ").Append(JsonString(f.Destination ?? "")).Append(",\n");
-            sb.Append("      \"result\": ").Append(JsonString(f.Result ?? "")).Append(",\n");
+            sb.Append("      \"path\": ").Append(JsonMini.Quote(f.Path ?? "")).Append(",\n");
+            sb.Append("      \"destination\": ").Append(JsonMini.Quote(f.Destination ?? "")).Append(",\n");
+            sb.Append("      \"result\": ").Append(JsonMini.Quote(f.Result ?? "")).Append(",\n");
             sb.Append("      \"success\": ").Append(f.Success ? "true" : "false").Append(",\n");
             sb.Append("      \"elapsedMs\": ").Append(f.ElapsedMs.ToString(CultureInfo.InvariantCulture)).Append(",\n");
             sb.Append("      \"tokens\": ").Append(s.Tokens.ToString(CultureInfo.InvariantCulture)).Append(",\n");
@@ -100,58 +101,50 @@ internal static class SummaryJson
         stream.Write(bytes, 0, bytes.Length);
     }
 
-    private static string JsonString(string value)
+    public sealed class FailedFileEntry
     {
-        var sb = new StringBuilder(value.Length + 4);
-        sb.Append('"');
-        foreach (char c in value)
+        public string Path { get; }
+        public string Destination { get; }
+        public FailedFileEntry(string path, string destination)
         {
-            switch (c)
-            {
-                case '"': sb.Append("\\\""); break;
-                case '\\': sb.Append("\\\\"); break;
-                case '\b': sb.Append("\\b"); break;
-                case '\f': sb.Append("\\f"); break;
-                case '\n': sb.Append("\\n"); break;
-                case '\r': sb.Append("\\r"); break;
-                case '\t': sb.Append("\\t"); break;
-                default:
-                    if (c < 0x20) sb.Append("\\u").Append(((int)c).ToString("x4", CultureInfo.InvariantCulture));
-                    else sb.Append(c);
-                    break;
-            }
+            Path = path;
+            Destination = destination;
         }
-        sb.Append('"');
-        return sb.ToString();
     }
 
     public static string[] ReadFailedPaths(string jsonPath)
+        => ReadFailedEntries(jsonPath).Select(x => x.Path).ToArray();
+
+    public static FailedFileEntry[] ReadFailedEntries(string jsonPath)
     {
         string safe = BatchPlanner.Safe(jsonPath);
         if (!File.Exists(safe)) throw new ConversionException(4, "サマリー JSON が見つかりません: " + jsonPath);
         string json = File.ReadAllText(safe, new UTF8Encoding(false, true));
-        return ParseFailedPaths(json);
+        return ParseFailedEntries(json);
     }
 
     internal static string[] ParseFailedPaths(string json)
+        => ParseFailedEntries(json).Select(x => x.Path).ToArray();
+
+    internal static FailedFileEntry[] ParseFailedEntries(string json)
     {
         if (string.IsNullOrWhiteSpace(json)) throw new ArgumentException("サマリー JSON が空です");
         int i = 0;
-        SkipWs(json, ref i);
+        JsonMini.SkipWs(json, ref i);
         if (i >= json.Length || json[i] != '{') throw new ArgumentException("サマリー JSON の形式が不正です");
         i++;
         bool foundFiles = false;
-        var failed = new List<string>();
+        var failed = new List<FailedFileEntry>();
         while (true)
         {
-            SkipWs(json, ref i);
+            JsonMini.SkipWs(json, ref i);
             if (i >= json.Length) throw new ArgumentException("サマリー JSON の形式が不正です");
             if (json[i] == '}') break;
-            string key = ReadString(json, ref i);
-            SkipWs(json, ref i);
+            string key = JsonMini.ReadString(json, ref i, strict: false, context: "サマリー JSON");
+            JsonMini.SkipWs(json, ref i);
             if (i >= json.Length || json[i] != ':') throw new ArgumentException("サマリー JSON の形式が不正です");
             i++;
-            SkipWs(json, ref i);
+            JsonMini.SkipWs(json, ref i);
             if (key == "files")
             {
                 foundFiles = true;
@@ -159,129 +152,139 @@ internal static class SummaryJson
             }
             else
             {
-                SkipValue(json, ref i);
+                JsonMini.SkipValue(json, ref i, "サマリー JSON");
             }
-            SkipWs(json, ref i);
+            JsonMini.SkipWs(json, ref i);
             if (i < json.Length && json[i] == ',') i++;
         }
         if (!foundFiles) throw new ArgumentException("サマリー JSON に files 配列がありません");
         return failed.ToArray();
     }
 
-    private static void ReadFilesArray(string json, ref int i, List<string> failed)
+    private static void ReadFilesArray(string json, ref int i, List<FailedFileEntry> failed)
     {
         if (i >= json.Length || json[i] != '[') throw new ArgumentException("サマリー JSON の files が配列ではありません");
         i++;
         while (true)
         {
-            SkipWs(json, ref i);
+            JsonMini.SkipWs(json, ref i);
             if (i >= json.Length) throw new ArgumentException("サマリー JSON の形式が不正です");
             if (json[i] == ']') { i++; break; }
             if (json[i] != '{') throw new ArgumentException("サマリー JSON の形式が不正です");
             i++;
-            string path = null, result = null;
+            string path = null, destination = null, result = null;
             bool? success = null;
             while (true)
             {
-                SkipWs(json, ref i);
+                JsonMini.SkipWs(json, ref i);
                 if (i >= json.Length) throw new ArgumentException("サマリー JSON の形式が不正です");
                 if (json[i] == '}') { i++; break; }
-                string k = ReadString(json, ref i);
-                SkipWs(json, ref i);
+                string k = JsonMini.ReadString(json, ref i, strict: false, context: "サマリー JSON");
+                JsonMini.SkipWs(json, ref i);
                 if (i >= json.Length || json[i] != ':') throw new ArgumentException("サマリー JSON の形式が不正です");
                 i++;
-                SkipWs(json, ref i);
-                if (k == "path") path = ReadString(json, ref i);
-                else if (k == "result") result = ReadString(json, ref i);
-                else if (k == "success") success = ReadBool(json, ref i);
-                else SkipValue(json, ref i);
-                SkipWs(json, ref i);
+                JsonMini.SkipWs(json, ref i);
+                if (k == "path") path = JsonMini.ReadString(json, ref i, strict: false, context: "サマリー JSON");
+                else if (k == "destination") destination = JsonMini.ReadString(json, ref i, strict: false, context: "サマリー JSON");
+                else if (k == "result") result = JsonMini.ReadString(json, ref i, strict: false, context: "サマリー JSON");
+                else if (k == "success") success = JsonMini.ReadBool(json, ref i, "サマリー JSON");
+                else JsonMini.SkipValue(json, ref i, "サマリー JSON");
+                JsonMini.SkipWs(json, ref i);
                 if (i < json.Length && json[i] == ',') i++;
             }
             if (success == false && !string.Equals(result, "Skip", StringComparison.Ordinal))
             {
                 if (string.IsNullOrWhiteSpace(path) || path == "<stdin>" || path == "<text>" || path.StartsWith("#", StringComparison.Ordinal))
                     throw new ArgumentException("匿名化または非ファイル入力のサマリー JSON は --rerun-failed に使用できません");
-                failed.Add(path);
+                failed.Add(new FailedFileEntry(path, destination));
             }
-            SkipWs(json, ref i);
+            JsonMini.SkipWs(json, ref i);
             if (i < json.Length && json[i] == ',') i++;
         }
     }
 
-    private static bool ReadBool(string s, ref int i)
+    internal static string[] ComputeRelativePaths(FailedFileEntry[] entries)
     {
-        if (i + 4 <= s.Length && string.CompareOrdinal(s, i, "true", 0, 4) == 0) { i += 4; return true; }
-        if (i + 5 <= s.Length && string.CompareOrdinal(s, i, "false", 0, 5) == 0) { i += 5; return false; }
-        throw new ArgumentException("サマリー JSON の真偽値が不正です");
-    }
+        if (entries == null || entries.Length == 0) return Array.Empty<string>();
+        var result = new string[entries.Length];
+        bool allHaveDestSuffix = true;
+        char[] seps = new[] { '\\', '/' };
 
-    private static void SkipWs(string s, ref int i) { while (i < s.Length && char.IsWhiteSpace(s[i])) i++; }
-
-    private static string ReadString(string s, ref int i)
-    {
-        if (i >= s.Length || s[i] != '"') throw new ArgumentException("サマリー JSON の文字列が不正です");
-        i++;
-        var sb = new StringBuilder();
-        while (i < s.Length)
+        for (int idx = 0; idx < entries.Length; idx++)
         {
-            char c = s[i++];
-            if (c == '"') return sb.ToString();
-            if (c == '\\' && i < s.Length)
+            var e = entries[idx];
+            if (string.IsNullOrWhiteSpace(e.Destination) || e.Destination == "(scan)" || e.Destination == "-" ||
+                e.Destination.StartsWith("#", StringComparison.Ordinal))
             {
-                char esc = s[i++];
-                switch (esc)
+                allHaveDestSuffix = false;
+                break;
+            }
+            string[] pSegs = e.Path.Split(seps, StringSplitOptions.RemoveEmptyEntries);
+            string[] dSegs = e.Destination.Split(seps, StringSplitOptions.RemoveEmptyEntries);
+            int commonTail = 0;
+            while (commonTail < pSegs.Length && commonTail < dSegs.Length &&
+                   string.Equals(pSegs[pSegs.Length - 1 - commonTail], dSegs[dSegs.Length - 1 - commonTail], StringComparison.OrdinalIgnoreCase))
+            {
+                commonTail++;
+            }
+            if (commonTail == 0)
+            {
+                allHaveDestSuffix = false;
+                break;
+            }
+            var tailSegs = new string[commonTail];
+            Array.Copy(pSegs, pSegs.Length - commonTail, tailSegs, 0, commonTail);
+            result[idx] = string.Join(Path.DirectorySeparatorChar.ToString(), tailSegs);
+        }
+
+        if (allHaveDestSuffix)
+        {
+            // Check if destination-derived relative paths are distinct (otherwise fall back to common input ancestor)
+            var unique = new HashSet<string>(result, StringComparer.OrdinalIgnoreCase);
+            if (unique.Count == result.Length) return result;
+        }
+
+        // Fallback (e.g. scan summary where destination is "(scan)"): use common directory ancestor across failed paths
+        if (entries.Length > 1)
+        {
+            string[][] dirs = entries.Select(e =>
+            {
+                string dir = Path.GetDirectoryName(e.Path) ?? "";
+                return dir.Split(seps, StringSplitOptions.RemoveEmptyEntries);
+            }).ToArray();
+            int commonHead = dirs[0].Length;
+            for (int k = 1; k < dirs.Length; k++)
+            {
+                int m = 0;
+                while (m < commonHead && m < dirs[k].Length &&
+                       string.Equals(dirs[0][m], dirs[k][m], StringComparison.OrdinalIgnoreCase))
+                    m++;
+                commonHead = m;
+            }
+            if (commonHead > 0)
+            {
+                for (int idx = 0; idx < entries.Length; idx++)
                 {
-                    case '"': sb.Append('"'); break;
-                    case '\\': sb.Append('\\'); break;
-                    case '/': sb.Append('/'); break;
-                    case 'b': sb.Append('\b'); break;
-                    case 'f': sb.Append('\f'); break;
-                    case 'n': sb.Append('\n'); break;
-                    case 'r': sb.Append('\r'); break;
-                    case 't': sb.Append('\t'); break;
-                    case 'u':
-                        if (i + 4 <= s.Length && int.TryParse(s.Substring(i, 4), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out int cp))
-                        { sb.Append((char)cp); i += 4; }
-                        else throw new ArgumentException("サマリー JSON のエスケープが不正です");
-                        break;
-                    default: throw new ArgumentException("サマリー JSON のエスケープが不正です");
+                    string[] dirSegs = dirs[idx];
+                    string name = Path.GetFileName(entries[idx].Path);
+                    if (dirSegs.Length > commonHead)
+                    {
+                        var relSegs = new string[dirSegs.Length - commonHead + 1];
+                        Array.Copy(dirSegs, commonHead, relSegs, 0, dirSegs.Length - commonHead);
+                        relSegs[relSegs.Length - 1] = name;
+                        result[idx] = string.Join(Path.DirectorySeparatorChar.ToString(), relSegs);
+                    }
+                    else
+                    {
+                        result[idx] = name;
+                    }
                 }
+                return result;
             }
-            else sb.Append(c);
         }
-        throw new ArgumentException("サマリー JSON の文字列が閉じていません");
-    }
 
-    private static void SkipValue(string s, ref int i)
-    {
-        SkipWs(s, ref i);
-        if (i >= s.Length) throw new ArgumentException("サマリー JSON の形式が不正です");
-        if (s[i] == '"') { ReadString(s, ref i); return; }
-        if (s[i] == '{')
-        {
-            i++; int depth = 1;
-            while (i < s.Length && depth > 0)
-            {
-                if (s[i] == '"') ReadString(s, ref i);
-                else if (s[i] == '{') { depth++; i++; }
-                else if (s[i] == '}') { depth--; i++; }
-                else i++;
-            }
-            return;
-        }
-        if (s[i] == '[')
-        {
-            i++; int depth = 1;
-            while (i < s.Length && depth > 0)
-            {
-                if (s[i] == '"') ReadString(s, ref i);
-                else if (s[i] == '[') { depth++; i++; }
-                else if (s[i] == ']') { depth--; i++; }
-                else i++;
-            }
-            return;
-        }
-        while (i < s.Length && s[i] != ',' && s[i] != '}' && s[i] != ']') i++;
+        for (int idx = 0; idx < entries.Length; idx++)
+            result[idx] = Path.GetFileName(entries[idx].Path);
+        return result;
     }
 }

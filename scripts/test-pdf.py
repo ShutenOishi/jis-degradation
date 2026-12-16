@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import re
 import struct
+import zlib
 from pathlib import Path
 
 FONT = "709fcd41e3209fb765da750472f55ccdf925653e9fa7e1eb007cb65c8f749c75"
@@ -27,7 +28,10 @@ def stream(obj):
     header, body = obj.split(b"\nstream\n", 1)
     length = int(re.search(rb"/Length (\d+)", header)[1])
     assert body[length:] == b"\nendstream\nendobj\n"
-    return body[:length]
+    data = body[:length]
+    if b"/Filter /FlateDecode" in header:
+        return zlib.decompress(data)
+    return data
 
 
 def extract(objects):

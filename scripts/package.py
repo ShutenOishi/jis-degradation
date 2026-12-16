@@ -8,6 +8,8 @@ import shutil
 import subprocess as sp
 import sys
 import tempfile
+from datetime import datetime, timezone
+import uuid
 import xml.etree.ElementTree as ET
 from zipfile import ZipFile, ZIP_DEFLATED
 
@@ -24,8 +26,9 @@ HOWTO_JA = "HowToUse.ja.txt"
 HOWTO_EN = "HowToUse.en.txt"
 HOWTO = (HOWTO_JA, HOWTO_EN)
 HOWTO_COMMANDS = (
-    "convert", "convert-text", "validate-map", "filter-map",
-    "inspect-char", "export-map", "export-charset", "version", "help",
+    "convert", "convert-text", "scan", "validate-map", "filter-map",
+    "merge-map", "diff-map", "inspect-char", "export-map", "export-charset",
+    "profile", "completion", "version", "help",
 )
 
 
@@ -141,15 +144,31 @@ def sbom():
     for src in sources:
         add(src["file"], src["name"], "file", src["retrievedUtc"], file=ROOT / "data/upstream" / src["file"])
         components[-1]["licenses"] = [{"license": {"name": src["license"]}}]
-    add("core", "JisDegradation.Core", "library", VERSION, ["map"] + [s["file"] for s in sources], DIST / PACKAGE)
-    add("report", "JisDegradation.Reporting", "library", VERSION, ["core", "font"])
-    add("commands", "JisDegradation.CommandLine", "library", VERSION, ["core", "report"])
-    add("app", APP, "application", VERSION, ["framework", "commands"], DIST / APP)
-    add("cli", CLI, "application", VERSION, ["runtime", "commands"], DIST / CLI)
-    add("sdk", "SDK net48, netstandard2.0, net10.0", "library", VERSION, ["core", "report"])
-    add("mj-map-pack", PREFIX + "mj-map.zip", "data", VERSION, ["map"], DIST / (PREFIX + "mj-map.zip"))
-    components[-1]["licenses"] = [{"license": {"id": "CC-BY-SA-2.1-JP"}}]
-    return dict(bomFormat="CycloneDX", specVersion="1.5", version=1, components=components, dependencies=deps)
+    add("core", "JisDegradation.Core", "library", VERSION, ["map"] + [s["file"] for s in sources], DIST / PACKAGE, license_id="MIT")
+    add("report", "JisDegradation.Reporting", "library", VERSION, ["core", "font"], license_id="MIT")
+    add("commands", "JisDegradation.CommandLine", "library", VERSION, ["core", "report"], license_id="MIT")
+    add("app", APP, "application", VERSION, ["framework", "commands"], DIST / APP, license_id="MIT")
+    add("cli", CLI, "application", VERSION, ["runtime", "commands"], DIST / CLI, license_id="MIT")
+    add("sdk", "SDK net48, netstandard2.0, net10.0", "library", VERSION, ["core", "report"], license_id="MIT")
+    add("windows-pack", PREFIX + "windows.zip", "application", VERSION, ["app", "cli", "map"], DIST / (PREFIX + "windows.zip"), license_id="MIT")
+    add("cli-pack", PREFIX + "cli-win-x64.zip", "application", VERSION, ["cli", "map"], DIST / (PREFIX + "cli-win-x64.zip"), license_id="MIT")
+    add("sdk-pack", PREFIX + "sdk.zip", "library", VERSION, ["sdk"], DIST / (PREFIX + "sdk.zip"), license_id="MIT")
+    add("charsets-pack", PREFIX + "character-sets.zip", "data", VERSION, [s["file"] for s in sources], DIST / (PREFIX + "character-sets.zip"), license_id="MIT")
+    add("sample-mappings-pack", PREFIX + "sample-mappings.zip", "data", VERSION, ["map"], DIST / (PREFIX + "sample-mappings.zip"), license_id="CC-BY-SA-2.1-JP")
+    add("mj-map-pack", PREFIX + "mj-map.zip", "data", VERSION, ["map"], DIST / (PREFIX + "mj-map.zip"), license_id="CC-BY-SA-2.1-JP")
+    serial = "urn:uuid:" + str(uuid.uuid5(uuid.NAMESPACE_URL, f"https://github.com/ShutenOishi/jis-degradation/releases/tag/v{VERSION}"))
+    metadata = {
+        "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "tools": [{"vendor": "ShutenOishi", "name": "scripts/package.py", "version": VERSION}],
+        "component": {
+            "bom-ref": "release",
+            "type": "application",
+            "name": "jis-degradation",
+            "version": VERSION,
+            "licenses": [{"license": {"id": "MIT"}}],
+        },
+    }
+    return dict(bomFormat="CycloneDX", specVersion="1.5", serialNumber=serial, version=1, metadata=metadata, components=components, dependencies=deps)
 
 
 def package():
@@ -180,8 +199,12 @@ def package():
 
     for doc in HOWTO:
         shutil.copyfile(ROOT / doc, DIST / doc)
-    archive("windows", {**common, **samples, APP: DIST / APP, CLI: DIST / CLI})
-    archive("cli-win-x64", {**common, **samples, CLI: DIST / CLI})
+    extras = {
+        "scripts/verify-checksums.ps1": ROOT / "scripts/verify-checksums.ps1",
+        "docs/ci/jis-degradation-scan.yml": ROOT / "docs/ci/jis-degradation-scan.yml",
+    }
+    archive("windows", {**common, **samples, **extras, APP: DIST / APP, CLI: DIST / CLI})
+    archive("cli-win-x64", {**common, **samples, **extras, CLI: DIST / CLI})
     archive("sdk", {**common, **sdk, **files})
     archive("character-sets", {n: p for n, p in common.items() if n.startswith("character-sets/") or
                                n in ("LICENSE", "docs/CHARACTER_SETS.md", "docs/DATA_PROVENANCE.md", "data/sources.json", "data/NOTICES.md")})
@@ -284,12 +307,15 @@ def verify(folder):
                         with z.open(doc) as f:
                             assert hash_stream(f) == expected[doc], (name, doc)
                 if name.endswith(("windows.zip", "cli-win-x64.zip")):
+                    assert {"scripts/verify-checksums.ps1", "docs/ci/jis-degradation-scan.yml"} <= members, name
                     for exe in ([APP, CLI] if name.endswith("windows.zip") else [CLI]):
                         with z.open(exe) as f:
                             assert hash_stream(f) == expected[exe]
     bom = json.loads((folder / "sbom.cdx.json").read_text("utf8"))
+    assert bom.get("serialNumber", "").startswith("urn:uuid:")
+    assert "timestamp" in bom.get("metadata", {}) and bom["metadata"].get("component", {}).get("version") == VERSION
     refs = {c["bom-ref"] for c in bom["components"]}
-    assert {"app", "cli", "runtime", "sdk", "framework", "mj-map-pack"} <= refs
+    assert {"app", "cli", "runtime", "sdk", "framework", "windows-pack", "cli-pack", "sdk-pack", "charsets-pack", "sample-mappings-pack", "mj-map-pack"} <= refs
     assert all(set(d["dependsOn"]) <= refs for d in bom["dependencies"])
 
 

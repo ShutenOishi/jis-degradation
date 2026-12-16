@@ -1,11 +1,15 @@
 # GitHub Actions template: Shift_JIS / JIS X 0213 pre-check with `scan --fail-on-changes`
 # Copy this file to `.github/workflows/jis-degradation-scan.yml` in your repository.
+# Tip: Pin third-party actions (`actions/checkout`, `actions/upload-artifact`) to full commit SHAs in production.
 name: JIS Degradation Scan
 
 on:
   pull_request:
   push:
     branches: [main]
+
+permissions:
+  contents: read
 
 jobs:
   scan:

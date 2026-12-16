@@ -129,6 +129,19 @@ public static class BatchPlanner
                 || segment.StartsWith("LPT", StringComparison.OrdinalIgnoreCase);
         return false;
     }
+    static string ValidateRelativePath(string rel)
+    {
+        if(string.IsNullOrWhiteSpace(rel) || Path.IsPathRooted(rel) || rel.IndexOf(':')>=0)
+            throw new ArgumentException("不正な相対出力パスです");
+        string[] segs=rel.Split(new[]{'\\','/'},StringSplitOptions.None);
+        if(segs.Length==0)throw new ArgumentException("不正な相対出力パスです");
+        foreach(string seg in segs)
+        {
+            if(string.IsNullOrEmpty(seg) || seg=="." || seg=="..")
+                throw new ArgumentException("相対出力パスに不正なセグメントが含まれています");
+        }
+        return string.Join(Path.DirectorySeparatorChar.ToString(),segs);
+    }
     static string Root(string path)=>Safe(path).TrimEnd(Path.DirectorySeparatorChar)+Path.DirectorySeparatorChar;
 
     /// <summary>ファイル単位で順次 Execute できる不変の一覧を返す。</summary>
@@ -188,11 +201,22 @@ public static class BatchPlanner
                 jobs.Add(new FileConversion{Input=file,Output=null});
                 continue;
             }
-            string relName=o.Flatten?Path.GetFileName(file):
-                o.ExplicitRelativePaths!=null&&!string.IsNullOrEmpty(o.ExplicitRelativePaths[idx])&&!Path.IsPathRooted(o.ExplicitRelativePaths[idx])
-                    ?o.ExplicitRelativePaths[idx]:
-                root==null?Path.GetFileName(file):file.Substring(root.Length);
+            string relName;
+            if(o.Flatten)
+            {
+                relName=Path.GetFileName(file);
+            }
+            else if(o.ExplicitRelativePaths!=null)
+            {
+                relName=ValidateRelativePath(o.ExplicitRelativePaths[idx]);
+            }
+            else
+            {
+                relName=root==null?Path.GetFileName(file):file.Substring(root.Length);
+            }
             string target=o.Overwrite?file:Safe(o.Output??Path.Combine(dest,relName));
+            if(dest!=null && !o.Overwrite && o.Output==null && !target.StartsWith(dest,StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("出力先が出力フォルダー外を指しています");
             if(!outputs.Add(target) || reserved.Contains(target) || (!o.Overwrite&&sources.Contains(target)))
                 throw new ArgumentException("出力先の重複または自己参照");
             bool exists=File.Exists(target);

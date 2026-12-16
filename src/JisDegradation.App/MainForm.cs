@@ -58,6 +58,8 @@ namespace JisDegradation.App
         private string loadedProfileBanner;
         private string[] lastFailedFiles = Array.Empty<string>();
         private bool lastFailedFromFolder;
+        private string lastFailedSummaryPath;
+        private bool updatingFilesFromRetry;
         private Button retryFailed;
         private readonly GuiUiState uiState = GuiUiState.Load();
 
@@ -174,6 +176,7 @@ namespace JisDegradation.App
                 UpdateCommand();
             };
             fontPoints.ValueChanged += (s, e) => Font = new Font(Font.FontFamily, (float)fontPoints.Value);
+            files.TextChanged += (s, e) => { if (!updatingFilesFromRetry) ClearLastFailedSummary(); };
             foreach (var edit in new[] { files, destination, inputFolder, outputFolder, patterns,
                         excludes, replacement, log, csv, pdf, mapFile, find, diagCsv, mapFilterOutput, executable, commandProfilePath, source })
                 edit.TextChanged += (s, e) => UpdateCommand();
@@ -212,6 +215,7 @@ namespace JisDegradation.App
                     uiState.WindowWidth = Size.Width;
                     uiState.WindowHeight = Size.Height;
                 }
+                ClearLastFailedSummary();
                 try { uiState.Save(); } catch { }
             };
             LoadDefaultProfileOnStartup();

@@ -36,7 +36,7 @@ scan [--text TEXT | --text-base64 BASE64 | --input FILE ... | --input-dir DIR | 
   [--overwrite|--no-overwrite] [--continue-on-error|--no-continue-on-error]
   [--log TXT] [--csv-log CSV] [--details|--no-details] [--excel-safe|--no-excel-safe]
   [--anonymous|--no-anonymous] [--pdf PDF] [--pdf-limit 500] [--summary-json JSON]
-設定ファイル（convert / convert-text / validate-map / filter-map / inspect-char 共通）
+設定ファイル（プロファイル対応コマンド共通）
   [--profile JSON | --no-profile] 対象: convert / convert-text / scan / validate-map / filter-map / merge-map / diff-map / inspect-char / profile show
   優先順位: 既定値 < EXE同階層 JisDegradation.profile.json < --profile < CLI明示指定
 profile init [--output FILE] [--minimal] [--overwrite]

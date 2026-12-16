@@ -131,7 +131,10 @@ def sbom():
         if file:
             component["hashes"] = [{"alg": "SHA-256", "content": digest(file)}]
         if license_id:
-            component["licenses"] = [{"license": {"id": license_id}}]
+            if " AND " in license_id or " OR " in license_id:
+                component["licenses"] = [{"expression": license_id}]
+            else:
+                component["licenses"] = [{"license": {"id": license_id}}]
         components.append(component)
         deps.append({"ref": ref, "dependsOn": list(needs)})
 
@@ -144,28 +147,28 @@ def sbom():
     for src in sources:
         add(src["file"], src["name"], "file", src["retrievedUtc"], file=ROOT / "data/upstream" / src["file"])
         components[-1]["licenses"] = [{"license": {"name": src["license"]}}]
-    add("core", "JisDegradation.Core", "library", VERSION, ["map"] + [s["file"] for s in sources], DIST / PACKAGE, license_id="MIT")
-    add("report", "JisDegradation.Reporting", "library", VERSION, ["core", "font"], license_id="MIT")
-    add("commands", "JisDegradation.CommandLine", "library", VERSION, ["core", "report"], license_id="MIT")
-    add("app", APP, "application", VERSION, ["framework", "commands"], DIST / APP, license_id="MIT")
-    add("cli", CLI, "application", VERSION, ["runtime", "commands"], DIST / CLI, license_id="MIT")
-    add("sdk", "SDK net48, netstandard2.0, net10.0", "library", VERSION, ["core", "report"], license_id="MIT")
-    add("windows-pack", PREFIX + "windows.zip", "application", VERSION, ["app", "cli", "map"], DIST / (PREFIX + "windows.zip"), license_id="MIT")
-    add("cli-pack", PREFIX + "cli-win-x64.zip", "application", VERSION, ["cli", "map"], DIST / (PREFIX + "cli-win-x64.zip"), license_id="MIT")
-    add("sdk-pack", PREFIX + "sdk.zip", "library", VERSION, ["sdk"], DIST / (PREFIX + "sdk.zip"), license_id="MIT")
+    add("core", "JisDegradation.Core", "library", VERSION, ["map"] + [s["file"] for s in sources], DIST / PACKAGE, license_id="MIT AND CC-BY-SA-2.1-JP")
+    add("report", "JisDegradation.Reporting", "library", VERSION, ["core", "font"], license_id="MIT AND OFL-1.1")
+    add("commands", "JisDegradation.CommandLine", "library", VERSION, ["core", "report"], license_id="MIT AND CC-BY-SA-2.1-JP AND OFL-1.1")
+    add("app", APP, "application", VERSION, ["framework", "commands"], DIST / APP, license_id="MIT AND CC-BY-SA-2.1-JP AND OFL-1.1")
+    add("cli", CLI, "application", VERSION, ["runtime", "commands"], DIST / CLI, license_id="MIT AND CC-BY-SA-2.1-JP AND OFL-1.1")
+    add("sdk", "SDK net48, netstandard2.0, net10.0", "library", VERSION, ["core", "report"], license_id="MIT AND CC-BY-SA-2.1-JP AND OFL-1.1")
+    add("windows-pack", PREFIX + "windows.zip", "application", VERSION, ["app", "cli", "map"], DIST / (PREFIX + "windows.zip"), license_id="MIT AND CC-BY-SA-2.1-JP AND OFL-1.1")
+    add("cli-pack", PREFIX + "cli-win-x64.zip", "application", VERSION, ["cli", "map"], DIST / (PREFIX + "cli-win-x64.zip"), license_id="MIT AND CC-BY-SA-2.1-JP AND OFL-1.1")
+    add("sdk-pack", PREFIX + "sdk.zip", "library", VERSION, ["sdk"], DIST / (PREFIX + "sdk.zip"), license_id="MIT AND CC-BY-SA-2.1-JP AND OFL-1.1")
     add("charsets-pack", PREFIX + "character-sets.zip", "data", VERSION, [s["file"] for s in sources], DIST / (PREFIX + "character-sets.zip"), license_id="MIT")
-    add("sample-mappings-pack", PREFIX + "sample-mappings.zip", "data", VERSION, ["map"], DIST / (PREFIX + "sample-mappings.zip"), license_id="CC-BY-SA-2.1-JP")
-    add("mj-map-pack", PREFIX + "mj-map.zip", "data", VERSION, ["map"], DIST / (PREFIX + "mj-map.zip"), license_id="CC-BY-SA-2.1-JP")
+    add("sample-mappings-pack", PREFIX + "sample-mappings.zip", "data", VERSION, ["map"], DIST / (PREFIX + "sample-mappings.zip"), license_id="MIT AND CC-BY-SA-2.1-JP")
+    add("mj-map-pack", PREFIX + "mj-map.zip", "data", VERSION, ["map"], DIST / (PREFIX + "mj-map.zip"), license_id="MIT AND CC-BY-SA-2.1-JP")
     serial = "urn:uuid:" + str(uuid.uuid5(uuid.NAMESPACE_URL, f"https://github.com/ShutenOishi/jis-degradation/releases/tag/v{VERSION}"))
     metadata = {
         "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "tools": [{"vendor": "ShutenOishi", "name": "scripts/package.py", "version": VERSION}],
+        "tools": {"components": [{"type": "application", "group": "ShutenOishi", "name": "scripts/package.py", "version": VERSION}]},
         "component": {
             "bom-ref": "release",
             "type": "application",
             "name": "jis-degradation",
             "version": VERSION,
-            "licenses": [{"license": {"id": "MIT"}}],
+            "licenses": [{"expression": "MIT AND CC-BY-SA-2.1-JP AND OFL-1.1"}],
         },
     }
     return dict(bomFormat="CycloneDX", specVersion="1.5", serialNumber=serial, version=1, metadata=metadata, components=components, dependencies=deps)
@@ -314,6 +317,9 @@ def verify(folder):
     bom = json.loads((folder / "sbom.cdx.json").read_text("utf8"))
     assert bom.get("serialNumber", "").startswith("urn:uuid:")
     assert "timestamp" in bom.get("metadata", {}) and bom["metadata"].get("component", {}).get("version") == VERSION
+    assert isinstance(bom["metadata"].get("tools"), dict) and bom["metadata"]["tools"].get("components")
+    comp_map = {c["bom-ref"]: c for c in bom["components"]}
+    assert comp_map["core"]["licenses"] == [{"expression": "MIT AND CC-BY-SA-2.1-JP"}]
     refs = {c["bom-ref"] for c in bom["components"]}
     assert {"app", "cli", "runtime", "sdk", "framework", "windows-pack", "cli-pack", "sdk-pack", "charsets-pack", "sample-mappings-pack", "mj-map-pack"} <= refs
     assert all(set(d["dependsOn"]) <= refs for d in bom["dependencies"])

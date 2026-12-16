@@ -43,7 +43,7 @@ internal static class JsonMini
 
     public static void SkipWs(string s, ref int i)
     {
-        while (i < s.Length && (s[i] == ' ' || s[i] == '\t' || s[i] == '\r' || s[i] == '\n' || char.IsWhiteSpace(s[i])))
+        while (i < s.Length && (s[i] == ' ' || s[i] == '\t' || s[i] == '\r' || s[i] == '\n'))
             i++;
     }
 

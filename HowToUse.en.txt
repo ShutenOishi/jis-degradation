@@ -208,7 +208,7 @@ Overview of GUI Tabs
       diagnostic kind filter (matching CLI --diagnostics-kind) and click
       Export Diagnostics ("診断一覧を出力") to save a UTF-8 BOM CSV, or
       export the built-in CSV as a template.
-      You can also derive a new map by setting Source Range (default: cp932),
+      You can also derive a new map by setting Source Range (default: unicode),
       Target Range (default: unicode), optional "Include common allowed",
       Output Sort Order (preserve / conversion), and output path, then running
       Filter Preview ("絞り込みプレビュー") before Export Filtered CSV
@@ -218,8 +218,8 @@ Overview of GUI Tabs
       Displays exit code, per-file counts, line/column numbers, and change
       reasons, with a line filter (All / Changes & Issues / Warnings & Errors),
       count summary, and a "Retry Failed" button to reload failed files back
-      into the Files tab (capped at the first 500 examples by default; use a
-      detail CSV for complete records).
+      into the Files tab (defaults to Summary; select Verbose to show up to
+      the first 500 examples; use a detail CSV for complete records).
 
   - Character Inspect ("文字検索")
       Enter 1 to 8 characters (including JIS composites, IVS, emoji+VS16, or
@@ -301,6 +301,7 @@ Always specify a NEW (non-existing) path for --output, --log, --csv-log,
   (Do not pass confidential text on the command line.)
 
 4. Pre-check, Rerun Failed & Completion (scan / --rerun-failed / completion)
+------------------------------------------------------------------------------
   Inspect degradation/replacement counts without writing output files (supports --text-base64 / --suggest-map-csv):
     .\JisDegradation.Cli.exe scan --input-dir .\input --recursive --output-encoding cp932 --fail-on-changes --summary-json scan.json --suggest-map-csv suggest.csv
   Rerun only failed files from --summary-json:
@@ -322,7 +323,7 @@ Always specify a NEW (non-existing) path for --output, --log, --csv-log,
      --diagnostics-csv and accepts all or comma-separated error,self-ref,chain,
      cycle,cycle-entry,duplicate,outside-0213.)
 
-6. Filtering and Sorting Maps (filter-map)
+6. Filtering, Sorting, Merging & Comparing Maps (filter-map / merge-map / diff-map)
 ------------------------------------------------------------------------------
   Creates a new UTF-8 (with BOM) CRLF CSV keeping only entries whose source
   (--source-range) and target (--target-range) both match the chosen ranges:
@@ -338,10 +339,10 @@ Always specify a NEW (non-existing) path for --output, --log, --csv-log,
   [Sort only by conversion priority (scalar count desc, then scalar asc)]
     .\JisDegradation.Cli.exe filter-map --sort conversion --map map.csv --output sorted.csv
 
-    Merge an override map onto the built-in map (merge-map):
+  [Merge an override map onto the built-in map (merge-map)]
     .\JisDegradation.Cli.exe merge-map --base builtin --override custom.csv --output merged.csv
 
-    Compare two maps (diff-map):
+  [Compare two maps (diff-map)]
     .\JisDegradation.Cli.exe diff-map --old builtin --new merged.csv --format csv --output diff.csv
 
   [Notes]
@@ -379,8 +380,8 @@ Always specify a NEW (non-existing) path for --output, --log, --csv-log,
   [Reporting & diagnostics options]
     --log TXT       Summary TXT log (add --details for per-position records)
     --csv-log CSV   UTF-8 with BOM CRLF CSV log (add --details for details)
-    --pdf PDF       A4 portrait Japanese PDF report. Embeds BIZ UDGothic
-                    Regular 1.05 (no font install needed; adds ~4.5 MiB)
+    --pdf PDF       A4 portrait Japanese PDF report. Embeds compressed BIZ UDGothic
+                    Regular 1.05 (no font install needed; adds ~3 MiB)
     --pdf-limit N   Max detail rows in PDF (0-100000, default 500; use detail
                     CSV for complete records)
     --summary-json JSON  Write machine-readable summary JSON (version: 1)
@@ -389,6 +390,12 @@ Always specify a NEW (non-existing) path for --output, --log, --csv-log,
                     still remain)
     --quiet         Suppress normal diagnostics
     --verbose       Print up to 500 detail entries to stderr
+
+10. Profile Management (profile init / validate / show)
+------------------------------------------------------------------------------
+  .\JisDegradation.Cli.exe profile init --output JisDegradation.profile.json
+  .\JisDegradation.Cli.exe profile validate JisDegradation.profile.json
+  .\JisDegradation.Cli.exe profile show --profile JisDegradation.profile.json
 
 ==============================================================================
 [5] Degradation Map CSV Format & Rules

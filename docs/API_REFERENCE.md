@@ -14,8 +14,8 @@ var options = new DegradationOptions {
     ReplacementCharacter = "〓"
 };
 var result = engine.Convert("髙﨑𠮷😀", options);
-System.Console.WriteLine(result.OutputText); // 高崎吉〓
-System.Console.WriteLine(result.Statistics.Mapped); // 3
+System.Console.WriteLine(result.OutputText); // 高﨑吉〓
+System.Console.WriteLine(result.Statistics.Mapped); // 2
 ```
 
 ## 利用例の実行
@@ -39,3 +39,7 @@ dotnet run --project samples/Consumer -c Release -f net10.0 -p:UsePackage=true -
 - `BatchPlanner.Plan` は事前検査後に FileConversion の一覧を返す。外部マップ・診断の予約は Reserved に指定。Execute は1入力単位で確定し、dryRun ではファイルを作らない。AtomicFile は Commit 前に Dispose すると一時出力を破棄する。ConversionLog は Detail の後に Summary を記録し Dispose してから出力を確定する。
 - `JisDegradation.CommandLine.ConversionProfile`（`CurrentVersion = 2`、`DefaultFileName = "JisDegradation.profile.json"`）は GUI / CLI 共通の設定ファイルモデルで、`FindDefaultProfilePath`、`LoadFile`、`Parse(json, baseProfile, baseDirectory)`、`ToJson(compact)`、`DescribeChanges`、`FormatGroupedChanges`、`Validate` を提供する。`Runner.Run` の省略可能引数 `baseDirectory` で既定プロファイル探索ディレクトリを差し替えられる（未指定時は `AppContext.BaseDirectory`）。
 - 事前の引数異常は ArgumentException、変換異常は ConversionException の Code と Position、キャンセルは OperationCanceledException。通常の IOException、UnauthorizedAccessException も扱う。失敗時に調査するには新しい DegradationStatistics を渡しておく。[位置と統計](REPORT_FORMAT.md) は成功と未確定を分けて解釈する。
+
+## ライセンス境界
+
+- `JisDegradation.Core` のコード本体は MIT License ですが、同梱される内蔵 MJ 縮退マップデータ（`builtin.csv.deflate`）は独立行政法人情報処理推進機構（IPA）・文字情報技術促進協議会の原著作物に基づく別著作物（CC BY-SA 2.1 JP）です。再配布時は `THIRD-PARTY-NOTICES.md` / `licenses/CC-BY-SA-2.1-JP.txt` の通知を保持してください（マップデータ自体を改変して再配布する場合のみ CC BY-SA 2.1 JP の継承条項が適用されます）。

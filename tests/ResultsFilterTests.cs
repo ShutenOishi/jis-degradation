@@ -1,39 +1,60 @@
+using System;
+using System.IO;
+using System.Text;
 using JisDegradation.CommandLine;
 using Xunit;
 
 namespace JisDegradation.Tests;
 
-public class ResultsFilterTests
+public class ResultsFilterTests : IDisposable
 {
-    [Fact]
-    public void Filter_CountsAndFiltersLinesAccurately()
+    private readonly string dir = Path.Combine(Path.GetTempPath(), "jisdeg-rf-" + Guid.NewGuid().ToString("N"));
+
+    public ResultsFilterTests() => Directory.CreateDirectory(dir);
+
+    public void Dispose()
     {
-        string raw = string.Join("\r\n", new[]
-        {
-            "プロファイル読込: JisDegradation.profile.json (既定)",
-            "MJ縮退マップ 1.2.0 3472件 SHA-256 abc",
-            "髙 (U+9AD9) → 高 (U+9AD8) 置換",
-            "警告: 縮退不能文字 😀 が含まれます",
-            "合計 1 件 / 置換 1 件",
-            "4 縮退不能文字エラー"
-        });
+        try { if (Directory.Exists(dir)) Directory.Delete(dir, true); } catch { }
+    }
 
-        string all = ResultsLineFilter.Filter(raw, ResultsFilterMode.All, out int total, out int changes, out int issues);
-        Assert.Equal(raw, all);
-        Assert.Equal(6, total);
-        Assert.Equal(4, changes);
-        Assert.Equal(2, issues);
+    [Fact]
+    public void Filter_CapturesRealRunnerOutputIncludingFailedReplacedRemovedAborted()
+    {
+        string badFile = Path.Combine(dir, "bad.txt");
+        File.WriteAllBytes(badFile, new byte[] { 0xFF, 0xFE }); // triggers Failed 4
 
-        string onlyChanges = ResultsLineFilter.Filter(raw, ResultsFilterMode.ChangesAndIssues, out _, out _, out _);
-        Assert.Contains("髙 (U+9AD9) → 高 (U+9AD8) 置換", onlyChanges);
-        Assert.Contains("警告:", onlyChanges);
-        Assert.Contains("合計 1 件", onlyChanges);
-        Assert.DoesNotContain("MJ縮退マップ", onlyChanges);
+        string okFile = Path.Combine(dir, "ok.txt");
+        File.WriteAllText(okFile, "髙😀", new UTF8Encoding(false));
 
-        string onlyIssues = ResultsLineFilter.Filter(raw, ResultsFilterMode.WarningsAndErrors, out _, out _, out _);
-        Assert.Contains("警告:", onlyIssues);
-        Assert.Contains("4 縮退不能文字エラー", onlyIssues);
-        Assert.DoesNotContain("髙 (U+9AD9) → 高 (U+9AD8)", onlyIssues);
+        string outDir = Path.Combine(dir, "out");
+        using var err1 = new StringWriter();
+        using var out1 = new MemoryStream();
+        int c1 = Runner.Run(
+            new[] { "convert", "--no-profile", "--input", okFile, "--input", badFile, "--output-dir", outDir, "--continue-on-error", "--verbose" },
+            Stream.Null, out1, err1);
+        Assert.Equal(7, c1);
+
+        using var err2 = new StringWriter();
+        using var out2 = new MemoryStream();
+        int c2 = Runner.Run(
+            new[] { "scan", "--no-profile", "--text", "😀", "--on-unmappable", "remove", "--verbose" },
+            Stream.Null, out2, err2);
+        Assert.Equal(1, c2);
+
+        string combined = err1.ToString() + "\r\n" + err2.ToString();
+
+        string onlyIssues = ResultsLineFilter.Filter(combined, ResultsFilterMode.WarningsAndErrors, out int total, out int changes, out int issues);
+        Assert.True(total > 0);
+        Assert.True(issues >= 3);
+        Assert.True(changes >= issues);
+        Assert.Contains("Failed 4", onlyIssues);
+        Assert.Contains("Replaced", onlyIssues);
+        Assert.Contains("Removed", onlyIssues);
+        Assert.DoesNotContain("Converted", onlyIssues);
+
+        string onlyChanges = ResultsLineFilter.Filter(combined, ResultsFilterMode.ChangesAndIssues, out _, out _, out _);
+        Assert.Contains("Failed 4", onlyChanges);
+        Assert.Contains("Converted", onlyChanges);
     }
 
     [Fact]

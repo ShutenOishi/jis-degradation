@@ -64,9 +64,10 @@ Core Rules
        jis0213 (11,233 entries in JIS X 0213:2004), output also allows 161
        "common allowed" characters: printable ASCII (U+0020-007E), half-width
        katakana (U+FF61-FF9F), TAB, LF, and CR.
-     - By contrast, map validation and filter-map JIS range checks evaluate
-       strict JIS membership by default (use --include-common in filter-map
-       to explicitly include the 161 common allowed characters).
+     - Map loading and validate-map evaluate JIS X 0213 membership together
+       with these 161 common allowed characters, whereas filter-map JIS range
+       checks evaluate strict JIS membership by default (pass --include-common
+       to filter-map to include the 161 common allowed characters).
 
   4. No Silent Normalization, Substitution, or Overwriting
      - No Unicode normalization (NFC/NFKC), no automatic full/half-width
@@ -215,8 +216,10 @@ Overview of GUI Tabs
 
   - Results ("処理結果")
       Displays exit code, per-file counts, line/column numbers, and change
-      reasons (capped at the first 500 examples by default; use a detail CSV
-      for complete records).
+      reasons, with a line filter (All / Changes & Issues / Warnings & Errors),
+      count summary, and a "Retry Failed" button to reload failed files back
+      into the Files tab (capped at the first 500 examples by default; use a
+      detail CSV for complete records).
 
   - Character Inspect ("文字検索")
       Enter 1 to 8 characters (including JIS composites, IVS, emoji+VS16, or
@@ -228,7 +231,7 @@ Overview of GUI Tabs
 
   - CLI Command ("CLI コマンド")
       Generates ready-to-run PowerShell or cmd.exe commands for Text, Files,
-      Folder, Map Filtering, or Map Validation, with Copy and Save (TXT / BAT /
+      Folder, Map Filtering, Map Validation, or Pre-check (scan), with Copy and Save (TXT / BAT /
       PS1). Special
       characters are individually Base64-escaped via PowerShell (--packed is retired), and commands over 7,800
       characters create a companion .args file with --args-file. Enable
@@ -299,7 +302,7 @@ Always specify a NEW (non-existing) path for --output, --log, --csv-log,
 
 4. Pre-check, Rerun Failed & Completion (scan / --rerun-failed / completion)
   Inspect degradation/replacement counts without writing output files (supports --text-base64 / --suggest-map-csv):
-    .\JisDegradation.Cli.exe scan --input-dir .\input --recursive --fail-on-changes --summary-json scan.json --suggest-map-csv suggest.csv
+    .\JisDegradation.Cli.exe scan --input-dir .\input --recursive --output-encoding cp932 --fail-on-changes --summary-json scan.json --suggest-map-csv suggest.csv
   Rerun only failed files from --summary-json:
     .\JisDegradation.Cli.exe convert --rerun-failed summary.json --output-dir .\out
   Generate shell completion scripts (powershell / bash / zsh):
@@ -319,7 +322,7 @@ Always specify a NEW (non-existing) path for --output, --log, --csv-log,
      --diagnostics-csv and accepts all or comma-separated error,self-ref,chain,
      cycle,cycle-entry,duplicate,outside-0213.)
 
-5. Filtering and Sorting Maps (filter-map)
+6. Filtering and Sorting Maps (filter-map)
 ------------------------------------------------------------------------------
   Creates a new UTF-8 (with BOM) CRLF CSV keeping only entries whose source
   (--source-range) and target (--target-range) both match the chosen ranges:
@@ -356,12 +359,12 @@ Always specify a NEW (non-existing) path for --output, --log, --csv-log,
       --target-range, can change conversion results and statistics compared
       to the original map.
 
-6. Inspecting a Character or Code Point (inspect-char)
+7. Inspecting a Character or Code Point (inspect-char)
 ------------------------------------------------------------------------------
   .\JisDegradation.Cli.exe inspect-char --codepoint "U+304B U+309A" --charset jis0213 --output-encoding cp932
   .\JisDegradation.Cli.exe inspect-char --char "髙" --map builtin --charset jis0208
 
-7. Exporting Character-Set Reference Tables (export-charset)
+8. Exporting Character-Set Reference Tables (export-charset)
 ------------------------------------------------------------------------------
   [Export one table (jis0208 / jis0213 / unicode / table name)]
     .\JisDegradation.Cli.exe export-charset --charset jis0213 --output jis0213.csv
@@ -369,7 +372,7 @@ Always specify a NEW (non-existing) path for --output, --log, --csv-log,
   [Export all 16 tables and manifest.json to a new directory]
     .\JisDegradation.Cli.exe export-charset --charset all --output tables
 
-8. Logs, Detail CSV, and Japanese PDF Reports
+9. Logs, Detail CSV, JSON Summary, and Japanese PDF Reports
 ------------------------------------------------------------------------------
   .\JisDegradation.Cli.exe convert --input input.txt --input-encoding utf8 --output out.txt --charset jis0208 --output-encoding utf8-bom --map map.csv --log job.log --csv-log job.csv --details --pdf job.pdf
 
@@ -380,6 +383,7 @@ Always specify a NEW (non-existing) path for --output, --log, --csv-log,
                     Regular 1.05 (no font install needed; adds ~4.5 MiB)
     --pdf-limit N   Max detail rows in PDF (0-100000, default 500; use detail
                     CSV for complete records)
+    --summary-json JSON  Write machine-readable summary JSON (version: 1)
     --excel-safe    Prefix formula-leading chars with ' in CSV (alters values)
     --anonymous     Replace file paths with sequence numbers (text/codepoints
                     still remain)
@@ -447,6 +451,7 @@ Check the exit code via $LASTEXITCODE in PowerShell or %ERRORLEVEL% in cmd.exe.
   ------  --------------------------------------------------------------------
     0     Success, validation warnings only (without --strict), or skipped
     1     Completed with replacements or removals (0 with --warnings-as-success),
+          changes/replacements detected under scan --fail-on-changes,
           or validation warnings under validate-map --strict
     2     Invalid arguments or settings
     3     Map error (including 0 remaining entries in filter-map)
@@ -454,7 +459,7 @@ Check the exit code via $LASTEXITCODE in PowerShell or %ERRORLEVEL% in cmd.exe.
     5     Aborted on unmappable character (--on-unmappable abort)
     6     Output / write error (collision, permission denied, replace failure)
     7     One or more file failures during multi-file execution
-    8     PDF generation failure (already committed output files are kept)
+    8     Report output failure (PDF / JSON summary / suggested map CSV; committed outputs are kept)
     9     Cancelled
    99     Unexpected error
 

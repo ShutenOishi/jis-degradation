@@ -164,10 +164,31 @@ public sealed class P1P5AndPendingTests : IDisposable
         byte[] b2 = File.ReadAllBytes(csv2);
         Assert.Equal(b1, b2);
 
-        string content = Encoding.UTF8.GetString(b1);
-        Assert.StartsWith("source,target\r\n", content);
+        Assert.True(b1.Length >= 3 && b1[0] == 0xEF && b1[1] == 0xBB && b1[2] == 0xBF, "Expected UTF-8 BOM");
+        string content = Encoding.UTF8.GetString(b1, 3, b1.Length - 3);
+        Assert.StartsWith("縮退元,縮退先\r\n", content);
         Assert.Contains("😀,\r\n", content);
         Assert.Contains("🍺,\r\n", content);
+
+        // Fill targets and pass directly to validate-map and merge-map --override
+        string filledCsv = PathOf("suggest-filled.csv");
+        File.WriteAllText(filledCsv, content.Replace("😀,\r\n", "😀,？\r\n").Replace("🍺,\r\n", "🍺,酒\r\n"), new UTF8Encoding(true));
+        Assert.Equal(0, RunCli("validate-map", "--no-profile", "--map", filledCsv, "--strict").Code);
+        string mergedCsv = PathOf("merged-from-suggest.csv");
+        Assert.Equal(0, RunCli("merge-map", "--no-profile", "--override", filledCsv, "--output", mergedCsv).Code);
+
+        // --excel-safe prefixes formula-leading chars
+        string formulaInput = PathOf("formula.txt");
+        File.WriteAllText(formulaInput, "=😀", new UTF8Encoding(false));
+        string safeCsv = PathOf("suggest-safe.csv");
+        Assert.Equal(1, RunCli("scan", "--no-profile", "--input", formulaInput, "--suggest-map-csv", safeCsv, "--excel-safe").Code);
+        string safeText = File.ReadAllText(safeCsv, new UTF8Encoding(true));
+        Assert.Contains("😀,\r\n", safeText);
+
+        // P0-1: scan --output-encoding cp932 detects CP932-unmappable characters even in jis0213
+        string cp932Check = PathOf("cp932check.txt");
+        File.WriteAllText(cp932Check, "𠂉", new UTF8Encoding(false));
+        Assert.Equal(1, RunCli("scan", "--no-profile", "--input", cp932Check, "--charset", "jis0213", "--output-encoding", "cp932", "--fail-on-changes").Code);
 
         // Refuses overwrite
         Assert.Equal(8, RunCli("scan", "--no-profile", "--input", f1, "--suggest-map-csv", csv1).Code);

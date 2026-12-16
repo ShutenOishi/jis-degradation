@@ -25,7 +25,9 @@ public static class ResultsLineFilter
         string trimmed = line.TrimStart();
         if (trimmed.Contains("エラー") || trimmed.Contains("失敗") || trimmed.Contains("警告") ||
             trimmed.Contains("縮退不能") || trimmed.Contains("中断") || trimmed.Contains("循環") ||
-            trimmed.Contains("不正") || trimmed.Contains("競合"))
+            trimmed.Contains("不正") || trimmed.Contains("競合") ||
+            trimmed.Contains(" Failed ") || trimmed.StartsWith("Failed ", StringComparison.Ordinal) ||
+            trimmed.Contains(" Replaced ") || trimmed.Contains(" Removed ") || trimmed.Contains(" Aborted "))
             return true;
         if (trimmed.Length >= 2 && char.IsDigit(trimmed[0]) && trimmed[1] == ' ' && trimmed[0] != '0')
             return true;

@@ -33,7 +33,7 @@ $LASTEXITCODE
 - [マップ作成](docs/MAPPING_FORMAT.md) ・ [MJ 縮退マップ再生成](tools/generate-mj-map/README.md) ・ [MJ 検証レポート](data/mappings/mj-1.2.0/validation-report.md) ・ [マップ絞り込み設計](docs/MAP_FILTER_DESIGN.md) ・ [入出力範囲指定設計](docs/MAP_FILTER_RANGE_DESIGN.md) ・ [複数スカラー・ソート設計](docs/MAP_MULTI_SCALAR_DESIGN.md) ・ [縮退規則](docs/DEGRADATION_ALGORITHM.md) ・ [文字集合](docs/CHARACTER_SETS.md) ・ [符号化](docs/ENCODING.md) ・ [出典](docs/DATA_PROVENANCE.md)
 - [要件](docs/REQUIREMENTS.md) ・ [設計](docs/ARCHITECTURE.md) ・ [ビルド](docs/BUILD.md) ・ [検証](docs/TESTING.md) ・ [測定](docs/BENCHMARKS.md) ・ [配布](docs/RELEASE.md) ・ [安全性](docs/SECURITY.md)
 
-[自作部分・生成ツールは MIT](LICENSE)。MJ 縮退マップ CSV および検証レポートは [CC BY-SA 2.1 JP](licenses/CC-BY-SA-2.1-JP.txt)。[第三者資料の条件](THIRD-PARTY-NOTICES.md) を保持する。パッケージから読む場合は [同じ版のオンライン文書](https://github.com/ShutenOishi/jis-degradation/tree/v0.6.0/docs) を参照。
+[コード本体・自作サンプル・生成ツールは MIT](LICENSE)。内蔵および同梱の MJ 縮退マップデータ（`builtin.csv.deflate`・CSV・検証レポート）は別著作物として [CC BY-SA 2.1 JP](licenses/CC-BY-SA-2.1-JP.txt)（再配布時は通知保持、データ改変時のみ継承義務）。[第三者資料の条件](THIRD-PARTY-NOTICES.md) を保持する。パッケージから読む場合は [同じ版のオンライン文書](https://github.com/ShutenOishi/jis-degradation/tree/v0.6.0/docs) を参照。
 
 ## CI 連携・補完・追加マップ雛形
 

@@ -205,9 +205,12 @@ Esc または「キャンセル」で中断できます（完了済みのファ�
       用途別のマップ CSV を新規作成できます。
 
   - 「処理結果」
-      終了コード、対象別件数、行・列、変更理由を表示します。画面表示の変換
-      例は既定で先頭 500 件までです。全件を残す場合は「変換設定」で詳細 CSV
-      を指定してください。
+      終了コード、対象別件数、行・列、変更理由を表示します。表示フィルタ
+      （すべて表示／変更・注意のみ／警告・エラーのみ）と件数サマリー、
+      および複数ファイル／フォルダー実行で失敗したファイルだけを「複数
+      ファイル」タブへ再読込する「失敗分を再試行」ボタンを備えています。
+      画面表示の変換例は既定で先頭 500 件までです。全件を残す場合は
+      「変換設定」で詳細 CSV を指定してください。
 
   - 「文字検索」
       1〜8 文字（JIS 複合文字・IVS・絵文字+VS16・複数スカラー縮退元等を
@@ -218,7 +221,7 @@ Esc または「キャンセル」で中断できます（完了済みのファ�
 
   - 「CLI コマンド」
       現在の設定（対象: テキスト / ファイル / フォルダー / マップ絞り込み /
-      マップ検証）から PowerShell または cmd.exe 用の実行コマンドを生成
+      マップ検証 / 事前チェック (scan)）から PowerShell または cmd.exe 用の実行コマンドを生成
       します。
       コピーや TXT / BAT / PS1 保存が可能です。「プロファイル指定で短い
       コマンドを生成 (--profile)」を有効にすると、プロファイルと異なる
@@ -292,7 +295,7 @@ JisDegradation.exe でもまったく同じ引数・挙動で使えます。
 
 4. 事前チェック・再試行・補完（scan / --rerun-failed / completion）
   出力ファイルを書かずに縮退・代替対象件数だけを検査できます（--text-base64 / --suggest-map-csv 対応）。
-    .\JisDegradation.Cli.exe scan --input-dir .\input --recursive --fail-on-changes --summary-json scan.json --suggest-map-csv suggest.csv
+    .\JisDegradation.Cli.exe scan --input-dir .\input --recursive --output-encoding cp932 --fail-on-changes --summary-json scan.json --suggest-map-csv suggest.csv
   --summary-json の失敗ファイルのみを再実行する場合:
     .\JisDegradation.Cli.exe convert --rerun-failed summary.json --output-dir .\out
   シェル補完スクリプト（powershell / bash / zsh）の生成:
@@ -313,7 +316,7 @@ JisDegradation.exe でもまったく同じ引数・挙動で使えます。
        --diagnostics-csv と併用し、all または error,self-ref,chain,cycle,
        cycle-entry,duplicate,outside-0213 をカンマ区切りで指定できます）
 
-5. マップの絞り込み・並べ替え（filter-map）
+6. マップの絞り込み・並べ替え（filter-map）
 ------------------------------------------------------------------------------
   元のマップ CSV から、縮退元（--source-range）と縮退先（--target-range）
   の両方の条件を満たす行だけを残した UTF-8 BOM 付き CRLF CSV を新規作成
@@ -347,12 +350,12 @@ JisDegradation.exe でもまったく同じ引数・挙動で使えます。
     - 注意: CP932 向けに絞り込んだマップを UTF-8 入力へ流用したり、縮退先を
       狭めたりすると、元マップとは変換結果・統計が変わり得ます。
 
-6. 1 文字・コードポイントの照会（inspect-char）
+7. 1 文字・コードポイントの照会（inspect-char）
 ------------------------------------------------------------------------------
   .\JisDegradation.Cli.exe inspect-char --codepoint "U+304B U+309A" --charset jis0213 --output-encoding cp932
   .\JisDegradation.Cli.exe inspect-char --char "髙" --map builtin --charset jis0208
 
-7. 文字集合一覧の書き出し（export-charset）
+8. 文字集合一覧の書き出し（export-charset）
 ------------------------------------------------------------------------------
   [特定の一覧（jis0208 / jis0213 / unicode / 一覧名）を CSV 出力]
     .\JisDegradation.Cli.exe export-charset --charset jis0213 --output jis0213.csv
@@ -360,7 +363,7 @@ JisDegradation.exe でもまったく同じ引数・挙動で使えます。
   [全 16 一覧と manifest.json を新規フォルダーへ一括出力]
     .\JisDegradation.Cli.exe export-charset --charset all --output tables
 
-8. ログ・詳細 CSV・日本語 PDF レポート出力
+9. ログ・詳細 CSV・JSON サマリー・日本語 PDF レポート出力
 ------------------------------------------------------------------------------
   .\JisDegradation.Cli.exe convert --input input.txt --input-encoding utf8 --output out.txt --charset jis0208 --output-encoding utf8-bom --map map.csv --log job.log --csv-log job.csv --details --pdf job.pdf
 
@@ -370,6 +373,7 @@ JisDegradation.exe でもまったく同じ引数・挙動で使えます。
     --pdf PDF       A4 縦の日本語 PDF レポート。BIZ UDGothic Regular 1.05 を
                     埋め込むためフォント導入不要（約 4.5 MiB 加算されます）
     --pdf-limit N   PDF 明細の上限件数（0〜100000、既定 500。全件は詳細 CSV）
+    --summary-json JSON  機械可読サマリー JSON（version: 1）を出力
     --excel-safe    Excel で数式誤解釈を防ぐため式開始文字等の前に ' を付与
     --anonymous     入出力パスを連番に置換（文字・コードポイントは残ります）
     --quiet         通常診断を抑制
@@ -433,14 +437,14 @@ CLI の終了コードは PowerShell で $LASTEXITCODE、cmd.exe で %ERRORLEVEL
   ------  --------------------------------------------------------------------
     0     成功、検証警告のみ（validate-map --strict 未指定時）、またはスキップ
     1     代替または削除を含んで完了（--warnings-as-success 指定時は 0）、
-          または validate-map --strict で検証警告あり
+          scan --fail-on-changes で変更・代替検出、または validate-map --strict で検証警告あり
     2     引数・設定のエラー
     3     マップのエラー（filter-map で絞り込み後 0 件になった場合を含む）
     4     入力・復号のエラー（不正 UTF-8、不正 CP932、BOM 不一致など）
     5     縮退不能により中断（--on-unmappable abort 指定時）
     6     出力・保存のエラー（既存ファイル衝突、書込不可、置換失敗など）
     7     複数ファイルの実行中に個別失敗が発生
-    8     PDF レポートの作成失敗（確定済みの変換データは保持されます）
+    8     PDF・JSON サマリー・提案マップ CSV 等のレポート出力失敗（確定済みの変換データは保持されます）
     9     キャンセル
    99     予期しないエラー
 

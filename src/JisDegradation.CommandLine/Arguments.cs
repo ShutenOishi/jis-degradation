@@ -22,7 +22,7 @@ internal sealed class Arguments
     const string TextConversion = ProfileOpts + " " + Map + " " + Target + " output on-unmappable replacement log csv-log pdf pdf-limit summary-json details no-details anonymous no-anonymous excel-safe no-excel-safe dry-run warnings-as-success no-warnings-as-success";
     const string Conversion = TextConversion + " collision backup no-backup stream no-stream";
     const string FileOptions = " input input-dir input-encoding rerun-failed output-dir overwrite no-overwrite recursive pattern exclude flatten list continue-on-error no-continue-on-error jobs";
-    const string ScanOptions = ProfileOpts + " " + Map + " charset on-unmappable replacement input input-dir input-encoding rerun-failed recursive pattern exclude continue-on-error no-continue-on-error jobs list text text-base64 log csv-log pdf pdf-limit summary-json suggest-map-csv details no-details anonymous no-anonymous excel-safe no-excel-safe warnings-as-success no-warnings-as-success fail-on-changes no-fail-on-changes";
+    const string ScanOptions = ProfileOpts + " " + Map + " " + Target + " on-unmappable replacement input input-dir input-encoding rerun-failed recursive pattern exclude continue-on-error no-continue-on-error jobs list text text-base64 log csv-log pdf pdf-limit summary-json suggest-map-csv details no-details anonymous no-anonymous excel-safe no-excel-safe warnings-as-success no-warnings-as-success fail-on-changes no-fail-on-changes";
 
     readonly Dictionary<string, List<string>> data = new Dictionary<string, List<string>>();
     public string Command { get; }

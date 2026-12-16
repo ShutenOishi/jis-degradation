@@ -190,6 +190,8 @@ namespace JisDegradation.App
             else if (isolateFromDefaultProfile) a.Add("--no-profile");
             if (baseProfile == null || set.Text != baseProfile.Charset)
                 a.AddRange(new[] { "--charset", set.Text });
+            if (baseProfile == null || output.Text != baseProfile.OutputEncoding)
+                a.AddRange(new[] { "--output-encoding", output.Text });
             AddMap(a, baseProfile);
             string act = new[] { "replace", "abort", "remove" }[action.SelectedIndex];
             if (baseProfile == null || act != baseProfile.UnmappableAction)
@@ -208,8 +210,16 @@ namespace JisDegradation.App
             AddFlag(a, detailed.Checked, baseProfile?.Detailed, "--details", "--no-details");
             AddFlag(a, anonymous.Checked, baseProfile?.Anonymous, "--anonymous", "--no-anonymous");
             AddFlag(a, excel.Checked, baseProfile?.ExcelSafe, "--excel-safe", "--no-excel-safe");
-            if (diagnostics.SelectedIndex == 0) a.Add("--verbose");
-            else if (diagnostics.SelectedIndex == 2) a.Add("--quiet");
+            string diagLvl = new[] { "verbose", "summary", "quiet" }[diagnostics.SelectedIndex];
+            if (baseProfile == null)
+            {
+                if (diagLvl == "verbose") a.Add("--verbose");
+                else if (diagLvl == "quiet") a.Add("--quiet");
+            }
+            else if (diagLvl != baseProfile.DiagnosticsLevel)
+            {
+                a.Add("--" + diagLvl);
+            }
             AddFlag(a, warningsOk.Checked, baseProfile?.WarningsAsSuccess, "--warnings-as-success", "--no-warnings-as-success");
             return a.ToArray();
         }
@@ -942,7 +952,7 @@ namespace JisDegradation.App
                 LoadProfileFromPath(first);
                 return;
             }
-            if (File.Exists(first) && first.EndsWith(".csv", StringComparison.OrdinalIgnoreCase))
+            if (tabs.SelectedTab?.Name == "MapTab" && File.Exists(first) && first.EndsWith(".csv", StringComparison.OrdinalIgnoreCase))
             {
                 external.Checked = true;
                 mapFile.Text = first;

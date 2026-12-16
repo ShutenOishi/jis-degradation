@@ -12,6 +12,9 @@ Creative Commons Attribution-ShareAlike 2.1 Japan (CC BY-SA 2.1 JP)
 - data/mappings/mj-1.2.0/validation-report.md
 - data/mappings/mj-1.2.0/conflicts.csv
 - data/mappings/mj-1.2.0/excluded.csv
+- data/mappings/mj-1.2.0/mj-degradation-1.2.0-raw.csv
+- data/mappings/mj-1.2.0/mj-degradation-1.2.0-metadata.csv
+- data/mappings/mj-1.2.0/duplicates-report.md
 
 ライセンス本文（日本語・法的コード）:
   https://creativecommons.org/licenses/by-sa/2.1/jp/legalcode

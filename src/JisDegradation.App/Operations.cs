@@ -125,8 +125,6 @@ namespace JisDegradation.App
                 a.AddRange(new[] { "--charset", set.Text });
             if (baseProfile == null || output.Text != baseProfile.OutputEncoding)
                 a.AddRange(new[] { "--output-encoding", output.Text });
-            if (baseProfile == null || output.Text != baseProfile.OutputEncoding)
-                a.AddRange(new[] { "--output-encoding", output.Text });
             AddMap(a, baseProfile);
             string act = new[] { "replace", "abort", "remove" }[action.SelectedIndex];
             if (baseProfile == null || act != baseProfile.UnmappableAction)
@@ -192,6 +190,8 @@ namespace JisDegradation.App
             else if (isolateFromDefaultProfile) a.Add("--no-profile");
             if (baseProfile == null || set.Text != baseProfile.Charset)
                 a.AddRange(new[] { "--charset", set.Text });
+            if (baseProfile == null || output.Text != baseProfile.OutputEncoding)
+                a.AddRange(new[] { "--output-encoding", output.Text });
             AddMap(a, baseProfile);
             string act = new[] { "replace", "abort", "remove" }[action.SelectedIndex];
             if (baseProfile == null || act != baseProfile.UnmappableAction)

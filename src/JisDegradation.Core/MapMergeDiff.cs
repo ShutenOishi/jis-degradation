@@ -187,15 +187,7 @@ public sealed class DegradationMapDiffResult
         writer.Flush();
     }
 
-    private static string CsvCell(string value, bool excelSafe)
-    {
-        string text = value ?? "";
-        if (excelSafe && text.Length > 0 && (text[0] == '=' || text[0] == '+' || text[0] == '-' || text[0] == '@' || text[0] == '\t' || text[0] == '\r'))
-            text = "'" + text;
-        bool quote = text.IndexOfAny(new[] { ',', '"', '\r', '\n' }) >= 0;
-        if (!quote) return text;
-        return "\"" + text.Replace("\"", "\"\"") + "\"";
-    }
+    private static string CsvCell(string value, bool excelSafe) => CsvFormatting.FormatCell(value, excelSafe);
 }
 
 /// <summary>上書きマップの入力データ。</summary>
@@ -329,11 +321,11 @@ public sealed partial class DegradationMap
         if (options.SortOrder == MapSortOrder.Conversion)
             rows.Sort((a, b) => CompareConversionOrder(a.Key, b.Key));
 
-        byte[] outputBytes;
+        byte[] candidateBytes;
         using (var ms = new MemoryStream())
         {
             WriteCsvRows(ms, rows, options.IncludeHeader);
-            outputBytes = ms.ToArray();
+            candidateBytes = ms.ToArray();
         }
         cancel.ThrowIfCancellationRequested();
 
@@ -343,13 +335,38 @@ public sealed partial class DegradationMap
             ResolveChains = options.ResolveChains,
             SuppressExcludedSelfReferenceDiagnostics = options.SuppressExcludedSelfReferenceDiagnostics
         };
-        var revalidated = Validate(outputBytes, options.IncludeHeader, finalOptions);
+        var revalidated = Validate(candidateBytes, options.IncludeHeader, finalOptions);
         foreach (string w in revalidated.Warnings)
             if (!result.Warnings.Contains(w)) result.Warnings.Add(w);
         if (revalidated.Map == null)
         {
             result.Errors.AddRange(revalidated.Errors);
             return result;
+        }
+
+        var finalRows = new List<KeyValuePair<string, string>>(revalidated.Map.OrderedEntries);
+        if (options.SortOrder == MapSortOrder.Conversion)
+            finalRows.Sort((a, b) => CompareConversionOrder(a.Key, b.Key));
+
+        byte[] outputBytes;
+        using (var ms = new MemoryStream())
+        {
+            WriteCsvRows(ms, finalRows, options.IncludeHeader);
+            outputBytes = ms.ToArray();
+        }
+        cancel.ThrowIfCancellationRequested();
+
+        if (!candidateBytes.SequenceEqual(outputBytes))
+        {
+            var finalValidation = Validate(outputBytes, options.IncludeHeader, finalOptions);
+            foreach (string w in finalValidation.Warnings)
+                if (!result.Warnings.Contains(w)) result.Warnings.Add(w);
+            if (finalValidation.Map == null)
+            {
+                result.Errors.AddRange(finalValidation.Errors);
+                return result;
+            }
+            revalidated = finalValidation;
         }
 
         result.OutputBytes = outputBytes;

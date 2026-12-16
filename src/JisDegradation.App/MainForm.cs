@@ -195,6 +195,8 @@ namespace JisDegradation.App
             foreach (var flag in new[] { external, header, excludeSelfRef, hideExcludedSelfRef, resolveChains }) flag.CheckedChanged += InvalidateResult;
             jobs.ValueChanged += (s, e) => UpdateCommand();
             limit.ValueChanged += (s, e) => UpdateCommand();
+            diagnostics.SelectedIndex = 1;
+            mapFilterSource.SelectedItem = "unicode";
             FormClosing += (s, e) =>
             {
                 if (cancel != null)

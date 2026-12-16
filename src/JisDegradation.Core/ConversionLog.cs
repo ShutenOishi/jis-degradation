@@ -113,7 +113,7 @@ public sealed class ConversionLog : IDisposable
         sb.Append('"');
         if(!string.IsNullOrEmpty(s))
         {
-            if(safe && ("=+-@\r\n\t＝＋－＠".IndexOf(s[0])>=0 || char.IsWhiteSpace(s[0])))sb.Append('\'');
+            if(safe && CsvFormatting.NeedsExcelPrefix(s[0]))sb.Append('\'');
             int quote=s.IndexOf('"');
             if(quote<0)sb.Append(s);
             else

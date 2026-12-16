@@ -156,6 +156,14 @@ def test(exe, work):
     cp = b"".join(n.to_bytes(1 if n < 256 else 2, "big") for n, _, _ in
                   struct.iter_unpack("<HHB", (ROOT / "data/charsets/cp932.bin").read_bytes()))
     run("convert", "--charset", "unicode", "--input-encoding", "cp932", data=cp)
+    # Smoke test matching docs/ci/jis-degradation-scan.yml workflow command
+    scan_src = work / "scan-src"
+    scan_src.mkdir()
+    (scan_src / "check.txt").write_text("𠂉", encoding="utf-8")
+    run("scan", "--input-dir", "scan-src", "--recursive", "--pattern", "*.txt", "--pattern", "*.csv",
+        "--charset", "jis0213", "--output-encoding", "cp932", "--fail-on-changes",
+        "--summary-json", "scan-summary.json", "--suggest-map-csv", "scan-suggest-map.csv", code=1)
+    assert (work / "scan-suggest-map.csv").read_bytes().startswith(b"\xef\xbb\xbf" + "縮退元,縮退先\r\n".encode("utf-8"))
     return observed
 
 

@@ -64,7 +64,7 @@ internal sealed class Conversion : IProgress<long>
         suggestTokens=a.Has("suggest-map-csv")?new HashSet<string>(StringComparer.Ordinal):null;
         report=new Report{DetailLimit=limit,Version=Runner.Version,Runtime=Runner.Runtime,CharsetVersion=CharacterData.Version,
             Map=map.Version,MapHash=map.Sha256,Conditions=(isTextInput?"Text":encoding.ToString())+" → "+
-                (isScan?"Scan":options.OutputEncoding.ToString())+" / "+options.TargetCharacterSet+" / "+options.UnmappableAction+
+                (isScan?"Scan ("+options.OutputEncoding+")":options.OutputEncoding.ToString())+" / "+options.TargetCharacterSet+" / "+options.UnmappableAction+
                 (options.UnmappableAction==UnmappableCharacterAction.Replace?" "+CharacterSetValidator.Points(options.ReplacementCharacter):"")+
                 (isScan?" / Scan":dry?" / Dry Run":"")};
         string mapPath=a.MapPath();
@@ -444,28 +444,18 @@ internal sealed class Conversion : IProgress<long>
     private void WriteSuggestMapCsv()
     {
         using var csvFile=new AtomicFile(a.Get("suggest-map-csv"));
-        using(var writer=new StreamWriter(csvFile.Stream,new System.Text.UTF8Encoding(false),4096,leaveOpen:true))
+        using(var writer=new StreamWriter(csvFile.Stream,new System.Text.UTF8Encoding(true),4096,leaveOpen:true))
         {
-            writer.Write("source,target\r\n");
+            writer.Write("縮退元,縮退先\r\n");
             bool excelSafe=a.IsExcelSafe;
             foreach(string token in suggestTokens.OrderBy(x=>x,StringComparer.Ordinal))
             {
-                writer.Write(CsvCell(token,excelSafe));
+                writer.Write(CsvFormatting.FormatCell(token,excelSafe));
                 writer.Write(",\r\n");
             }
             writer.Flush();
         }
         csvFile.Commit(cancel);
-    }
-
-    private static string CsvCell(string value,bool excelSafe)
-    {
-        string s=value??"";
-        if(excelSafe && s.Length>0 && (s[0]=='='||s[0]=='+'||s[0]=='-'||s[0]=='@'||s[0]=='\t'||s[0]=='\r'))
-            s="'"+s;
-        if(s.IndexOfAny(new[]{',','"','\r','\n'})>=0)
-            return "\""+s.Replace("\"","\"\"")+"\"";
-        return s;
     }
 
     static Stream Open(string path)

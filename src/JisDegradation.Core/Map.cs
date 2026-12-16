@@ -281,13 +281,7 @@ public sealed class DegradationMapValidationResult
         _ => kind.ToString()
     };
 
-    private static string FormatCsvCell(string value, bool excelSafe)
-    {
-        string s = value ?? "";
-        if (excelSafe && s.Length > 0 && ("=+-@\r\n\t＝＋－＠".IndexOf(s[0]) >= 0 || char.IsWhiteSpace(s[0])))
-            s = "'" + s;
-        return DegradationMap.EscapeCsvField(s);
-    }
+    private static string FormatCsvCell(string value, bool excelSafe) => CsvFormatting.FormatCell(value, excelSafe);
 }
 
 /// <summary>共有可能な不変マップ。</summary>
@@ -405,11 +399,13 @@ public sealed partial class DegradationMap
             foreach (var pair in ordered)
             {
                 if (CharacterSetValidator.CountScalars(pair.Key) < 2) continue;
-                int firstLen = char.IsHighSurrogate(pair.Key[0]) ? 2 : 1;
+                int first = char.ConvertToUtf32(pair.Key, 0);
+                int firstLen = first > 0xFFFF ? 2 : 1;
                 int second = char.ConvertToUtf32(pair.Key, firstLen);
                 int secondLen = second > 0xFFFF ? 2 : 1;
-                if (firstLen + secondLen != pair.Key.Length ||
-                    !((second >= 0xFE00 && second <= 0xFE0F) || (second >= 0xE0100 && second <= 0xE01EF)))
+                bool firstIsVs = (first >= 0xFE00 && first <= 0xFE0F) || (first >= 0xE0100 && first <= 0xE01EF);
+                bool secondIsVs = (second >= 0xFE00 && second <= 0xFE0F) || (second >= 0xE0100 && second <= 0xE01EF);
+                if (firstIsVs || firstLen + secondLen != pair.Key.Length || !secondIsVs)
                 {
                     multiOnlyVs = false;
                     break;

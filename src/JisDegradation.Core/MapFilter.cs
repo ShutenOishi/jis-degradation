@@ -182,13 +182,7 @@ public sealed class DegradationMapFilterResult
         _ => "source"
     };
 
-    private static string FormatReportCell(string value, bool excelSafe)
-    {
-        string s = value ?? "";
-        if (excelSafe && s.Length > 0 && ("=+-@\r\n\t＝＋－＠".IndexOf(s[0]) >= 0 || char.IsWhiteSpace(s[0])))
-            s = "'" + s;
-        return DegradationMap.EscapeCsvField(s);
-    }
+    private static string FormatReportCell(string value, bool excelSafe) => CsvFormatting.FormatCell(value, excelSafe);
 }
 
 public sealed partial class DegradationMap

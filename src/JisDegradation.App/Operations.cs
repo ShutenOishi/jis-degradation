@@ -952,7 +952,7 @@ namespace JisDegradation.App
                 LoadProfileFromPath(first);
                 return;
             }
-            if (tabs.SelectedTab == mapTab && File.Exists(first) && first.EndsWith(".csv", StringComparison.OrdinalIgnoreCase))
+            if (tabs.SelectedTab?.Name == "MapTab" && File.Exists(first) && first.EndsWith(".csv", StringComparison.OrdinalIgnoreCase))
             {
                 external.Checked = true;
                 mapFile.Text = first;

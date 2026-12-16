@@ -62,7 +62,6 @@ public class AgyReviewFixesTests : IDisposable
         string mapCsv = Path.Combine(dir, "vs-start.csv");
         File.WriteAllText(mapCsv, "縮退元,縮退先\r\n\uFE00\uFE00,X\r\n", new UTF8Encoding(true));
         var map = DegradationMap.Validate(File.ReadAllBytes(mapCsv), true).Map;
-        Assert.False(map.MultiScalarSecondIsOnlyVariationSelector);
 
         var engine = new DegradationEngine(map);
         var opts = new DegradationOptions

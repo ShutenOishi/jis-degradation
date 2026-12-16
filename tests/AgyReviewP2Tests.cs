@@ -78,6 +78,90 @@ public class AgyReviewP2Tests : IDisposable
     }
 
     [Fact]
+    public void RerunFailed_FromOverwriteSummary_PreservesSubdirStructureWithoutCollision()
+    {
+        string inDir = Path.Combine(dir, "ow-in");
+        string subA = Path.Combine(inDir, "a");
+        string subB = Path.Combine(inDir, "b", "nested");
+        string outDir = Path.Combine(dir, "ow-out");
+        string owJson = Path.Combine(dir, "ow-summary.json");
+        Directory.CreateDirectory(subA);
+        Directory.CreateDirectory(subB);
+
+        File.WriteAllText(Path.Combine(subA, "dup.txt"), "髙😀", new UTF8Encoding(false));
+        File.WriteAllText(Path.Combine(subB, "dup.txt"), "𠮷😀", new UTF8Encoding(false));
+
+        using (var cOut = new MemoryStream())
+        using (var cErr = new StringWriter())
+        {
+            int convCode = Runner.Run(
+                new[] { "convert", "--no-profile", "--input-dir", inDir, "--recursive", "--overwrite", "--no-backup", "--continue-on-error", "--on-unmappable", "abort", "--summary-json", owJson },
+                Stream.Null, cOut, cErr);
+            Assert.Equal(7, convCode);
+        }
+
+        using (var rOut = new MemoryStream())
+        using (var rErr = new StringWriter())
+        {
+            int rerunCode = Runner.Run(
+                new[] { "convert", "--no-profile", "--rerun-failed", owJson, "--output-dir", outDir, "--on-unmappable", "replace" },
+                Stream.Null, rOut, rErr);
+            Assert.Equal(1, rerunCode);
+        }
+        Assert.True(File.Exists(Path.Combine(outDir, "a", "dup.txt")));
+        Assert.True(File.Exists(Path.Combine(outDir, "b", "nested", "dup.txt")));
+        Assert.Equal("高〓", File.ReadAllText(Path.Combine(outDir, "a", "dup.txt"), new UTF8Encoding(false)));
+        Assert.Equal("吉〓", File.ReadAllText(Path.Combine(outDir, "b", "nested", "dup.txt"), new UTF8Encoding(false)));
+    }
+
+    [Theory]
+    [InlineData("../outside.txt")]
+    [InlineData(@"..\..\outside.txt")]
+    [InlineData("./sub/file.txt")]
+    [InlineData("sub//file.txt")]
+    [InlineData("C:file.txt")]
+    [InlineData("")]
+    public void BatchPlanner_RejectsUnsafeExplicitRelativePaths(string badRelPath)
+    {
+        string inFile = Path.Combine(dir, "input.txt");
+        File.WriteAllText(inFile, "abc", new UTF8Encoding(false));
+        string outDir = Path.Combine(dir, "safe-out");
+
+        var opts = new BatchConversionOptions
+        {
+            Inputs = new[] { inFile },
+            OutputDirectory = outDir,
+            ExplicitRelativePaths = new[] { badRelPath }
+        };
+        Assert.Throws<ArgumentException>(() => BatchPlanner.Plan(opts));
+    }
+
+    [Fact]
+    public void RerunFailed_RejectsTraversalSegmentsInSummaryJson()
+    {
+        string sub = Path.Combine(dir, "sub");
+        Directory.CreateDirectory(sub);
+        string realFile = Path.Combine(sub, "f.txt");
+        File.WriteAllText(realFile, "😀", new UTF8Encoding(false));
+        string traversalPath = Path.Combine(sub, "..", "sub", "f.txt");
+        string craftedJson = Path.Combine(dir, "crafted.json");
+        string outDir = Path.Combine(dir, "crafted-out");
+
+        string escaped = traversalPath.Replace("\\", "\\\\");
+        File.WriteAllText(craftedJson,
+            "{\"version\":1,\"files\":[{\"path\":\"" + escaped + "\",\"destination\":\"" + escaped + "\",\"result\":\"Failed 5\",\"success\":false}]}",
+            new UTF8Encoding(false));
+
+        using var rOut = new MemoryStream();
+        using var rErr = new StringWriter();
+        int code = Runner.Run(
+            new[] { "convert", "--no-profile", "--rerun-failed", craftedJson, "--output-dir", outDir },
+            Stream.Null, rOut, rErr);
+        Assert.Equal(2, code);
+        Assert.False(File.Exists(Path.Combine(outDir, "f.txt")));
+    }
+
+    [Fact]
     public void PdfReport_CompressesEmbeddedFontWithFlateDecode()
     {
         using var ms = new MemoryStream();
@@ -89,7 +173,7 @@ public class AgyReviewP2Tests : IDisposable
     }
 
     [Fact]
-    public void SharedJsonParser_RoundTripsProfileAndUiState()
+    public void SharedJsonParser_RoundTripsProfileAndUiState_AndRejectsNonRfc8259Whitespace()
     {
         var profile = new ConversionProfile { Map = @"C:\tmp\a""b\map.csv", Replacement = "？", Jobs = 4 };
         string profileJson = profile.ToJson();
@@ -104,5 +188,27 @@ public class AgyReviewP2Tests : IDisposable
         Assert.Equal(14, parsedUi.FontSize);
         Assert.Single(parsedUi.RecentMaps);
         Assert.Equal(@"C:\tmp\a""b\map.csv", parsedUi.RecentMaps[0]);
+
+        Assert.Throws<ArgumentException>(() => ConversionProfile.Parse("{\u00A0\"version\": 2}"));
+        Assert.Throws<ArgumentException>(() => ConversionProfile.Parse("{\u3000\"version\": 2}"));
+    }
+
+    [Fact]
+    public void Scan_WritesSummaryJsonLast_RecordingExitCode8WhenSuggestMapCsvFails()
+    {
+        string inFile = Path.Combine(dir, "in-s.txt");
+        string suggestCsv = Path.Combine(dir, "existing-suggest.csv");
+        string summaryJson = Path.Combine(dir, "scan-exit8.json");
+        File.WriteAllText(inFile, "😀", new UTF8Encoding(false));
+        File.WriteAllText(suggestCsv, "existing", new UTF8Encoding(false));
+
+        using var sOut = new MemoryStream();
+        using var sErr = new StringWriter();
+        int code = Runner.Run(
+            new[] { "scan", "--no-profile", "--input", inFile, "--suggest-map-csv", suggestCsv, "--summary-json", summaryJson },
+            Stream.Null, sOut, sErr);
+        Assert.Equal(8, code);
+        string json = File.ReadAllText(summaryJson, new UTF8Encoding(false));
+        Assert.Contains("\"exitCode\": 8", json);
     }
 }

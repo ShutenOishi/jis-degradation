@@ -61,9 +61,10 @@ English guide : HowToUse.en.txt
        を出力文字集合に選んだ場合、出力時だけ「共通許容」161 文字（半角
        ASCII 印字文字 U+0020〜007E、半角カタカナ U+FF61〜FF9F、TAB、LF、
        CR）も出力を許可します。
-     - 一方、マップの検証や filter-map の JIS 範囲指定では既定で「厳密所属」
-       のみを判定します（filter-map で共通許容を含める場合は
-       --include-common を明示指定します）。
+     - マップの読込・validate-map では JIS X 0213 + 共通許容 161 文字を
+       許可します（--strict で範囲外警告をエラー扱い可能）。一方、filter-map
+       の JIS 範囲指定では既定で「厳密所属」のみを判定します（共通許容を
+       含める場合は --include-common を明示指定します）。
 
   4. 無断の正規化・置換・上書きをしない
      - Unicode 正規化（NFC/NFKC 等）、全角・半角の自動変換、似た記号の自動
@@ -197,7 +198,7 @@ Esc または「キャンセル」で中断できます（完了済みのファ�
       します。「診断一覧の種別」で対象種別（CLI --diagnostics-kind と同一）
       を選び、「診断一覧を出力」で CSV 保存でき、「内蔵 CSV を書き出す」で
       雛形を保存できます。
-      また「縮退元範囲（入力側）」（既定 cp932）、「縮退先範囲（出力側）」
+      また「縮退元範囲（入力側）」（既定 unicode）、「縮退先範囲（出力側）」
       （既定 unicode）、「JIS 範囲に共通許容（ASCII・半角カナ等）を含める」、
       「出力の並び順」（元順序保持 preserve / 変換優先順 conversion）、
       「絞り込み出力 CSV」を指定し、「絞り込みプレビュー」で残存・除去件数
@@ -209,7 +210,8 @@ Esc または「キャンセル」で中断できます（完了済みのファ�
       （すべて表示／変更・注意のみ／警告・エラーのみ）と件数サマリー、
       および複数ファイル／フォルダー実行で失敗したファイルだけを「複数
       ファイル」タブへ再読込する「失敗分を再試行」ボタンを備えています。
-      画面表示の変換例は既定で先頭 500 件までです。全件を残す場合は
+      表示レベルは既定で「集計」（summary）です。「変換例と集計」（verbose）
+      を選ぶと先頭 500 件までの変換例を表示できます。全件を残す場合は
       「変換設定」で詳細 CSV を指定してください。
 
   - 「文字検索」
@@ -294,6 +296,7 @@ JisDegradation.exe でもまったく同じ引数・挙動で使えます。
   （※ 機密データはコマンドライン引数に直接入れないでください）
 
 4. 事前チェック・再試行・補完（scan / --rerun-failed / completion）
+------------------------------------------------------------------------------
   出力ファイルを書かずに縮退・代替対象件数だけを検査できます（--text-base64 / --suggest-map-csv 対応）。
     .\JisDegradation.Cli.exe scan --input-dir .\input --recursive --output-encoding cp932 --fail-on-changes --summary-json scan.json --suggest-map-csv suggest.csv
   --summary-json の失敗ファイルのみを再実行する場合:
@@ -316,7 +319,7 @@ JisDegradation.exe でもまったく同じ引数・挙動で使えます。
        --diagnostics-csv と併用し、all または error,self-ref,chain,cycle,
        cycle-entry,duplicate,outside-0213 をカンマ区切りで指定できます）
 
-6. マップの絞り込み・並べ替え（filter-map）
+6. マップの絞り込み・並べ替え・統合・比較（filter-map / merge-map / diff-map）
 ------------------------------------------------------------------------------
   元のマップ CSV から、縮退元（--source-range）と縮退先（--target-range）
   の両方の条件を満たす行だけを残した UTF-8 BOM 付き CRLF CSV を新規作成
@@ -332,10 +335,10 @@ JisDegradation.exe でもまったく同じ引数・挙動で使えます。
   [変換優先順ソートのみ行う（スカラー数降順 → Unicode スカラー昇順）]
     .\JisDegradation.Cli.exe filter-map --sort conversion --map map.csv --output sorted.csv
 
-    ベースマップへ上書きマップを統合する（merge-map）:
+  [ベースマップへ上書きマップを統合する（merge-map）]
     .\JisDegradation.Cli.exe merge-map --base builtin --override custom.csv --output merged.csv
 
-    2つのマップの差分を比較する（diff-map）:
+  [2つのマップの差分を比較する（diff-map）]
     .\JisDegradation.Cli.exe diff-map --old builtin --new merged.csv --format csv --output diff.csv
 
   [補足]
@@ -371,13 +374,19 @@ JisDegradation.exe でもまったく同じ引数・挙動で使えます。
     --log TXT       TXT 形式のサマリーログ（--details で明細も追加）
     --csv-log CSV   CSV 形式のログ（UTF-8 BOM 付き CRLF。--details で明細追加）
     --pdf PDF       A4 縦の日本語 PDF レポート。BIZ UDGothic Regular 1.05 を
-                    埋め込むためフォント導入不要（約 4.5 MiB 加算されます）
+                    圧縮埋め込みするためフォント導入不要（約 3 MiB 加算されます）
     --pdf-limit N   PDF 明細の上限件数（0〜100000、既定 500。全件は詳細 CSV）
     --summary-json JSON  機械可読サマリー JSON（version: 1）を出力
     --excel-safe    Excel で数式誤解釈を防ぐため式開始文字等の前に ' を付与
     --anonymous     入出力パスを連番に置換（文字・コードポイントは残ります）
     --quiet         通常診断を抑制
     --verbose       最大 500 件の明細を標準エラー出力へ表示
+
+10. プロファイル管理（profile init / validate / show）
+------------------------------------------------------------------------------
+  .\JisDegradation.Cli.exe profile init --output JisDegradation.profile.json
+  .\JisDegradation.Cli.exe profile validate JisDegradation.profile.json
+  .\JisDegradation.Cli.exe profile show --profile JisDegradation.profile.json
 
 ==============================================================================
 [5] 縮退マップ CSV の形式と注意点

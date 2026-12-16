@@ -203,9 +203,40 @@ internal static class SummaryJson
         }
     }
 
+    private static void ValidatePathSegments(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("サマリー JSON のパスが空です");
+        foreach (string seg in path.Split(new[] { '\\', '/' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (seg == "." || seg == "..")
+                throw new ArgumentException("サマリー JSON のパスに不正な相対セグメント（. / ..）が含まれています");
+        }
+    }
+
+    private static string EnsureSafeRelative(string rel)
+    {
+        if (string.IsNullOrWhiteSpace(rel) || Path.IsPathRooted(rel) || rel.IndexOf(':') >= 0)
+            throw new ArgumentException("サマリー JSON から安全な相対パスを生成できません");
+        foreach (string seg in rel.Split(new[] { '\\', '/' }, StringSplitOptions.None))
+        {
+            if (string.IsNullOrEmpty(seg) || seg == "." || seg == "..")
+                throw new ArgumentException("サマリー JSON から生成された相対パスに不正なセグメントが含まれています");
+        }
+        return rel;
+    }
+
     internal static string[] ComputeRelativePaths(FailedFileEntry[] entries)
     {
         if (entries == null || entries.Length == 0) return Array.Empty<string>();
+        foreach (var entry in entries)
+        {
+            ValidatePathSegments(entry.Path);
+            if (!string.IsNullOrWhiteSpace(entry.Destination) && entry.Destination != "(scan)" &&
+                entry.Destination != "-" && !entry.Destination.StartsWith("#", StringComparison.Ordinal))
+            {
+                ValidatePathSegments(entry.Destination);
+            }
+        }
         var result = new string[entries.Length];
         bool allHaveDestSuffix = true;
         char[] seps = new[] { '\\', '/' };
@@ -214,7 +245,8 @@ internal static class SummaryJson
         {
             var e = entries[idx];
             if (string.IsNullOrWhiteSpace(e.Destination) || e.Destination == "(scan)" || e.Destination == "-" ||
-                e.Destination.StartsWith("#", StringComparison.Ordinal))
+                e.Destination.StartsWith("#", StringComparison.Ordinal) ||
+                string.Equals(e.Path, e.Destination, StringComparison.OrdinalIgnoreCase))
             {
                 allHaveDestSuffix = false;
                 break;
@@ -227,14 +259,15 @@ internal static class SummaryJson
             {
                 commonTail++;
             }
-            if (commonTail == 0)
+            // Exclude full-path match (e.g. drive root or identical path segments)
+            if (commonTail == 0 || commonTail == pSegs.Length || commonTail == dSegs.Length)
             {
                 allHaveDestSuffix = false;
                 break;
             }
             var tailSegs = new string[commonTail];
             Array.Copy(pSegs, pSegs.Length - commonTail, tailSegs, 0, commonTail);
-            result[idx] = string.Join(Path.DirectorySeparatorChar.ToString(), tailSegs);
+            result[idx] = EnsureSafeRelative(string.Join(Path.DirectorySeparatorChar.ToString(), tailSegs));
         }
 
         if (allHaveDestSuffix)
@@ -272,7 +305,7 @@ internal static class SummaryJson
                         var relSegs = new string[dirSegs.Length - commonHead + 1];
                         Array.Copy(dirSegs, commonHead, relSegs, 0, dirSegs.Length - commonHead);
                         relSegs[relSegs.Length - 1] = name;
-                        result[idx] = string.Join(Path.DirectorySeparatorChar.ToString(), relSegs);
+                        result[idx] = EnsureSafeRelative(string.Join(Path.DirectorySeparatorChar.ToString(), relSegs));
                     }
                     else
                     {
@@ -284,7 +317,7 @@ internal static class SummaryJson
         }
 
         for (int idx = 0; idx < entries.Length; idx++)
-            result[idx] = Path.GetFileName(entries[idx].Path);
+            result[idx] = EnsureSafeRelative(Path.GetFileName(entries[idx].Path));
         return result;
     }
 }

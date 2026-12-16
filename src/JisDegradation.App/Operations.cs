@@ -71,7 +71,7 @@ namespace JisDegradation.App
 
         // The preview and the worker always receive the same vector. Shell-specific
         // presentation is isolated in ShellCommand.
-        private string[] ConversionArgs(int target, bool test, bool list = false, ConversionProfile baseProfile = null, string profilePath = null, bool isolateFromDefaultProfile = false)
+        private string[] ConversionArgs(int target, bool test, bool list = false, ConversionProfile baseProfile = null, string profilePath = null, bool isolateFromDefaultProfile = false, bool useRerunFailed = false)
         {
             var a = new List<string>();
             if (target == 0) a.AddRange(new[] { "convert-text", "--text", source.Text });
@@ -81,8 +81,15 @@ namespace JisDegradation.App
                 if (target == 1)
                 {
                     Required(files.Text, "Inputs");
-                    foreach (string path in files.Lines.Where(x => !string.IsNullOrWhiteSpace(x)))
-                        a.AddRange(new[] { "--input", Path.GetFullPath(path) });
+                    if (useRerunFailed && !string.IsNullOrEmpty(lastFailedSummaryPath) && File.Exists(lastFailedSummaryPath))
+                    {
+                        a.AddRange(new[] { "--rerun-failed", lastFailedSummaryPath });
+                    }
+                    else
+                    {
+                        foreach (string path in files.Lines.Where(x => !string.IsNullOrWhiteSpace(x)))
+                            a.AddRange(new[] { "--input", Path.GetFullPath(path) });
+                    }
                 }
                 else
                 {
@@ -319,7 +326,8 @@ namespace JisDegradation.App
         {
             mode.SelectedIndex = target;
             dry.Checked = test;
-            string[] args = ConversionArgs(target, test, list, isolateFromDefaultProfile: true);
+            bool useRerun = target == 1 && !list && !string.IsNullOrEmpty(lastFailedSummaryPath) && File.Exists(lastFailedSummaryPath);
+            string[] args = ConversionArgs(target, test, list, isolateFromDefaultProfile: true, useRerunFailed: useRerun);
             if (!test && !list && (action.SelectedIndex == 2 || (target != 0 &&
                 (overwrite.Checked || collision.SelectedIndex == 2))) &&
                 MessageBox.Show(this, S("Confirm"), Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
@@ -470,6 +478,16 @@ namespace JisDegradation.App
         private static string LinesForDisplay(string text) => text.Replace("\0", "\\u0000")
             .Replace("\r\n", "\n").Replace('\r', '\n').Replace("\n", "\r\n");
 
+        private void ClearLastFailedSummary()
+        {
+            string path = lastFailedSummaryPath;
+            lastFailedSummaryPath = null;
+            if (!string.IsNullOrEmpty(path))
+            {
+                try { if (File.Exists(path)) File.Delete(path); } catch { }
+            }
+        }
+
         private void RunWithFailedTracking(string[] baseArgs, bool fromFolder)
         {
             string tempSummary = Path.Combine(Path.GetTempPath(), "jisdeg-summary-" + Guid.NewGuid().ToString("N") + ".json");
@@ -477,6 +495,7 @@ namespace JisDegradation.App
             Work((token, activity) =>
             {
                 string[] failed = Array.Empty<string>();
+                bool keepSummary = false;
                 try
                 {
                     using var buffer = new MemoryStream();
@@ -489,11 +508,14 @@ namespace JisDegradation.App
                     {
                         try { failed = SummaryJson.ReadFailedPaths(tempSummary); } catch { }
                     }
+                    keepSummary = failed.Length > 0 && File.Exists(tempSummary);
                     return () =>
                     {
                         SetResultsText(value);
+                        ClearLastFailedSummary();
                         lastFailedFiles = failed;
                         lastFailedFromFolder = fromFolder;
+                        lastFailedSummaryPath = keepSummary ? tempSummary : null;
                         retryFailed.Enabled = lastFailedFiles.Length > 0;
                         state.Text = S("Exit") + code + (code == 0 ? "  " + S("Done") : "  " + S("CheckResults"));
                         tabs.SelectedTab = resultsTab;
@@ -501,7 +523,10 @@ namespace JisDegradation.App
                 }
                 finally
                 {
-                    try { if (File.Exists(tempSummary)) File.Delete(tempSummary); } catch { }
+                    if (!keepSummary)
+                    {
+                        try { if (File.Exists(tempSummary)) File.Delete(tempSummary); } catch { }
+                    }
                 }
             });
         }
@@ -509,8 +534,16 @@ namespace JisDegradation.App
         private void RetryFailedFiles()
         {
             if (lastFailedFiles.Length == 0) return;
-            files.Clear();
-            AppendFiles(lastFailedFiles);
+            updatingFilesFromRetry = true;
+            try
+            {
+                files.Clear();
+                AppendFiles(lastFailedFiles);
+            }
+            finally
+            {
+                updatingFilesFromRetry = false;
+            }
             if (lastFailedFromFolder && string.IsNullOrWhiteSpace(destination.Text) && !string.IsNullOrWhiteSpace(outputFolder.Text))
                 destination.Text = outputFolder.Text;
             tabs.SelectedTab = filesTab;

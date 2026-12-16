@@ -261,6 +261,18 @@ internal sealed class Conversion : IProgress<long>
                 if(code<=1)code=8;
             }
         }
+        if(suggestTokens!=null)
+        {
+            try
+            {
+                WriteSuggestMapCsv();
+            }
+            catch(Exception e) when(!(e is OperationCanceledException))
+            {
+                error.WriteLine("提案マップCSV作成失敗 "+(anonymous?e.GetType().Name:e.Message));
+                if(code<=1)code=8;
+            }
+        }
         if(a.Has("summary-json"))
         {
             try
@@ -272,18 +284,6 @@ internal sealed class Conversion : IProgress<long>
             catch(Exception e) when(!(e is OperationCanceledException))
             {
                 error.WriteLine("JSONサマリー作成失敗 "+(anonymous?e.GetType().Name:e.Message));
-                if(code<=1)code=8;
-            }
-        }
-        if(suggestTokens!=null)
-        {
-            try
-            {
-                WriteSuggestMapCsv();
-            }
-            catch(Exception e) when(!(e is OperationCanceledException))
-            {
-                error.WriteLine("提案マップCSV作成失敗 "+(anonymous?e.GetType().Name:e.Message));
                 if(code<=1)code=8;
             }
         }

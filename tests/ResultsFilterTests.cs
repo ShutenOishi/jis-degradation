@@ -58,6 +58,51 @@ public class ResultsFilterTests : IDisposable
     }
 
     [Fact]
+    public void Filter_SummaryMode_ClassifiesUnchangedDegradedReplacedRemovedAccurately()
+    {
+        string cleanFile = Path.Combine(dir, "clean.txt");
+        string degradedFile = Path.Combine(dir, "degraded.txt");
+        string replacedFile = Path.Combine(dir, "replaced.txt");
+        string removedFile = Path.Combine(dir, "removed.txt");
+        File.WriteAllText(cleanFile, "abc", new UTF8Encoding(false));
+        File.WriteAllText(degradedFile, "髙", new UTF8Encoding(false));
+        File.WriteAllText(replacedFile, "😀", new UTF8Encoding(false));
+        File.WriteAllText(removedFile, "😀", new UTF8Encoding(false));
+
+        string outDir = Path.Combine(dir, "out-summary");
+        using var errConv = new StringWriter();
+        using var outConv = new MemoryStream();
+        int c1 = Runner.Run(
+            new[] { "convert", "--no-profile", "--input", cleanFile, "--input", degradedFile, "--input", replacedFile, "--output-dir", outDir, "--summary" },
+            Stream.Null, outConv, errConv);
+        Assert.Equal(1, c1);
+
+        using var errScan = new StringWriter();
+        using var outScan = new MemoryStream();
+        int c2 = Runner.Run(
+            new[] { "scan", "--no-profile", "--input", removedFile, "--on-unmappable", "remove", "--summary" },
+            Stream.Null, outScan, errScan);
+        Assert.Equal(1, c2);
+
+        string combined = errConv.ToString() + "\r\n" + errScan.ToString();
+
+        string onlyIssues = ResultsLineFilter.Filter(combined, ResultsFilterMode.WarningsAndErrors, out int total, out int changes, out int issues);
+        Assert.Equal(4, total);
+        Assert.Equal(3, changes);
+        Assert.Equal(2, issues);
+        Assert.DoesNotContain("clean.txt", onlyIssues);
+        Assert.DoesNotContain("degraded.txt", onlyIssues);
+        Assert.Contains("replaced.txt", onlyIssues);
+        Assert.Contains("removed.txt", onlyIssues);
+
+        string onlyChanges = ResultsLineFilter.Filter(combined, ResultsFilterMode.ChangesAndIssues, out _, out _, out _);
+        Assert.DoesNotContain("clean.txt", onlyChanges);
+        Assert.Contains("degraded.txt", onlyChanges);
+        Assert.Contains("replaced.txt", onlyChanges);
+        Assert.Contains("removed.txt", onlyChanges);
+    }
+
+    [Fact]
     public void Filter_EmptyOrNoMatches_HandledCleanly()
     {
         string empty = ResultsLineFilter.Filter("", ResultsFilterMode.WarningsAndErrors, out int t0, out int c0, out int i0);

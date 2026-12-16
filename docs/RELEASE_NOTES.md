@@ -1,6 +1,6 @@
-## v0.6.1
+## v0.6.2
 
-`v0.6.0` 以降の不具合修正（`scan --output-encoding` / `--suggest-map-csv` 整合、`merge-map` 再検証整合、`--rerun-failed` パストラバーサル防止・`--overwrite` サマリー衝突解消、`ResultsLineFilter` の `summary` モード修正）、PDF フォント `FlateDecode` 圧縮、GUI「失敗分を再試行」階層保持、SBOM 複合ライセンス・CycloneDX 1.5 形式対応、および `actions/attest-build-provenance` 対応を収録したパッチリリースです。
+`v0.6.2` 以降の修正として、GUI 全タブの `Field` 行におけるラベル垂直位置ずれ（「入力フォルダー」「出力フォルダー」「マップCSV」等）の修正と `gui-test.ps1` ジオメトリ検査（11pt / 20pt / 14pt の 31 箇所）を収録したパッチリリースです。
 
 `convert` 出力先必須化（P5）・`convert-text` オプション厳格化（破壊的変更）、`--rerun-failed` と GUI「失敗分を再試行」導線（P1）、`scan --fail-on-changes` 向け GitHub Actions テンプレート（P2）、シェル補完スクリプト生成 `completion`（P3）、未登録文字の最小追加マップ雛形出力 `scan --suggest-map-csv`（P4）、`scan --text-base64` 対応などを収録しています（PR #43〜#45）。
 
@@ -24,17 +24,17 @@ Windows x64 向け。両 CLI は同じ引数で、事前チェック、複数フ
 |---|---|
 |JisDegradation.exe|引数なしで GUI、引数ありで互換 CLI。OS に .NET Framework 4.8 以降が必要|
 |JisDegradation.Cli.exe|.NET 10.0.16 ベースの Native AOT 単一 EXE CLI（ランタイム導入・展開用一時領域不要）。引数なしでヘルプ|
-|jis-degradation-0.6.1-windows.zip|両 EXE、MJ 縮退マップ・サンプル、文字集合一覧、文書|
-|jis-degradation-0.6.1-cli-win-x64.zip|Native AOT 単一 EXE、MJ 縮退マップ・サンプル、文字集合一覧、文書|
-|jis-degradation-0.6.1-sdk.zip|Core 3 TFM、Reporting 2 TFM、XML、利用例、一覧|
-|JisDegradation.Core.0.6.1.nupkg|ローカル NuGet ソース用 Core|
-|jis-degradation-0.6.1-character-sets.zip|全16一覧・manifest・列定義|
-|jis-degradation-0.6.1-sample-mappings.zip|MJ 縮退マップ 1.2.0 CSV・ヘッダーなしサンプル・CC BY-SA 2.1 JP 通知・仕様|
-|jis-degradation-0.6.1-mj-map.zip|MJ 縮退マップ 1.2.0 単体再利用パック（最小/生/メタデータ CSV・重複/検証レポート・ライセンス）|
+|jis-degradation-0.6.2-windows.zip|両 EXE、MJ 縮退マップ・サンプル、文字集合一覧、文書|
+|jis-degradation-0.6.2-cli-win-x64.zip|Native AOT 単一 EXE、MJ 縮退マップ・サンプル、文字集合一覧、文書|
+|jis-degradation-0.6.2-sdk.zip|Core 3 TFM、Reporting 2 TFM、XML、利用例、一覧|
+|JisDegradation.Core.0.6.2.nupkg|ローカル NuGet ソース用 Core|
+|jis-degradation-0.6.2-character-sets.zip|全16一覧・manifest・列定義|
+|jis-degradation-0.6.2-sample-mappings.zip|MJ 縮退マップ 1.2.0 CSV・ヘッダーなしサンプル・CC BY-SA 2.1 JP 通知・仕様|
+|jis-degradation-0.6.2-mj-map.zip|MJ 縮退マップ 1.2.0 単体再利用パック（最小/生/メタデータ CSV・重複/検証レポート・ライセンス）|
 |sample-report.pdf|合成入力による帳票|
 |HowToUse.ja.txt|日本語版使い方ガイド（UTF-8 BOM 付き・CRLF）。単体 EXE 利用者向け|
 |HowToUse.en.txt|英語版使い方ガイド（UTF-8 BOM 付き・CRLF）。単体 EXE 利用者向け|
 |sbom.cdx.json|CycloneDX 形式の構成情報|
 |SHA256SUMS.txt|他の添付点のハッシュ|
 
-[HowToUse.ja.txt](https://github.com/ShutenOishi/jis-degradation/blob/v0.6.1/HowToUse.ja.txt) ・ [HowToUse.en.txt](https://github.com/ShutenOishi/jis-degradation/blob/v0.6.1/HowToUse.en.txt) ・ [概要 (README)](https://github.com/ShutenOishi/jis-degradation/blob/v0.6.1/README.md) ・ [変更履歴](https://github.com/ShutenOishi/jis-degradation/blob/v0.6.1/CHANGELOG.md) ・ [測定結果](https://github.com/ShutenOishi/jis-degradation/blob/v0.6.1/docs/BENCHMARKS.md) ・ [制約](https://github.com/ShutenOishi/jis-degradation/blob/v0.6.1/docs/KNOWN_LIMITATIONS.md) ・ [第三者資料](https://github.com/ShutenOishi/jis-degradation/blob/v0.6.1/THIRD-PARTY-NOTICES.md)
+[HowToUse.ja.txt](https://github.com/ShutenOishi/jis-degradation/blob/v0.6.2/HowToUse.ja.txt) ・ [HowToUse.en.txt](https://github.com/ShutenOishi/jis-degradation/blob/v0.6.2/HowToUse.en.txt) ・ [概要 (README)](https://github.com/ShutenOishi/jis-degradation/blob/v0.6.2/README.md) ・ [変更履歴](https://github.com/ShutenOishi/jis-degradation/blob/v0.6.2/CHANGELOG.md) ・ [測定結果](https://github.com/ShutenOishi/jis-degradation/blob/v0.6.2/docs/BENCHMARKS.md) ・ [制約](https://github.com/ShutenOishi/jis-degradation/blob/v0.6.2/docs/KNOWN_LIMITATIONS.md) ・ [第三者資料](https://github.com/ShutenOishi/jis-degradation/blob/v0.6.2/THIRD-PARTY-NOTICES.md)

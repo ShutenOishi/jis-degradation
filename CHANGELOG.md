@@ -1,5 +1,11 @@
 # 変更履歴
 
+## 0.6.2 (2026-12-16)
+
+- **GUI ラベル垂直位置ずれの修正（PR #52）**:
+  - `MainForm.cs`: 単一行 `TextBox`（`Box`）を `Dock = DockStyle.None`・`Anchor = AnchorStyles.Left | AnchorStyles.Right` へ変更し、`Field` 行の `NumericUpDown`・単一 `Button`・`FlowLayoutPanel`（`Row`、`Dock = DockStyle.None`・`Anchor = AnchorStyles.Left`・`AutoSizeMode = AutoSizeMode.GrowAndShrink`・`WrapContents = false`）とあわせてラベルおよび右側コントロールを垂直中央揃えへ統一（「入力フォルダー」「出力フォルダー」「マップCSV」等の下方ズレを解消、PR #30 の `ComboBox` 見切れ対策は維持）。
+  - `scripts/gui-test.ps1`: 全タブの `Field` 行（31 箇所）について `11pt` / `20pt` / `14pt` でラベル・右側コントロール・`browse` ボタンの垂直中心一致および折り返しなしを検証する `Assert-FieldLabelsAligned` を追加。
+
 ## 0.6.1 (2026-12-16)
 
 - **不具合修正（agy レビュー・再レビュー P0）**:
